@@ -327,6 +327,62 @@ test('an explicit model wait is not followed by another fixed observation delay'
 })
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+test('resume can review the same field edit if takeover preceded its first dispatch', async () => {
+  const type = { name: 'type', text: 'sample' }
+  const { session, actions } = harness(
+    {
+      plan({ observe, rounds, history }) {
+        observe({ hash: String(rounds) })
+        return history.length ? [done] : [click, type]
+      },
+    },
+    { mode: 'vision', desktop: true, countdown: false },
+  )
+  const first = session.submit('fill a field')
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  const stale = session.state.id
+  session.takeOver()
+  await first
+  const resumed = session.resume()
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  assert.notEqual(session.state.id, stale)
+  assert.equal(session.task.frame, '2')
+  session.review(stale, true)
+  await tick()
+  assert.deepEqual(actions, [])
+  session.review(session.state.id, true)
+  await tick()
+  assert.deepEqual(actions, [click])
+  assert.equal(session.state.phase, 'review')
+  session.review(session.state.id, true)
+  await resumed
+  assert.equal(session.state.phase, 'done')
+  assert.deepEqual(actions, [click, type])
+})
+
+test('takeover between approvals still blocks replay of a partially dispatched edit', async () => {
+  const select = { name: 'key', key: 'primary+a' }
+  const { session, actions } = harness(
+    { plan: () => [select, { name: 'type', text: 'sample' }] },
+    { mode: 'vision', desktop: true },
+  )
+  const first = session.submit('replace the field')
+  await tick()
+  session.review(session.state.id, true)
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  session.takeOver()
+  await first
+  const resumed = session.resume()
+  await tick()
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /重复/)
+  await resumed
+  assert.deepEqual(actions, [select])
+})
+
 test('the second nearby model click is stopped before review, within or across batches', async () => {
   const near = { ...click, x: 34, y: 35 }
   const other = { ...click, x: 80 }
