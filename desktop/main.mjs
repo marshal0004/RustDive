@@ -19,6 +19,7 @@ import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
+import { planValen } from './valen-decision.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 
@@ -173,7 +174,12 @@ const host = {
       return live.next(input, frame, signal)
     }
     const inference = performance.now()
-    const plan = task.config.modelSlot === 'deepseek' ? planDeepSeek : infer
+    const plan =
+      task.config.modelSlot === 'valen'
+        ? planValen
+        : task.config.modelSlot === 'deepseek'
+          ? planDeepSeek
+          : infer
     const actions = await plan(provider, { ...task, controls: control ? undefined : geometry }, frame, signal)
     timing('inference', inference)
     return actions
@@ -396,9 +402,15 @@ function connectRealtime(provider, speed = session.config.speed) {
 async function configure(options, notify = true) {
   if (!['local', 'vision', 'live'].includes(options.mode)) throw Error('未知的后端')
   const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
-  if (options.mode === 'vision' && modelSlot !== 'deepseek' && !selectModel(config, modelSlot).token)
+  if (
+    options.mode === 'vision' &&
+    modelSlot !== 'deepseek' &&
+    modelSlot !== 'valen' &&
+    !selectModel(config, modelSlot).token
+  )
     throw Error('所选模型未配置，请检查设置')
   if (modelSlot === 'deepseek' && !config.deepseekKey) throw Error('未配置 DeepSeek 视觉模型密钥')
+  if (modelSlot === 'valen' && !config.valenUrl) throw Error('未配置 Valen-Decision 接口地址')
   const liveProvider = options.mode === 'live' ? (options.liveProvider ?? 'openai') : 'openai'
   if (options.mode === 'live') {
     if (!['gemini', 'openai'].includes(liveProvider)) throw Error('未知的后端')

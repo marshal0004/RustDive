@@ -52,7 +52,7 @@ function connection(input) {
 export function draftConfig(input, base = {}) {
   const { provider, token, baseUrl, model, alternate } = connection(input)
   // Neither the project .env nor inherited variables may fill missing keys.
-  const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang }
+  const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang, VALEN_DISABLED: '1' }
   if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
   return loadConfig(devNull, {

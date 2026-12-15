@@ -1,12 +1,13 @@
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
+import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
 
 function endpoint(base, suffix) {
-  const url = new URL(base)
+  const url = new URL(String(base).trim())
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw Error('模型地址必须为 HTTP(S) 基础地址')
   }
-  url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/' + suffix
+  url.pathname = url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
   return url
 }
 
@@ -32,6 +33,9 @@ export function loadConfig(file, env = process.env) {
   const realtime = endpoint('https://api.openai.com', 'realtime')
   realtime.protocol = 'wss:'
   realtime.searchParams.set('model', opts.SKYDIVE_REALTIME_MODEL || 'gpt-realtime-2.1')
+  const valenEnabled = opts.VALEN_DISABLED !== '1'
+  const valenUrl = valenEnabled ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions') : null
+  const valenModel = opts.VALEN_MODEL?.trim() || DEFAULT_VALEN_MODEL
   return {
     responses,
     ...profile(model),
@@ -43,6 +47,9 @@ export function loadConfig(file, env = process.env) {
     geminiKey: opts.GEMINI_API_KEY?.trim(),
     geminiLiveModel: 'gemini-4-live',
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
+    valenUrl,
+    valenModel,
+    valenKey: opts.VALEN_API_KEY?.trim() || '',
     voicePath: opts.SKYDIVE_ASR_DIR,
   }
 }
@@ -52,6 +59,13 @@ export function loadConfig(file, env = process.env) {
 // can select another model. A failed text request must never trigger a screenshot.
 export function selectModel(config, slot = 'primary') {
   if (slot === 'primary') return config
+  if (slot === 'valen' && config.valenUrl)
+    return {
+      model: config.valenModel || DEFAULT_VALEN_MODEL,
+      textOnly: false,
+      valenUrl: config.valenUrl,
+      valenKey: config.valenKey || '',
+    }
   if (slot === 'deepseek' && config.deepseekKey)
     return {
       model: 'deepseek-flash',
@@ -69,6 +83,9 @@ export function modelMenu(config) {
     ...describe(config),
     alternate: config.alternate ? describe(config.alternate) : null,
     vision: !!config.token,
+    ...(config.valenUrl && {
+      valen: { ...describe(selectModel(config, 'valen')), endpoint: config.valenUrl.origin },
+    }),
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
     }),

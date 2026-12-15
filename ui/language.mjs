@@ -177,6 +177,14 @@ const translations = {
   实时连接未就绪: 'The live connection is not ready yet.',
   实时画面不可用: 'Live screen capture is unavailable.',
   '未配置 DeepSeek 视觉模型密钥': 'Enter a DeepSeek Vision API key in Controls.',
+  '未配置 Valen-Decision 接口地址': 'Valen-Decision endpoint is not configured.',
+  'Valen-Decision 截图无效': 'Invalid screenshot for Valen-Decision.',
+  'Valen-Decision 30 秒内没有响应': 'Valen-Decision did not respond within 30 seconds.',
+  'Valen-Decision 连接失败或响应无效': 'Valen-Decision is unreachable or sent an invalid response.',
+  'Valen-Decision 返回了无效响应': 'Valen-Decision returned an invalid response.',
+  '未在当前画面找到匹配目标，请换个说法或手动操作':
+    'No matching target found on screen. Rephrase or take over manually.',
+  '请提供要执行的指令': 'Enter an instruction to run.',
   'DeepSeek 截图无效': 'Invalid screenshot for DeepSeek.',
   'DeepSeek 45 秒内没有响应': 'DeepSeek did not respond within 45 seconds.',
   'DeepSeek 连接失败或响应无效': 'DeepSeek is unreachable or sent an invalid response.',
@@ -222,6 +230,8 @@ export function t(text) {
   const deepseek = /^DeepSeek 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (deepseek)
     return 'DeepSeek request failed (HTTP ' + deepseek[1] + '). Check the API key, access and quota.'
+  const valen = /^Valen-Decision 请求失败 \(HTTP (\d+)\)/.exec(text)
+  if (valen) return 'Valen-Decision request failed (HTTP ' + valen[1] + '). Try again later or check the endpoint.'
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',
