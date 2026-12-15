@@ -5,35 +5,49 @@
   </picture>
 </p>
 
-<p align="center"><strong>说出或输入指令，在桌面上查找、标注和填表。</strong><br>常用指令在本机执行。点击前可核对位置，移动鼠标就能接管。</p>
-
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a> &nbsp; · &nbsp; <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> &nbsp; · &nbsp; <a href="#workflows">桌面实录</a> &nbsp; · &nbsp; <a href="#download">下载</a> &nbsp; · &nbsp; <a href="#privacy">模型与隐私</a></p>
-
 <p align="center">
-  Valen Team 的更多项目：<a href="https://github.com/Valen-Team/Valen/blob/main/README_zh.md">Valen-Decision</a>，多模态 System One 决策模型 · <a href="https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md">Roller</a>，面向多模型、多 Harness 的 Agent 轨迹采集框架
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="最新版本"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
-  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ 开声音看合辑 · 35 秒</a> &nbsp;·&nbsp; 合成中文语音 · 实机剪辑
-</p>
+<p align="center"><strong>用语音或文字控制桌面。可以只画圈做标注，也可以看清目标再确认点击。</strong><br>安装语音包后，普通话和英语都能离线识别。本地指令无需 ChatGPT Pro 或 API 密钥。</p>
+
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="#download"><b>下载</b></a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#workflows">桌面实录</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
 
 <p align="center">
-  <strong>原速实录</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">语音编曲</a> · <a href="docs/moon-beat/editor.mp4?raw=true">海报改稿</a> · <a href="docs/moon-beat/seats.mp4?raw=true">模拟选座</a>
-  <br><a href="docs/moon-beat/README.md#zh">试用素材与录制说明</a>
+  <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="语音选中上午场，确认点击。报名人数增至 18 人，鼠标接管并暂停保存。"></a>
+  <br><strong>“Click morning slot.” 上午场只有 12 个座位，报名人数涨到 18 人。保存前，点一下接管。</strong>
+  <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ 带声音看实录 · 14 秒</a> &nbsp;·&nbsp; Linux X11 实录剪辑 · 合成英语语音 · 脚本确认与接管
 </p>
+
+<a id="download"></a>
+
+## 下载
+
+**v0.4.0** 内置「夜航现场」、语音包安装引导和模型连接测试。按系统和芯片架构选择安装包，再从[发布页](https://github.com/Valen-Team/open-skydive/releases)下载对应的 `.sha256` 文件核验。
+
+| 平台 | 下载 v0.4.0 | 安装和验证范围 |
+| --- | --- | --- |
+| macOS · Apple 芯片 | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | 将应用拖入「应用程序」或运行安装器，任选一种。应用只有临时签名，未经 Apple 公证。 |
+| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | 安装到当前用户目录。未签名，已核对安装包内容和 x64 组件，尚未在 Windows 实机运行。 |
+| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [便携版](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | 未签名。控制桌面需要 X11。Wayland 下可以使用练习画布。 |
+
+[SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [安装、权限与校验](docs/packaging.md) · [从源码运行](#build)
+
+我们从 Mac PKG 和两种 Linux 包中解出了应用，验证了首次设置、练习画布和桌面标注。Linux 测试在隔离的 X11 桌面进行。Mac 和 Windows 的桌面控制仍属实验功能。若系统拦截下载或启动，请保留安全设置。
 
 <a id="first-run"></a>
 
 ## 第一次使用
 
-**已经装好 0.4.0 预览版？** 跟着[图文指南](docs/getting-started.zh-CN.md)配置离线语音、测试模型连接，再试一次真实窗口操作。
+**已安装 Open Skydive？** 跟着[图文指南](docs/getting-started.zh-CN.md)配置离线语音、测试模型连接，再试一次真实窗口操作。
 
 [▶ 一句话改好海报 · 13 秒原速实录](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek 在外部编辑器改日期 · 8.7 秒](docs/moon-beat/vision-date.mp4?raw=true) · [下载可编辑的 Excalidraw 海报](docs/moon-beat/one-sentence.excalidraw)
 
 1. **改一张演出海报。** 在应用中或下载的[单文件练习画布](docs/open-skydive.html)里，点 **♫ 夜航现场 → 海报**。输入 `把底色换成奶油黄，日期改到8月24日，把贴纸贴到唱片上`，核对 **08.24** 后点 **导出**。还可以试试编曲和选座。三个场景都用本地规则，无需密钥或桌面权限。
-2. **标注自己的窗口。** 在桌面预览版点 **试试桌面标注**，框选主屏上的工作区，确认「只标注，不操作」已开启。试试 `圈出 500,500 中心`。这一步只画圈。
+2. **标注自己的窗口。** 在桌面版点 **试试桌面标注**，框选主屏上的工作区，确认「只标注，不操作」已开启。试试 `圈出 500,500 中心`。这一步只画圈。
 3. **试着操作。** 在浏览器打开[演示中的徒步手册](docs/field-guide-zh.html)，点 **控制电脑**，使用「本地指令」并关闭只标注。输入 `查找，然后输入“日落山脊”`，按提示分别核对查找快捷键和输入内容。演示中的 `圈出“17:40”` 还需开启「本地文字定位」并安装 Tesseract。
 
 **随时接管**　执行中移动鼠标可暂停，等待确认时点击控制条外即可接管。一秒内按两次 **Esc** 退出桌面控制。已发出的操作不会被撤销。
@@ -55,25 +69,20 @@
   </tr>
 </table>
 
-本节三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
+以上三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
 
 [浏览器录制脚本](tools/demo-native.mjs) · [原始比价录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [原始改期录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [核验方法](docs/testing.md)
 
-<a id="download"></a>
+<p align="center">
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
+  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ 开声音看合辑 · 35 秒</a> &nbsp;·&nbsp; 合成中文语音 · 实机剪辑
+</p>
 
-## 下载
-
-上面的画布和本仓库源码为 **0.4.0 预览版**。下表链接到已发布的 **0.3.0**，该版本可手动输入指令。夜航现场、语音包安装引导和测试连接需要新版 **0.4.0 预览版**。[运行预览版源码](#build)
-
-| 平台 | 下载 v0.3.0 | 安装和验证范围 |
-| --- | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.pkg) | 将应用拖入「应用程序」或运行安装器，任选一种。应用只有临时签名，未经 Apple 公证。 |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-windows-x64.exe) | 安装到当前用户目录。未签名，已检查包内容和模拟输入，尚未在 Windows 真机验证。 |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive_0.3.0_amd64.deb) · [便携版](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive-linux-x64.tar.gz) | 未签名。控制桌面需要 X11。Wayland 下可以使用练习画布。 |
-
-[SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/SHA256SUMS.txt) · [安装、权限与校验](docs/packaging.md) · [所有版本](https://github.com/Valen-Team/open-skydive/releases)
-
-Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出并验证练习画布与临时连接。若系统拦截下载或启动，请保留安全设置。
+<p align="center">
+  <strong>原速实录</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">语音编曲</a> · <a href="docs/moon-beat/editor.mp4?raw=true">海报改稿</a> · <a href="docs/moon-beat/seats.mp4?raw=true">模拟选座</a>
+  <br><a href="docs/moon-beat/README.md#zh">试用素材与录制说明</a>
+</p>
 
 <a id="local"></a>
 
@@ -190,6 +199,10 @@ Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源�
 
 本项目参考 [OpenAI Skydive 的公开行为](https://openai.com/index/meet-skydive/)，使用 [REA](https://github.com/morluto/rea) 检查公开文件后独立实现，与 OpenAI 无隶属关系。[分析证据与实现边界](docs/observations.md)
 
+## 许可证
+
+Open Skydive 采用 [Apache License 2.0](LICENSE)。安装包中的第三方组件保留各自的许可证。
+
 ## 社区交流
 
 ### 加入微信群
@@ -208,5 +221,7 @@ Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源�
 <table>
   <tr>
     <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
+    <td align="center"><a href="https://github.com/SYuan03"><img src="https://github.com/SYuan03.png?size=128" width="64" height="64" alt="SYuan03"><br><sub><b>SYuan03</b></sub></a></td>
+    <td align="center"><a href="https://github.com/yuhangzang"><img src="https://github.com/yuhangzang.png?size=128" width="64" height="64" alt="yuhangzang"><br><sub><b>yuhangzang</b></sub></a></td>
   </tr>
 </table>

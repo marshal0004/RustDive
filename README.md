@@ -5,35 +5,49 @@
   </picture>
 </p>
 
-<p align="center"><strong>Find, highlight and fill in what’s on your screen by voice or text.</strong><br>Everyday shortcuts run locally. Review clicks before they land and move the pointer to take over.</p>
-
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="https://valen-team.github.io/open-skydive/">Documentation</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">After installation</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
-
 <p align="center">
-  More from Valen Team: <a href="https://github.com/Valen-Team/Valen">Valen-Decision</a>, multimodal System One decision models · <a href="https://github.com/Valen-Team/Roller">Roller</a>, agent trajectory collection across models and Harnesses
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="Latest release"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
-  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ Watch with sound · 35 s</a> &nbsp;·&nbsp; Synthetic Mandarin speech · Edited desktop recordings
-</p>
+<p align="center"><strong>Control and annotate your desktop by voice or text. Review each target before approving a click.</strong><br>The optional speech pack recognizes Mandarin and English offline. Local commands need no ChatGPT Pro subscription or API key.</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#download"><b>Download</b></a> · <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#workflows">Recordings</a> · <a href="#privacy">Models &amp; privacy</a> · <a href="https://valen-team.github.io/open-skydive/">Documentation</a></p>
 
 <p align="center">
-  <strong>Full speed</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">Voice controls</a> · <a href="docs/moon-beat/editor.mp4?raw=true">Poster edit</a> · <a href="docs/moon-beat/seats.mp4?raw=true">Seat change</a>
-  <br><a href="docs/moon-beat/README.md">Try the samples and see how we recorded them</a>
+  <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="A spoken request selects the morning slot after approval. A pointer click pauses the save when registration reaches 18."></a>
+  <br><strong>“Click morning slot.” Twelve seats, eighteen guests. Take over before the agenda is saved.</strong>
+  <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ Watch with sound · 14 s</a> &nbsp;·&nbsp; Edited X11 recording · Synthetic speech · Scripted approval and takeover
 </p>
+
+<a id="download"></a>
+
+## Download
+
+**v0.4.0** includes Moon Beat, guided speech pack installation and a model connection test. Choose one installer and download its matching `.sha256` file from [Releases](https://github.com/Valen-Team/open-skydive/releases).
+
+| Platform | Get v0.4.0 | What to expect |
+| --- | --- | --- |
+| macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
+| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and x64 binaries checked. Installation and control have not been tested on Windows. |
+| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
+
+[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [Verification, permissions and installation](docs/packaging.md) · [Build from source](#build)
+
+We tested setup, the practice canvas and annotations in the apps extracted from the Mac PKG and both Linux packages. Linux tests used an isolated X11 display. Mac and Windows desktop control remains experimental. Keep system protections on if a download is blocked.
 
 <a id="first-run"></a>
 
-## Try it in three steps
+## First steps
 
-**Already installed the 0.4.0 preview?** [Follow the illustrated setup guide](docs/getting-started.md) for offline speech, a connection test and your first desktop action.
+**Already installed Open Skydive?** [Follow the illustrated setup guide](docs/getting-started.md) for offline speech, a connection test and your first desktop action.
 
 [Watch one sentence change the poster · 13 s](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek in an external editor · 8.7 s](docs/moon-beat/vision-date.mp4?raw=true) · [Download the editable poster](docs/moon-beat/one-sentence.excalidraw)
 
 1. **Make the show poster.** In the app or the downloaded [single-file canvas](docs/open-skydive.html), open **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too. These three scenes use local rules and need no key or desktop permissions.
-2. **Point something out.** In the desktop preview, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
+2. **Point something out.** In the desktop app, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
 3. **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
 
 **Take over** by moving the pointer during execution or clicking outside the bar during review. Press **Esc twice within one second** to exit desktop control. Stopping cannot undo input already delivered.
@@ -59,21 +73,16 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 [Browser recorder](tools/demo-native.mjs) · [Full quote desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [Verification](docs/testing.md)
 
-<a id="download"></a>
+<p align="center">
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
+  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ Watch with sound · 35 s</a> &nbsp;·&nbsp; Synthetic Mandarin speech · Edited desktop recordings
+</p>
 
-## Download
-
-The canvas above and this source tree preview **0.4.0**. The published **0.3.0** installers below support typed commands. Moon Beat, guided speech setup and Test connection require the updated **0.4.0 preview**. [Run the preview from source](#build)
-
-| Platform | Get v0.3.0 | What to expect |
-| --- | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and simulated input checked. Live installation and control remain untested. |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive_0.3.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
-
-[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/SHA256SUMS.txt) · [Verification, permissions and installation](docs/packaging.md) · [All releases](https://github.com/Valen-Team/open-skydive/releases)
-
-Mac and Windows desktop control is experimental. The extracted Mac app passed practice and session-only connection tests. Keep system protections on if a download is blocked.
+<p align="center">
+  <strong>Full speed</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">Voice controls</a> · <a href="docs/moon-beat/editor.mp4?raw=true">Poster edit</a> · <a href="docs/moon-beat/seats.mp4?raw=true">Seat change</a>
+  <br><a href="docs/moon-beat/README.md">Try the samples and see how we recorded them</a>
+</p>
 
 <a id="local"></a>
 
@@ -125,7 +134,7 @@ After a pause, type a correction or choose **Resume**. Issue a fresh command aft
 
 ## Connect a model and control what it receives
 
-1. Choose **Connect model** in the desktop preview. **Gemini Live** and **DeepSeek Vision** each need only their own API key. You can also choose OpenAI or a compatible service with a model ID and base URL.
+1. Choose **Connect model** in the desktop app. **Gemini Live** and **DeepSeek Vision** each need only their own API key. You can also choose OpenAI or a compatible service with a model ID and base URL.
 2. Select **Test connection**. This sends a short text request or opens a Gemini Live session. It sends no audio or images and saves no key. The provider may charge for the check. A successful test does not verify image understanding.
 3. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
 4. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
@@ -190,6 +199,10 @@ Open Skydive is one of the open-source projects of [Valen Team](https://github.c
 
 Open Skydive is an independent implementation inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI. We used [REA](https://github.com/morluto/rea) to inspect public artifacts. [Evidence and limits](docs/observations.md)
 
+## License
+
+Open Skydive is licensed under the [Apache License 2.0](LICENSE). Bundled dependencies retain their own licenses.
+
 ## Community
 
 ### Join the WeChat group
@@ -208,5 +221,7 @@ Thanks to everyone who writes code, improves the docs and tests desktop workflow
 <table>
   <tr>
     <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
+    <td align="center"><a href="https://github.com/SYuan03"><img src="https://github.com/SYuan03.png?size=128" width="64" height="64" alt="SYuan03"><br><sub><b>SYuan03</b></sub></a></td>
+    <td align="center"><a href="https://github.com/yuhangzang"><img src="https://github.com/yuhangzang.png?size=128" width="64" height="64" alt="yuhangzang"><br><sub><b>yuhangzang</b></sub></a></td>
   </tr>
 </table>
