@@ -36,6 +36,7 @@ const sources = {
     'goal-check.mjs',
     'macos.mjs',
     'main.mjs',
+    'ocr-comparison.mjs',
     'ocr.mjs',
     'overlay.cjs',
     'picker.cjs',
