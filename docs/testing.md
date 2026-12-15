@@ -49,7 +49,9 @@ npm run test:single-brain -- --audio out/sunset.wav --env .env --route vision
 npm run test:single-brain -- --audio out/sunset.wav --env .env --route gemini
 ```
 
-The test requires one click on Sunset, a changed theme and task completion. Compare `ms.click - ms.endpoint` for the delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records actual receipt in `ms.fixtureReceived`. `requests` counts planner calls and excludes the Live media stream. See [replay results](performance.md#single-model-voice).
+The test requires one click on Sunset, a changed theme and task completion. Use `fromLastVoiceMs.dispatch` for the first click instruction received by the renderer and `fromLastVoiceMs.click` for the DOM click. Both include endpoint detection. The test-only meter observes incoming 10 ms PCM packets in the main process and uses the last packet with RMS ≥ 0.01 as the origin. It aligns renderer and main clocks using the lowest round-trip sample before and after playback. It retains packet counts and timings only. This threshold is a proxy for speech ending on a quiet recording.
+
+Compare `ms.click - ms.endpoint` separately for delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records receipt in `ms.fixtureReceived`. `requests` counts planner calls and excludes the Live media stream. To compare revisions, use the same meter and settings on both. The `--baseline` flag instead turns off incremental planning within the current build. See [replay results](performance.md#last-voiced-packet-to-first-action).
 
 ## Gemini Live replay
 
@@ -66,7 +68,7 @@ node tools/check-duplex-live.mjs --env .env --audio out/command.wav --image out/
 
 Add `--local-hints` to warm the installed speech pack before connecting and run local Tesseract on the fixture. The desktop app instead starts loading asynchronously on microphone activation. Timestamps are milliseconds from test start. Compare `proposed - lastVoiced` for speech end to proposal, and `endpoint - lastVoiced` for detected silence. `firstPartial` records a hint. Only `firstPreview` records an OCR match. Either may be absent, especially with short or ambiguous speech. The check passes only for one click in the specified rectangle.
 
-Add `--incremental --local-hints` for the single-model OCR path. `earlyMatch` indicates a target located during speech, `directMatch` indicates a match after speech and `modelProposal` means Gemini received a separate tool request. Only `ms.proposed` includes transcript stability and final OCR binding.
+Add `--incremental --local-hints` for the single-model OCR path. `earlyMatch` indicates a target located during speech, `directMatch` indicates a match after speech and `modelProposal` means Gemini received a separate tool request. `ms.networkEnd` records the first activity-end signal sent to Gemini. It can precede the local `ms.endpoint` in Fast mode. Only `ms.proposed` includes transcript stability and final OCR binding.
 
 ## DeepSeek screenshot and OCR comparison
 

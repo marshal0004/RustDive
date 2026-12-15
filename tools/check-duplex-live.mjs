@@ -76,6 +76,11 @@ async function replay(config, audio, image, report) {
   const elapsed = () => Math.round(performance.now() - start)
   // A first transcript may arrive after the endpoint, when no preview is emitted.
   class TimedLive extends GeminiLive {
+    send(event) {
+      if (event.realtimeInput?.activityEnd) ms.networkEnd ??= elapsed()
+      return super.send(event)
+    }
+
     transcribe(event) {
       if (event.interimInputTranscription?.text?.trim()) ms.firstInterim ??= elapsed()
       if (event.inputTranscription?.text?.trim()) ms.firstTranscript ??= elapsed()
@@ -290,7 +295,14 @@ try {
   if (!geminiKey) throw Error()
   report.model = values.model || geminiLiveModel
   report.stage = 'connection'
-  const config = { geminiKey, geminiLiveModel: report.model, speed: report.speed, voicePath, ocrLang }
+  const config = {
+    geminiKey,
+    geminiLiveModel: report.model,
+    speed: report.speed,
+    incremental: report.incremental,
+    voicePath,
+    ocrLang,
+  }
   const actions = await replay(config, audio, image, report)
   report.actions = actions.map(({ name, x, y }) => ({ name, x, y }))
   const [{ name, x, y }] = actions

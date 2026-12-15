@@ -7,7 +7,7 @@ export class SpeechPool {
     this.generation = 0
   }
 
-  start({ path, speed = 'normal', onText, onReady, onError }) {
+  start({ path, speed = 'normal', onText, onReady, onError, lookahead = false }) {
     if (path !== this.path || speed !== this.speed) this.close()
     else this.stop()
     clearTimeout(this.timer)
@@ -31,7 +31,7 @@ export class SpeechPool {
         })
       }
       Atomics.store(this.active, 0, generation)
-      this.worker.postMessage({ type: 'start', generation })
+      this.worker.postMessage({ type: 'start', generation, lookahead: lookahead && speed === 'fast' })
     } catch (error) {
       this.fail(this.worker, error)
     }

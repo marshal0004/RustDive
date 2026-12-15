@@ -71,24 +71,34 @@
       <div class="setting"><label for="mode">输入方式</label>
         <select id="mode">
           <option value="local">本地指令</option>
+          <option value="deepseek" disabled hidden>DeepSeek 视觉</option>
+          <option value="gemini" disabled hidden>Gemini Live</option>
           <option value="valen" disabled hidden>Valen-Decision</option>
           <option value="vision">视觉模型</option>
           <option value="anthropic" disabled hidden>Anthropic Claude</option>
           <option value="chat" disabled hidden>兼容视觉模型</option>
-          <option value="deepseek" disabled hidden>DeepSeek 视觉</option>
           <option value="live">OpenAI Realtime</option>
-          <option value="gemini" disabled hidden>Gemini Live</option>
         </select></div>
+      <div id="voiceRoutes" hidden>
+        <button type="button" data-provider="deepseek">
+          <strong>DeepSeek 视觉</strong><span></span>
+          <small>本机转写，发送截图</small>
+        </button>
+        <button type="button" data-provider="gemini">
+          <strong>Gemini Live</strong><span></span>
+          <small>实时发送语音和画面</small>
+        </button>
+      </div>
       <details id="modelHelp" hidden>
         <summary>模型连接<span id="modelStatus"></span></summary>
         <button id="unlockConnection" class="outline" hidden>解锁已保存的连接</button>
         <form id="providerForm" autocomplete="off">
           <label for="provider">服务商</label>
           <select id="provider">
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic Claude</option>
             <option value="deepseek">DeepSeek 视觉</option>
             <option value="gemini">Google · Gemini Live</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
             <option value="openrouter">OpenRouter</option>
             <option value="ollama">Ollama（本地免密）</option>
             <option value="lmstudio">LM Studio（本地免密）</option>
@@ -112,6 +122,13 @@
           <p id="connectionError" class="wide" role="alert" hidden></p>
         </form>
       </details>
+      <div class="setting"><label id="speedLabel" for="speed">鼠标速度</label>
+        <button id="fastVoice" type="button" hidden aria-describedby="incrementalNote">启用快速 + 边说边规划</button>
+        <select id="speed"><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select></div>
+      <div id="incrementalBox" hidden>
+        <label class="setting" for="incremental">单脑 · 边说边规划<input type="checkbox" id="incremental" autocomplete="off" aria-describedby="incrementalNote"></label>
+        <p id="incrementalNote"></p>
+      </div>
       <label class="setting" id="quickBox" for="quick" hidden>本地快捷指令<input type="checkbox" id="quick" checked></label>
       <div class="setting" id="voiceBox" hidden>
         <span id="voiceLabel">离线语音</span>
@@ -119,15 +136,9 @@
       </div>
       <p id="voiceNote" role="status" hidden></p>
       <label class="setting" id="ocrBox" for="localOcr" hidden>本地文字定位<input type="checkbox" id="localOcr"></label>
-      <div class="setting"><label for="speed">鼠标速度</label>
-        <select id="speed"><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select></div>
       <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
       <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
       <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
-      <div id="incrementalBox" hidden>
-        <label class="setting" for="incremental">单脑 · 边说边规划<input type="checkbox" id="incremental" autocomplete="off" aria-describedby="incrementalNote"></label>
-        <p id="incrementalNote"></p>
-      </div>
       <label id="preferences" for="instructions">自定义模型指令
         <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
       <details id="doctorBox" hidden>

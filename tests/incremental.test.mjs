@@ -415,6 +415,42 @@ test('native DeepSeek can prepare from pixels alone but cannot bypass desktop re
   assert.equal(proposal[ocrTarget], undefined)
 })
 
+for (const [offset, accepted] of [
+  [4, true],
+  [15, false],
+  [60, false],
+]) {
+  test(`fast visual canvas proposal with vertical offset ${offset} stays inside its target`, async (t) => {
+    const controls = { dusk: box, selected: 'sea' }
+    const frame = { id: 'masked-image', controls }
+    const { draft, calls, tick } = setup(t, {
+      route: 'vision',
+      settings: {
+        ...settings,
+        modelSlot: 'deepseek',
+        speed: 'fast',
+        desktop: false,
+        localOcr: false,
+      },
+      read: () => frame,
+      plan(goal) {
+        calls.push(goal)
+        return [{ ...click, y: box.y + offset }]
+      },
+    })
+    draft.partial('Click Sunset')
+    await tick(24)
+    assert.equal(calls.length, 0)
+    await tick(1)
+    assert.deepEqual(calls, ['Click Sunset'])
+    draft.seal('Click Sunset')
+    assert.deepEqual(await draft.match('Click Sunset', frame, signal), accepted ? [click] : null)
+    assert.equal(draft.confirm('Click Sunset', controls), null)
+    const changed = { ...controls, selected: 'dusk' }
+    assert.equal(!!draft.confirm('Click Sunset', changed), accepted)
+  })
+}
+
 test('an early native screenshot cannot authorize an action on a different frame', async (t) => {
   const { draft, calls, tick } = setup(t, {
     route: 'vision',

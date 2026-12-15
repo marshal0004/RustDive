@@ -130,7 +130,15 @@ function timing(stage, start) {
 // Only a digest crosses the observation boundary. Never cache a previous frame as new evidence.
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 async function observeFrame(task, signal, compact) {
-  return task.observeAfterInput(() => image(signal, compact), digest)
+  return task.observeAfterInput(async () => {
+    const frame = await image(signal, compact)
+    // A cleared canvas preview can survive for one compositor frame. Read
+    // again only on mismatch. Reuse still requires an exact digest match.
+    const draft = !control && currentDraft(task)
+    if (draft?.route === 'vision' && draft.job?.target && draft.job.scene !== digest(frame))
+      return image(signal, compact)
+    return frame
+  }, digest)
 }
 
 const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
@@ -178,8 +186,11 @@ function prepareSpeech(turn) {
         return null
       }
       if (route !== 'vision') return textScene(signal)
-      const frame = await image(signal, settings.speed === 'fast')
-      return { frame, id: digest(frame), controls: control ? undefined : geometry }
+      const [frame, controls] = await Promise.all([
+        image(signal, settings.speed === 'fast'),
+        control ? undefined : request('controls', null, signal),
+      ])
+      return { frame, id: digest(frame), controls }
     },
     plan(goal, scene, signal, activity) {
       if (interrupted) return null
@@ -261,7 +272,8 @@ const host = {
     }
     const draft = currentDraft(task)
     if (draft?.route === 'vision') {
-      const prepared = await draft.match(task.goal, { id: digest(frame) }, signal)
+      const controls = control ? undefined : await request('controls', null, signal)
+      const prepared = await draft.match(task.goal, { id: digest(frame), controls }, signal)
       signal.throwIfAborted()
       if (prepared) return prepared
     }
@@ -318,7 +330,10 @@ const host = {
 }
 
 const session = new Session(host, (state) => {
-  send('state', state)
+  // Growing the panel before the fresh screenshot would invalidate a valid
+  // draft by changing the mask. Only the first planning status stays inline.
+  const draft = control && state.phase === 'thinking' && session.task && currentDraft(session.task)
+  send('state', draft?.route === 'vision' && draft.job?.scene ? { ...state, compactVoice: true } : state)
   if (state.phase === 'review' || (!['thinking', 'running'].includes(state.phase) && !live?.speaking))
     send('endCapture')
 })
@@ -525,18 +540,21 @@ function makeStudio() {
   })
 }
 
-function connectRealtime(provider, speed = session.config.speed) {
+function connectRealtime(provider, settings = session.config) {
   const started = performance.now()
   const Backend = provider === 'gemini' ? GeminiLive : Live
   const connection = Promise.withResolvers()
   const instance = new Backend(
-    { ...config, speed },
+    { ...config, speed: settings.speed, incremental: settings.incremental },
     {
       ready: () => {
         if (live !== instance) return
         timing('liveReady', started)
         connection.resolve(true)
         send('liveReady', true)
+      },
+      uploadEnd: (quietMs) => {
+        if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', 'uploadQuiet', quietMs)
       },
       bargeIn: () => {
         if (live !== instance || !mic) return
@@ -552,10 +570,11 @@ function connectRealtime(provider, speed = session.config.speed) {
       voice: (turn) => {
         if (live === instance && mic) turns.finish(turn, 'Act on the most recent spoken request.')
       },
-      cancel: (turn) => {
+      cancel: (turn, reason) => {
         if (live !== instance || turn !== turns.current) return
         sampler.cancel()
         turns.cancel(turn)
+        if (reason === 'repeat') session.stop('语音指令已变更，请重新下令')
         if (!session.controller) send('endCapture')
       },
       error: (message) => {
@@ -654,7 +673,7 @@ async function configure(options, notify = true) {
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
-    if (settings.mode === 'live') connectRealtime(settings.liveProvider, settings.speed)
+    if (settings.mode === 'live') connectRealtime(settings.liveProvider, settings)
     session.config = settings
   } catch (e) {
     dispose()
@@ -703,6 +722,7 @@ async function startMic(inStudio = false) {
     speech.start({
       path: config.voicePath,
       speed: session.config.speed,
+      lookahead: session.config.incremental && session.config.modelSlot === 'deepseek',
       onError() {
         if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
       },

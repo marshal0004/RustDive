@@ -15,16 +15,50 @@ Set `SKYDIVE_TIMINGS=1` when launching the app to log stage names and millisecon
 
 ## Single-model voice
 
-Enable **Single model · Plan as you speak** after selecting the provider and workspace. This source feature defaults off and is mutually exclusive with the second-model goal check. It never opens a second decision provider.
+Choose **DeepSeek Vision** or **Gemini Live**, then select Fast and **Single model · Plan as you speak**. Early planning defaults off and is mutually exclusive with the second-model goal check. Review the sharing scope before applying. A discarded request may still incur charges.
 
 | During speech | After the endpoint |
 | --- | --- |
-| DeepSeek Flash uses local ASR. After a 100 ms stable candidate, local OCR or canvas controls can show a temporary ring. For a [bounded set of commands](../desktop/voice-intent.mjs), the same model may receive one early request with the fragment and visible text or controls. DeepSeek Vision sends the current image. | Reuse a first step only if the command, foreground, scene digest and gesture agree. If a local target was found, the model coordinates must match. Corrections can cost a discarded request. Longer instructions use the complete goal. |
-| Gemini Live streams speech and samples the screen on the existing connection. An optional installed speech pack can help locate a target or detect an unfinished phrase. | After local speech ends, match the provider transcript against current controls or unique local OCR while waiting for 95 ms of transcript stability. Ambiguous, compound or customized requests use the ordinary Gemini proposal path. Late changes invalidate pending approval. |
+| DeepSeek Vision runs local ASR. On Fast, a [recognized single action](../desktop/voice-intent.mjs) can start planning after 25 ms of stability. The model receives the current image and the fragment. Other candidates use a 100 ms delay. The optional text route sends OCR text or canvas controls. | Reuse a step only if the final command, foreground, scene digest and gesture agree. Desktop coordinates stay unchanged. On the practice canvas a click inside the center half of a known control can snap to its center. Longer instructions use the complete goal. |
+| Gemini Live streams speech and samples the screen on one connection. An optional speech pack provides local hints. Only the provider transcript can establish the goal. | While checking 95 ms of transcript stability, match a unique control or OCR label. On Fast, a desktop with OCR off can also request a visual proposal for a recognized single action during this window. A revision invalidates that proposal. Ambiguous, compound and customized requests wait. |
+
+Both paths prioritize the next action. The DeepSeek request keeps [thinking disabled](https://api-docs.deepseek.com/guides/thinking_mode/) and limits simple Fast proposals to 256 output tokens. Other planning requests retain the full prompt and budget. For `gemini-4-live`, the app explicitly requests [MINIMAL](https://aistudio.google.com/docs/live-api/thinking). This is also the provider default. Custom Live models receive no level override. After a recognized single voice click without custom instructions, a second model call can only report the result or uncertainty. Another click is rejected.
+
+**Short pauses in Fast mode.** DeepSeek Vision uses a temporary stream of the same local recognizer for short commands. After 180 ms of actual quiet, the app pads only this speculative stream with silence to obtain a possible ending. This costs extra CPU. A compatible hint can start a request. Resuming speech withdraws the hint. The primary decoder can flush its remaining context after 400 ms of real quiet and must supply its own final text.
+
+Gemini can signal the end of a short upload after 220 ms of quiet for a recognized command or 300 ms for a short phrase with little or no transcript. The local guard remains at 400 ms and can extend to 800 ms for an unfinished phrase. If speech resumes between early upload closure and that guard, the app discards the turn and asks for a repeat. This avoids joining late transcript fragments to a different command.
 
 An unclaimed draft expires after 2.2 seconds. A command ending in an incomplete phrase such as “click on the” can span a local ASR boundary for up to 1.2 seconds. A stop command during the gap cancels the draft. On the DeepSeek route, 50 ms of sustained audio above the energy threshold can pause an active operation before the first words arrive. Background noise can also trigger a pause. Temporary marks never move the physical pointer. Early desktop clicks require explicit approval. OCR clicks re-read the label before native input.
 
-### Synthetic replay on Linux X11
+### Last voiced packet to first action
+
+The [Electron replay](testing.md#single-model-voice-replay) used a synthetic microphone on Linux X11, the same English “Click Sunset” recording and the practice canvas. Fast and incremental planning were enabled for both revisions. The baseline was `e8f0fd4` with the same test meter. Each cell shows the median of three runs in milliseconds from the last voiced PCM packet. Each run had one correct click and completed.
+
+| Route | Endpoint | Action received by renderer | First DOM click | Completion |
+| --- | ---: | ---: | ---: | ---: |
+| DeepSeek Vision, baseline | 1,114 | 1,232 | 1,336 | 2,105 |
+| DeepSeek Vision, updated | 597 | 869 | 882 | 1,208 |
+| Gemini Live, baseline | 400 | 662 | 762 | 1,075 |
+| Gemini Live, updated | 401 | 662 | 674 | 995 |
+
+DeepSeek's early request notification moved from 759 to 360 ms. On the canvas, the exact changed control state also removed one follow-up request. Gemini matched the provider transcript against the canvas locally in both versions. Its median dispatch time stayed flat. Fast canvas clicks now move directly to the target with a cancellable 12 ms pause, saving most of the animation delay. The desktop driver already used direct clicks.
+
+Individual click times were 1,297 / 1,555 / 1,336 → 1,146 / 773 / 882 ms for DeepSeek and 762 / 763 / 732 → 674 / 627 / 831 ms for Gemini. The last Gemini run was slower. This small replay excludes startup and human approval. It cannot isolate a model speedup or predict desktop, noisy speech or multi-step performance.
+
+### Desktop voice to review
+
+We alternated the same two revisions on an isolated 1440 × 900 Linux X11 display, using the same synthetic utterance and a separate disposable window. An approved native click changed a button from “Sunset” to “Saved locally”. The test checked the proposed position against the known center before approving, within 15 units on each 0–1000 axis. Each route used the same audio injection method across revisions. Gemini used a synthetic microphone stream to keep real screen capture available.
+
+| Route | Last voiced packet to review, ms | Median, ms | In tolerance | Native click and subsequent verification completed |
+| --- | --- | ---: | ---: | ---: |
+| DeepSeek Vision, baseline | 3,469 / 1,599 / 1,189 | 1,599 | 3/3 | 2/3 |
+| DeepSeek Vision, updated | 1,385 / 1,310 / 1,623 | 1,385 | 2/3 | 2/3 |
+| Gemini Live, baseline | 1,318 / 1,351 / 1,214 | 1,318 | 3/3 | 1/3 |
+| Gemini Live, updated | 947 / 1,168 / 1,306 | 1,168 | 3/3 | 3/3 |
+
+These times include all proposals, including a wrong one. They stop when the review appears and exclude approval time. In three baseline runs a repeated action was blocked after the first successful click. In the last updated DeepSeek run there was no early request. The last observed partial differed from “Click Sunset” and the proposal was at (500, 440) for a button centered at (379, 546). The test withheld approval. The trace cannot distinguish an ASR error from a grounding error. After this comparison we also required manual confirmation for first-round incremental DeepSeek desktop clicks when an early proposal is unavailable. This guard prevents countdown approval. It cannot correct a misplaced target.
+
+### Earlier endpoint-only replay on Linux X11
 
 The [Electron replay](testing.md#single-model-voice-replay) used Fast, the same English “Click Sunset” recording, a synthetic microphone and the practice canvas. Times below are from the detected endpoint to the first DOM click. They exclude speech, the silence threshold, startup and any human approval. Three runs per setting are a smoke check. The model and network varied between runs.
 

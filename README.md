@@ -112,14 +112,16 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 ## What got faster
 
-**Source preview · single-model speech.** In desktop Settings, select DeepSeek Flash or Gemini Live, turn off the optional second-model check, and enable **Single model · Plan as you speak**. Apply, start the microphone, and try “Click Sunset” on the practice canvas. Then try “Click Favorite… never mind.” A temporary ring can appear during speech. Corrections invalidate earlier proposals.
+**Single-model voice · source preview.** The app starts locally. On the practice canvas, open **Controls** and choose a shortcut. If prompted, enter the provider’s API key and select **Use connection**.
 
-- **DeepSeek Flash** requires the local speech pack. For common single actions, the same model can receive a stable fragment and canvas controls or desktop OCR before speech ends. DeepSeek Vision sends a screenshot. Revisions can cost an extra request, so this option starts off.
-- **Gemini Live** uses its existing audio and video connection. The canvas and OCR-enabled desktop can resolve unique targets locally once the provider transcript stabilizes. Gemini handles more complex plans. An installed speech pack can assist previews.
+- **DeepSeek Vision** (`deepseek-flash`) locates icons and images. Voice input requires the local speech pack. Early planning may send stable transcript fragments and a screenshot before you finish speaking. Corrections can trigger extra charges.
+- **Gemini Live** (`gemini-4-live`) shares speech and images with Google over one connection. Once the transcript stabilizes, the app can match a unique canvas or desktop OCR target locally. The speech pack is optional.
 
-Select **DeepSeek Vision** (official `deepseek-flash`) for icons or canvas content. For text controls, the DeepSeek Flash text route keeps the screenshot local. Both use local speech recognition. [Same-image timing comparison](docs/performance.md#deepseek-input-comparison)
+**Enable Fast + planning** selects **Fast** and **Single model · Plan as you speak**. Early planning is off by default. Review what will be shared and select **Allow canvas screenshots**. Both providers may charge. Re-enable early planning after changing the model or scope.
 
-Desktop clicks from these matches still require manual approval. Re-enable the option after changing the model or scope. [Mechanism, limitations and replay results](docs/performance.md#single-model-voice)
+Press the mic and say “Click Sunset.” A blue ring previews the target when available. Corrections clear it. Actions wait for the final command. Check the marked location before approving a desktop click. With incremental voice on, both routes require manual approval for the first proposed desktop click, even when DeepSeek falls back to a fresh image.
+
+**Trade-off.** Fast favors brief replies to simple commands. At every speed, DeepSeek Vision disables thinking and `gemini-4-live` requests `MINIMAL` reasoning. Split complex tasks into steps and check each result. To keep screenshots local, use the [DeepSeek Flash text route](docs/performance.md#deepseek-input-comparison). [How early planning works and what was tested](docs/performance.md#single-model-voice)
 
 | Scenario | Change | Measurement |
 | --- | --- | --- |
@@ -144,7 +146,7 @@ Try placing the pointer over a scrollable page inside the selection. Submit `scr
 
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 
-**Settings → Pointer speed** also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+**Speed** (or **Pointer speed** in local mode) also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
 
 </details>
 

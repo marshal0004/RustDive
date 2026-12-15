@@ -693,6 +693,48 @@ input[type='checkbox'] {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
+#voiceRoutes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(166px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+#voiceRoutes button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  font-size: 13px;
+  white-space: normal;
+}
+#voiceRoutes span,
+#voiceRoutes small {
+  font-size: 11px;
+  color: var(--blue);
+}
+#voiceRoutes small {
+  grid-column: 1 / -1;
+  color: #4d5d77;
+}
+#voiceRoutes button:hover,
+#voiceRoutes button[aria-pressed='true'] {
+  border-color: #7199ed;
+  background: #f2f7ff;
+}
+#fastVoice {
+  color: var(--blue);
+  font-size: 12px;
+  padding: 7px 9px;
+  background: #ecf3ff;
+  border-radius: 8px;
+  white-space: normal;
+}
+#fastVoice:hover {
+  background: #dfeaff;
+}
 #modelHelp {
   color: #4d5d77;
   font-size: 12px;

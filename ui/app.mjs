@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const native = window.sky
 const practiceHint = $('hint').textContent
+const voiceRoutes = [...$('voiceRoutes').querySelectorAll('button')]
 let caps = {},
   cfg = { ...defaults },
   phase = 'idle',
@@ -20,6 +21,7 @@ let caps = {},
   settingsOpen = false
 let acting,
   micOn = false,
+  compactVoice = false,
   liveReady = false,
   probeVersion = 0,
   voiceState = 'idle',
@@ -88,7 +90,9 @@ function refresh() {
       ? practiceHint
       : cfg.guide
         ? '只标注已开启。试试“圈出收藏按钮”。'
-        : '在这里试用语音或文字指令，操作仅作用于这张海报。',
+        : cfg.incremental && (caps.voice || cfg.mode === 'live')
+          ? '试说“点击日落”。蓝圈表示预览，说完才执行。'
+          : '在这里试用语音或文字指令，操作仅作用于这张海报。',
   )
   $('stop').hidden = !active
   $('submit').hidden = active && !field.value.trim()
@@ -97,7 +101,10 @@ function refresh() {
   $('mic').title = t(micOn ? '断开语音' : '开始说话')
   $('mic').querySelector('i').hidden = micOn
   $('mic').querySelector('.wave').hidden = !micOn
-  if (field.value) $('voiceStage').hidden = true
+  if (compactVoice) {
+    $('voiceStage').textContent = t('正在规划…')
+    $('voiceStage').hidden = !!field.value
+  } else if (field.value) $('voiceStage').hidden = true
   field.placeholder = t(
     micOn
       ? '正在聆听…'
@@ -118,11 +125,17 @@ function render(state) {
   clearInterval(countdownTimer)
   countdownTimer = null
   phase = state.phase
+  // The first fresh desktop frame must mask the same panel bounds as the
+  // draft. Reserve any previous report's height before replacing its DOM.
+  if (state.compactVoice === true && phase === 'thinking' && cfg.desktop && cfg.incremental && !settingsOpen) {
+    if (!compactVoice) $('dock').style.minHeight = $('dock').offsetHeight + 'px'
+    compactVoice = true
+  } else if (compactVoice) clearVoiceHints()
   showReport(state.report)
   const review = phase === 'review'
   if (review || phase === 'error') clearVoiceHints()
   $('feedback').dataset.phase = phase
-  $('feedback').hidden = !state.text
+  $('feedback').hidden = compactVoice || !state.text
   if (state.text) {
     const prefix =
       (en
@@ -159,7 +172,7 @@ function render(state) {
       tick()
       countdownTimer = setInterval(tick, 100)
     } else {
-      $('why').textContent = state.review || t('请检查执行目标和内容。')
+      $('why').textContent = t(state.review || '请检查执行目标和内容。')
     }
   }
   if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
@@ -185,13 +198,27 @@ function visionProfile(choice) {
   if (['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)) return caps[choice]
 }
 
+function refreshPreset() {
+  $('fastVoice').hidden =
+    $('incrementalBox').hidden ||
+    !['deepseek', 'gemini'].includes($('mode').value) ||
+    ($('speed').value === 'fast' && $('incremental').checked)
+}
+
 function incrementalOptions(mode, model, desktop) {
-  const supported =
-    (mode === 'gemini' && caps.gemini) ||
-    (mode === 'deepseek' && caps.deepseek) ||
-    (['vision', 'alternate'].includes(mode) && caps.vision && model?.textOnly)
+  $('voiceRoutes').hidden = !native || cfg.desktop
+  for (const button of voiceRoutes) {
+    const { provider } = button.dataset
+    const selected = provider === mode
+    button.setAttribute('aria-pressed', String(selected))
+    button.querySelector('span').textContent = t(selected ? '已选' : caps[provider] ? '选择' : '设置密钥')
+  }
+  const core = (mode === 'gemini' && caps.gemini) || (mode === 'deepseek' && caps.deepseek)
+  const supported = core || (['vision', 'alternate'].includes(mode) && caps.vision && model?.textOnly)
   const verifying = !$('verifyGoalBox').hidden && $('verifyGoal').checked
   $('incrementalBox').hidden = !native || !supported || verifying
+  refreshPreset()
+  $('speedLabel').textContent = t(supported ? '速度' : '鼠标速度')
   if ($('incrementalBox').hidden) {
     $('incremental').checked = false
     return
@@ -439,6 +466,10 @@ function submit(value) {
 }
 
 function clearVoiceHints() {
+  if (compactVoice) {
+    compactVoice = false
+    $('dock').style.minHeight = ''
+  }
   $('voiceStage').hidden = true
   $('voiceStage').textContent = ''
   ink($('ink'), { name: 'clearPreview' })
@@ -552,6 +583,7 @@ function event(op, data) {
       if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
       break
     case 'voiceStage': {
+      if (compactVoice) break
       const stage = { preparing: '正在定位…', located: '已找到目标', planning: '正在规划…' }[data]
       $('voiceStage').hidden = !acceptsVoiceHints() || !!field.value || !stage
       $('voiceStage').textContent = t(stage) || ''
@@ -711,8 +743,8 @@ function refreshModels() {
             : provider === 'chat'
               ? (caps.chat.local ? (en ? 'Local · ' : '本地 · ') : 'Chat · ') + caps.chat.model
               : provider === 'deepseek'
-                ? label(caps.deepseek)
-                : 'Live · ' + caps.gemini.model
+                ? t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
+                : 'Gemini Live · ' + caps.gemini.model
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
@@ -762,6 +794,7 @@ if (native) {
   $('provider').onchange = () => {
     const provider = $('provider').value
     resetProbe()
+    $('connectionError').hidden = true
     const localChat = provider === 'ollama' || provider === 'lmstudio'
     const needsBase = provider === 'proxy' || localChat
     const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
@@ -794,6 +827,7 @@ if (native) {
             ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
             : '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。',
         ) + (provider === 'proxy' ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
+    if (fixedModel) $('testNote').textContent += ' ' + t('应用连接后，请先确认画面共享范围。')
   }
   $('provider').onchange()
   $('providerForm').oninput = () => {
@@ -821,6 +855,7 @@ if (native) {
   function lockConnection(disabled) {
     for (const id of ['unlockConnection', 'saveConnection', 'clearConnection', 'testConnection'])
       $(id).disabled = disabled
+    for (const button of voiceRoutes) button.disabled = disabled
   }
   async function updateConnection(op) {
     const messages = {
@@ -1006,16 +1041,54 @@ function changeRoute() {
   $('incremental').checked = false
   notice()
 }
+
+function chooseProvider(provider) {
+  if ($('provider').value === provider) return
+  $('provider').value = provider
+  $('provider').onchange()
+}
+
+// Route buttons and presets edit only the draft. Screen sharing still needs Apply.
+for (const button of voiceRoutes) {
+  button.onclick = () => {
+    const { provider } = button.dataset
+    if (!native || cfg.desktop) return
+    if (!caps[provider]) {
+      $('modelHelp').open = true
+      chooseProvider(provider)
+      $('apiKey').focus({ preventScroll: true })
+      $('providerForm').scrollIntoView({ block: 'nearest' })
+      return
+    }
+    $('modelHelp').open = false
+    if ($('mode').value !== provider) {
+      $('mode').value = provider
+      changeRoute()
+    }
+    $('incrementalBox').scrollIntoView({ block: 'nearest' })
+  }
+}
+$('fastVoice').onclick = () => {
+  if ($('fastVoice').hidden) return
+  $('speed').value = 'fast'
+  $('incremental').checked = true
+  refreshPreset()
+  $('incremental').focus({ preventScroll: true })
+  $('incrementalBox').scrollIntoView({ block: 'nearest' })
+}
+for (const id of ['incremental', 'speed']) $(id).onchange = refreshPreset
 for (const id of ['mode', 'target', 'localOcr']) $(id).onchange = changeRoute
 for (const id of ['guide', 'fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
 for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()
   if (!settingsOpen) showSettings()
+  const choice = $('mode').value
+  if (!$('modelHelp').open && ['deepseek', 'gemini'].includes(choice)) chooseProvider(choice)
   $('modelHelp').open = true
   const control = $('unlockConnection').hidden ? $('provider') : $('unlockConnection')
   control.focus()
-  $('modelHelp').scrollIntoView({ block: 'nearest' })
+  $('voiceRoutes').scrollIntoView({ block: 'nearest' })
 }
 $('guideDesktop').onclick = () => {
   if (!native || cfg.desktop) return

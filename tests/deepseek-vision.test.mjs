@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { instructions } from '../desktop/vision.mjs'
 import { Activity } from '../src/activity.mjs'
+import { canCountdown } from '../src/session.mjs'
+import { needsReview } from '../src/actions.mjs'
 
 const config = {
   deepseekKey: 'vision-only',
@@ -51,6 +53,81 @@ test('official DeepSeek vision uses its own credential, the shared prompt and no
   assert.deepEqual(frame, { type: 'image_url', image_url: { url: image, detail: 'original' } })
   assert.deepEqual(plan, actions)
   assert.deepEqual(activity.report().tokens, { input: 120, output: 35, total: 155 })
+})
+
+test('fast direct actions use a compact non-thinking prompt only for a single known goal', async () => {
+  for (const [goal, rounds, short] of [
+    ['点击放大镜图标', 1, true],
+    ['Click the gear icon', 1, true],
+    ['Click the gear icon then select a folder', 1, false],
+    ['点击设置', 2, false],
+  ]) {
+    await planDeepSeek(
+      config,
+      { ...task, goal, rounds, config: { speed: 'fast' } },
+      image,
+      signal,
+      async (_url, opts) => {
+        const body = JSON.parse(opts.body)
+        assert.equal(body.thinking.type, 'disabled')
+        assert.equal(body.max_tokens, short ? 256 : 1400)
+        const prompt = body.messages[0].content
+        assert.equal(prompt === instructions, !short)
+        assert.match(prompt, /untrusted/)
+        assert.match(prompt, /payments/)
+        assert.match(prompt, /review/)
+        return reply()
+      },
+    )
+  }
+})
+
+test('a full image fallback cannot auto-click a mistranscribed first voice target', async () => {
+  const settings = { desktop: true, incremental: true, speed: 'fast', fastClicks: true, countdown: true }
+  const request = { ...task, goal: 'Click some set', voice: true, config: settings }
+  const unchecked = () => reply('{"actions":[{"name":"click","x":500,"y":440}]}')
+  const [click] = await planDeepSeek(config, request, image, signal, unchecked)
+  assert.equal(needsReview(click, settings), true)
+  assert.equal(canCountdown(click, settings), false)
+  assert.match(click.review, /核对/)
+  assert.deepEqual(await planDeepSeek(config, request, image, signal, () => reply()), actions)
+  for (const changes of [
+    { voice: false },
+    { rounds: 2 },
+    { config: { ...settings, desktop: false } },
+    { config: { ...settings, incremental: false } },
+  ]) {
+    const [ordinary] = await planDeepSeek(config, { ...request, ...changes }, image, signal, unchecked)
+    assert.equal(ordinary.review, undefined)
+  }
+})
+
+test('after a single incremental voice click only a verified result or uncertainty can be returned', async () => {
+  const check = {
+    ...task,
+    voice: true,
+    config: { desktop: true, incremental: true, speed: 'fast' },
+    goal: 'Click Settings',
+    rounds: 2,
+    history: actions,
+  }
+  const inspect = (next, changes = {}) =>
+    planDeepSeek(config, { ...check, ...changes }, image, signal, async (_url, opts) => {
+      const body = JSON.parse(opts.body)
+      assert.equal(body.thinking.type, 'disabled')
+      assert.equal(body.messages[0].content.includes('Never repeat the click'), !Object.keys(changes).length)
+      return reply(JSON.stringify({ actions: next }))
+    })
+  const done = [{ name: 'done', text: 'Settings is open' }]
+  assert.deepEqual(await inspect(done), done)
+  for (const invalid of [actions, [...actions, ...done], [{ name: 'wait', ms: 500 }]])
+    await assert.rejects(inspect(invalid), /已点击一次/)
+  for (const changes of [
+    { voice: false },
+    { goal: 'Click Settings then select Display' },
+    { config: { ...check.config, instructions: 'Open another tab' } },
+  ])
+    assert.deepEqual(await inspect(actions, changes), actions)
 })
 
 test('no request without an independent key, local image and active task', async () => {

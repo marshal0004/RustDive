@@ -102,9 +102,13 @@ export class IncrementalPlan {
         if (this.job === job && !this.valid(job)) this.discard()
       }, 120)
     }
-    job.timer = setTimeout(() => {
-      job.work = this.prepare(job, text).catch(() => null)
-    }, 100)
+    const ready = this.route === 'vision' && this.settings.speed === 'fast' && voiceDraft(text)
+    job.timer = setTimeout(
+      () => {
+        job.work = this.prepare(job, text).catch(() => null)
+      },
+      ready ? 25 : 100,
+    )
     job.expiry = setTimeout(() => {
       if (this.job === job) this.discard()
     }, 2200)
@@ -256,7 +260,21 @@ export class IncrementalPlan {
       const [first, ...rest] = proposed
       if (first.name !== intent.gesture || rest.length > 1 || (rest.length && rest[0].name !== 'done'))
         return null
-      if (job.target && (first.x !== job.target.x || first.y !== job.target.y)) return null
+      if (job.target && (first.x !== job.target.x || first.y !== job.target.y)) {
+        // Image coordinates may be slightly off-center. On the canvas alone,
+        // use the exact control center if the proposal is safely inside its
+        // middle half. Never adjust desktop coordinates or OCR bindings.
+        const box = observation.controls?.[intent.target]
+        if (
+          this.settings.desktop ||
+          !box ||
+          first.name !== 'click' ||
+          !(Math.abs(first.x - box.x) < box.width / 4 && Math.abs(first.y - box.y) < box.height / 4)
+        )
+          return null
+        first.x = box.x
+        first.y = box.y
+      }
       this.expectChange(intent, observation.controls)
       this.timing('earlyMatch', job.start)
       // Preserve the exact local OCR binding, including its approval and

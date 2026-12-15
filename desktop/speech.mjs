@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
+import { voiceDraft } from './voice-intent.mjs'
 
 export const modelName = 'sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05'
 export const modelSha256 = '8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336f6410319c399'
@@ -24,6 +25,69 @@ export function endpointSilence(speed) {
   return speed === 'fast' ? 0.4 : 0.55
 }
 
+const rate = 16000
+const padding = new Float32Array(rate * 1.2)
+
+// Use a disposable stream of the same recognizer to ask what a short,
+// uninterrupted command would mean if speech ended here. Keep microphone
+// samples out of JS history. Only the primary stream may emit a final.
+class ShortCommandHint {
+  voiced = 0
+  quiet = 0
+  used = false
+  text = ''
+
+  push(decoder, samples, prefix, emit) {
+    let energy = 0
+    for (const value of samples) energy += value * value
+    if (energy >= samples.length * 0.01 ** 2) {
+      if (this.text) {
+        this.text = ''
+        emit(prefix, false)
+      }
+      this.quiet = 0
+      this.voiced += samples.length
+      if (this.voiced > rate * 2.5) this.used = true
+    } else this.quiet += samples.length
+    if (!this.voiced) return false
+    if (!this.used) {
+      if (!this.stream) {
+        this.stream = decoder.createStream()
+        this.stream.acceptWaveform({ sampleRate: rate, samples: padding.subarray(0, rate * 0.16) })
+      }
+      this.stream.acceptWaveform({ sampleRate: rate, samples })
+      const atPause = this.quiet >= rate * 0.18 && this.voiced >= rate * 0.24 && prefix
+      if (atPause) this.stream.acceptWaveform({ sampleRate: rate, samples: padding })
+      let candidate
+      while (decoder.isReady(this.stream)) {
+        decoder.decode(this.stream)
+        const end = decoder.isEndpoint(this.stream)
+        if (!atPause && !end) continue
+        const text = decoder.getResult(this.stream).text.trim()
+        const allowed = atPause && voiceDraft(text) && text.toLowerCase().startsWith(prefix.toLowerCase())
+        if (allowed && (end || candidate === text)) {
+          this.text = text
+          if (prefix !== text) emit(text, false)
+        } else if (!end) {
+          candidate = text
+          continue
+        }
+        this.used = true
+        break
+      }
+      if (atPause) this.used = true
+    }
+    if (this.used) this.stream = null
+    // Real silence must reach Fast's ordinary threshold before flushing the
+    // primary decoder's remaining lookahead. No synthetic time counts here.
+    if (this.text && !this.flushed && this.quiet >= rate * endpointSilence('fast')) {
+      this.flushed = true
+      return true
+    }
+    return false
+  }
+}
+
 export class Speech {
   constructor(dir, onText, speed = 'normal') {
     const files = modelFiles(dir)
@@ -40,27 +104,44 @@ export class Speech {
       rule3MinUtteranceLength: 18,
     })
     this.onText = onText
+    this.fast = speed === 'fast'
     this.reset()
+  }
+
+  setLookahead(enabled) {
+    this.lookahead = this.fast && enabled
+    this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
   reset() {
     this.stream = this.recognizer.createStream()
     this.last = ''
+    this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
   push(samples) {
+    if (!samples.length) return
     const { recognizer: decoder, stream } = this
     stream.acceptWaveform({ sampleRate: 16000, samples })
+    if (this.hint?.push(decoder, samples, this.last, this.onText))
+      stream.acceptWaveform({ sampleRate: rate, samples: padding })
     while (decoder.isReady(stream)) {
       decoder.decode(stream)
       const { text } = decoder.getResult(stream)
       const clean = text.trim()
       if (clean && clean !== this.last) {
         this.last = clean
-        this.onText(clean, false)
+        if (!this.hint?.text.toLowerCase().startsWith(clean.toLowerCase())) {
+          if (this.hint) this.hint.text = ''
+          this.onText(clean, false)
+        }
       }
       if (decoder.isEndpoint(stream)) {
         if (this.last) this.onText(this.last, true)
+        if (this.hint) {
+          this.reset()
+          return
+        }
         decoder.reset(stream)
         this.last = ''
       }

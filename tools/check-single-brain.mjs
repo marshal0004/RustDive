@@ -15,6 +15,7 @@ const usage = [
   '--baseline keeps the same fast settings and leaves incremental planning off.',
   '--env enables a billable provider test. Text sends the transcript and practice controls. DeepSeek Vision also receives images. Gemini Live receives audio and canvas frames.',
   'ms reports elapsed times from the microphone button. timings reports individual app durations.',
+  'fromFirstVoiceMs and fromLastVoiceMs measure from the first/last audible PCM packet received by Electron (10 ms packets, RMS >= 0.01). Negative values precede the packet.',
 ].join('\n')
 
 const report = { route: 'mock', stage: 'arguments', ms: {}, timings: {} }
@@ -24,6 +25,68 @@ function check(ok, stage) {
     report.stage = stage
     throw Error()
   }
+}
+
+// Install a passive observer in the test process only. All three routes use
+// the 16 kHz worklet. Keep packet timing and counts, never samples or text.
+async function meterAudio({ ipcMain, BrowserWindow }, url) {
+  const target = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url).webContents
+  // The main process and renderer have different performance.now() origins.
+  // Bracket a renderer timestamp and prefer the least contended round trip.
+  async function sync() {
+    let best
+    for (let i = 0; i < 7; i++) {
+      const before = performance.now()
+      const renderer = await target.executeJavaScript('performance.now()')
+      const after = performance.now()
+      const rtt = after - before
+      if (!best || rtt < best.rtt) best = { rtt, offset: (before + after) / 2 - renderer }
+    }
+    return best
+  }
+  const before = await sync()
+  const pcm = { thresholdRms: 0.01, packets: 0, voicedPackets: 0 }
+  const events = {}
+  function observe(event, samples) {
+    if (event.sender !== target || !(samples instanceof Float32Array) || !samples.length) return
+    const now = performance.now()
+    events.firstPcm ??= now
+    events.lastPcm = now
+    pcm.packets++
+    pcm.packetMs ??= samples.length / 16
+    let energy = 0
+    for (const sample of samples) energy += sample * sample
+    if (energy < samples.length * pcm.thresholdRms ** 2) return
+    events.firstVoice ??= now
+    events.lastVoice = now
+    pcm.voicedPackets++
+  }
+  ipcMain.on('pcm', observe)
+  return async () => {
+    ipcMain.off('pcm', observe)
+    const after = await sync()
+    const { offset, rtt } = before.rtt < after.rtt ? before : after
+    pcm.syncRttMs = Number(rtt.toFixed(3))
+    pcm.syncShiftMs = Number(Math.abs(after.offset - before.offset).toFixed(3))
+    for (const name of Object.keys(events)) events[name] -= offset
+    return { pcm, events }
+  }
+}
+
+function addAudioMetrics({ pcm, events }, start) {
+  report.pcm = pcm
+  const ms = report.ms
+  for (const [name, time] of Object.entries(events)) ms[name] = time - start
+  // Subtract before rounding. In particular, no assumed ASR silence window
+  // or microphone startup delay contributes to the end-of-speech latency.
+  for (const origin of ['firstVoice', 'lastVoice']) {
+    if (ms[origin] == null) continue
+    const out = (report[origin === 'firstVoice' ? 'fromFirstVoiceMs' : 'fromLastVoiceMs'] = {})
+    for (const name of ['firstPartial', 'preview', 'earlyRequest', 'endpoint', 'dispatch', 'click', 'done']) {
+      if (ms[name] != null) out[name] = Math.round(ms[name] - ms[origin])
+    }
+  }
+  for (const name of Object.keys(ms)) ms[name] = Math.round(ms[name])
 }
 
 async function fixture() {
@@ -182,16 +245,18 @@ async function run({ audio, env, route = 'text', baseline = false }) {
     'single-model consent',
   )
   check((await page.locator('.poster').getAttribute('data-theme')) === 'sea', 'initial canvas')
+  report.stage = 'PCM clock sync'
+  const meter = await app.evaluateHandle(meterAudio, page.url())
   report.stage = 'speech'
   await page.evaluate(() => {
     const trace = (window.trace = { ms: {}, clicks: 0 })
     let start
-    const at = (name) => (trace.ms[name] ??= Math.round(performance.now() - start))
+    const at = (name) => (trace.ms[name] ??= performance.now() - start)
     document.querySelector('#mic').addEventListener(
       'click',
       () => {
         trace.wallStart = Date.now()
-        start = performance.now()
+        trace.start = start = performance.now()
       },
       { once: true, capture: true },
     )
@@ -233,13 +298,17 @@ async function run({ audio, env, route = 'text', baseline = false }) {
       () => true,
       () => false,
     )
-  const { wallStart, ...trace } = await page.evaluate(() => window.trace)
+  const { wallStart, start, ...trace } = await page.evaluate(() => window.trace)
   Object.assign(report, trace)
+  const measurement = await meter.evaluate((stop) => stop())
+  await meter.dispose()
+  addAudioMetrics(measurement, start)
   const ms = report.ms
   // The localhost fixture records when the POST actually arrives, including
   // in baseline mode where no pre-endpoint planning event is emitted.
   if (firstReceipt != null) ms.fixtureReceived = firstReceipt - wallStart
   check(finished && ms.done != null, 'speech or planner failed')
+  check(report.pcm.voicedPackets > 0 && Number.isFinite(ms.lastVoice), 'no audible PCM received')
   check(!report.stalePreview && !report.wrongTarget && report.clicks === 1, 'unexpected canvas action')
   check(
     ms.endpoint <= ms.dispatch && ms.dispatch <= ms.click && ms.click <= ms.done,

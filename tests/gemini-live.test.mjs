@@ -66,6 +66,7 @@ test('Gemini connects only to Google, with a dedicated key and one proposal tool
   assert.equal(socket.options.followRedirects, false)
   assert.deepEqual(socket.options.headers, { 'x-goog-api-key': 'mock-key' })
   assert.equal(sent[0].setup.model, 'models/gemini-4-live')
+  assert.equal(sent[0].setup.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL')
   assert.equal(sent[0].setup.tools[0].functionDeclarations[0].name, 'submit_plan')
   assert.equal(sent[0].setup.realtimeInputConfig.automaticActivityDetection.disabled, true)
   assert.deepEqual(events, ['ready'])
@@ -249,11 +250,11 @@ test('fast Live ends a sustained request at 400 ms of quiet with 20 ms packets',
   assert.deepEqual(events, ['ready', 'barge', 'voice'])
 })
 
-function duplex(t, speed = 'fast') {
+function duplex(t, speed = 'fast', incremental = false) {
   const log = []
   const { live, socket, sent } = connect(
     t,
-    { speed },
+    { speed, incremental },
     {
       bargeIn() {
         const token = Symbol()
@@ -277,6 +278,126 @@ function duplex(t, speed = 'fast') {
     },
   }
 }
+
+test('Fast incremental overlaps Gemini transcription with quiet time, without advancing authorization', (t) => {
+  for (const [source, end] of [
+    ['local', 220],
+    ['interim', 220],
+    ['final', 220],
+    ['none', 300],
+  ]) {
+    const { live, log, feed, sent, interim, final } = duplex(t, 'fast', true)
+    feed(560, 0.25)
+    const token = log[0][1]
+    if (source === 'local') live.localHint('点击保存', token)
+    if (source === 'interim') interim('Click Sunset')
+    if (source === 'final') final('Click Morning slot.')
+    feed(end - 20)
+    assert(!sent.some((m) => m.realtimeInput?.activityEnd))
+    feed(20)
+    assert(sent.at(-1).realtimeInput.activityEnd)
+    assert(live.speaking)
+    assert(!live.wantsFrame())
+    const count = sent.length
+    feed(380 - end)
+    assert(!log.some(([event]) => event === 'voice'))
+    feed(20)
+    assert.deepEqual(log.at(-1), ['voice', token])
+    assert.equal(sent.length, count)
+    assert(!sent.some((m) => m.clientContent))
+  }
+})
+
+test('early Gemini activityEnd excludes long, interrupted, ambiguous and incomplete speech and other modes', (t) => {
+  for (const [kind, end] of [
+    ['long', 400],
+    ['pause', 400],
+    ['brief', 400],
+    ['unknown', 400],
+    ['stale', 400],
+    ['incomplete', 800],
+    ['ordinary', 400],
+    ['normal', 500],
+  ]) {
+    const { feed, interim, sent, log } = duplex(t, kind === 'normal' ? 'normal' : 'fast', kind !== 'ordinary')
+    feed(kind === 'long' ? 2200 : kind === 'brief' ? 120 : 420, 0.25)
+    if (kind === 'pause') {
+      feed(180)
+      feed(220, 0.25)
+    }
+    if (kind === 'incomplete') interim('Click on the')
+    else if (kind === 'unknown') interim('Click Save and choose a folder')
+    else interim('Click Save')
+    if (kind === 'stale') feed(360, 0.25)
+    feed(end - 20)
+    assert(!sent.some((m) => m.realtimeInput?.activityEnd), kind)
+    feed(20)
+    assert(sent.at(-1).realtimeInput.activityEnd, kind)
+    assert.equal(log.at(-1)[0], 'voice', kind)
+  }
+})
+
+test('continuing after early upload invalidates even a formal prefix and late continuation', async (t) => {
+  for (const late of [false, true]) {
+    const { live, feed, log, sent, final } = duplex(t, 'fast', true)
+    feed(460, 0.25)
+    const token = log[0][1]
+    feed(300)
+    assert(sent.at(-1).realtimeInput.activityEnd)
+    final('Click')
+    feed(260, 0.25)
+    if (!late) final(' Save')
+    feed(800)
+    if (late) final(' Save')
+    assert.equal(live.utterance, null)
+    assert.deepEqual(log.at(-1), ['cancel', token])
+    assert(!log.some(([event]) => event === 'voice'))
+    assert.equal(sent.filter((m) => m.realtimeInput?.activityEnd).length, 1)
+    assert(!sent.some((m) => m.clientContent))
+  }
+})
+
+test('separate stop fragments cancel even without a space or punctuation', (t) => {
+  for (const stop of ['停止', '暂停', '撤回', 'stop', 'cancel']) {
+    const { live, feed, log, final } = duplex(t, 'fast', true)
+    feed(460, 0.25)
+    final('点击保存')
+    final(stop)
+    feed(800)
+    assert.equal(live.utterance, null)
+    assert.equal(log.at(-1)[0], 'cancel')
+    assert(!log.some(([event]) => event === 'voice'))
+  }
+})
+
+test('a still-unattributed continuation or a withdrawal cancels the original activity and drains its tail', (t) => {
+  for (const kind of ['continuation', 'withdrawal', 'mute']) {
+    const { live, feed, log, sent, final } = duplex(t, 'fast', true)
+    feed(400, 0.25)
+    const token = log[0][1]
+    live.localHint('Click Morning slot', token)
+    feed(240)
+    if (kind === 'continuation') feed(20, 0.2)
+    if (kind === 'withdrawal') final('Click Morning slot, never mind')
+    if (kind === 'mute') live.setMic(false)
+    feed(300, 0.3)
+    final('Click Morning slot')
+    feed(400)
+    assert.equal(sent.filter((m) => m.realtimeInput?.activityEnd).length, 1)
+    assert(!log.some(([event]) => event === 'voice'))
+    if (kind !== 'mute') assert.deepEqual(log.at(-1), ['cancel', token])
+    assert.equal(live.utterance, null)
+  }
+})
+
+test('a short provisional decoder token does not delay the provider transcript', (t) => {
+  const { live, feed, sent, log } = duplex(t, 'fast', true)
+  feed(520, 0.2)
+  live.localHint('Clicks', log[0][1])
+  feed(300)
+  assert(sent.at(-1).realtimeInput.activityEnd)
+  assert(live.speaking)
+})
 
 test('incomplete interim hypotheses bridge a 440 ms pause without authorizing a model turn', (t) => {
   const { live, sent, log, feed, interim } = duplex(t)
@@ -422,6 +543,125 @@ function spokenTurn(t, text = 'Click Save') {
   const signal = new AbortController().signal
   return { ...turn, token, task, signal }
 }
+
+function nativeTurn(t, text = 'Click the gear icon', settings = {}) {
+  const turn = duplex(t, settings.speed ?? 'fast', true)
+  turn.feed(460, 0.2)
+  turn.feed(settings.speed === 'normal' ? 500 : 400)
+  if (text) turn.final(text)
+  const goals = []
+  const task = {
+    voice: true,
+    rounds: 1,
+    config: { desktop: true, incremental: true, ...settings },
+    setSpokenGoal: (goal) => goals.push(goal),
+  }
+  return { ...turn, task, goals, controller: new AbortController() }
+}
+
+test('native vision starts one tool request before stability but holds even an instant response for 95 ms', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const { live, sent, task, goals, controller } = nativeTurn(t)
+  const click = [{ name: 'click', x: 520, y: 300, review: 'Confirm Settings' }]
+  let delivered = false
+  const pending = live.next(task, image, controller.signal).then((actions) => {
+    delivered = true
+    return actions
+  })
+  const parts = sent.at(-1).clientContent.turns[0].parts
+  assert.equal(parts[0].inlineData.data, image.split(',')[1])
+  const request = JSON.parse(parts[1].text)
+  assert.equal(request.currentRequest, 'Click the gear icon')
+  assert.equal(request.turn, live.pending.id)
+  live.socket.receive(call(request.turn, click))
+  now += 94
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(delivered, false)
+  assert.deepEqual(goals, [])
+  now++
+  assert.deepEqual(await pending, click)
+  assert.deepEqual(goals, ['Click the gear icon'])
+  assert.equal(sent.filter((m) => m.clientContent).length, 1)
+})
+
+test('a correction invalidates an early vision proposal both in flight and during the stability hold', async (t) => {
+  for (const replied of [false, true]) {
+    const { live, sent, task, goals, controller, final } = nativeTurn(t, '点击放大镜图标')
+    const pending = live.next(task, image, controller.signal)
+    const reply = call(live.pending.id, [{ name: 'click', x: 510, y: 150 }])
+    if (replied) {
+      live.socket.receive(reply)
+      await Promise.resolve()
+    }
+    final('，改成点击日历图标')
+    assert.equal(live.pending, null)
+    if (!replied) {
+      live.socket.receive(reply)
+      assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+    }
+    const result = await pending
+    assert.equal(result[0].name, 'done')
+    assert.match(result[0].text, /变更/)
+    assert.deepEqual(goals, [])
+    assert.equal(sent.filter((m) => m.clientContent).length, 1)
+  }
+})
+
+test('early vision excludes interim, compound, custom, canvas, OCR, normal and opted-out requests', async (t) => {
+  for (const [text, settings] of [
+    ['', {}],
+    ['Click Save then open Settings', {}],
+    ['Click Save', { instructions: 'Only suggest alternatives' }],
+    ['Click Save', { desktop: false }],
+    ['Click Save', { localOcr: true }],
+    ['Click Save', { speed: 'normal' }],
+    ['Click Save', { incremental: false }],
+  ]) {
+    const { live, sent, task, controller, interim } = nativeTurn(t, text, settings)
+    if (!text) interim('Click Save')
+    const pending = live.next(task, image, controller.signal)
+    assert(!sent.some((m) => m.clientContent))
+    controller.abort()
+    await assert.rejects(pending, { name: 'AbortError' })
+  }
+})
+
+test('the second observation of a single spoken click accepts only a verification response', async (t) => {
+  const { live, sent, socket } = connect(t)
+  const signal = new AbortController().signal
+  const click = { name: 'click', x: 120, y: 320 }
+  const task = {
+    voice: true,
+    goal: 'Click the gear icon',
+    rounds: 2,
+    history: [click],
+    config: { desktop: true, incremental: true },
+  }
+  for (const actions of [[click], [click, ...done], [{ name: 'wait', ms: 100 }], done]) {
+    const pending = live.next(task, image, signal)
+    const request = JSON.parse(sent.at(-1).clientContent.turns[0].parts[1].text)
+    assert.match(request.format, /Never repeat the click/)
+    assert.deepEqual(request.completedActions, [click])
+    socket.receive(call(request.turn, actions))
+    if (actions === done) assert.deepEqual(await pending, done)
+    else {
+      await assert.rejects(pending, /已阻止后续操作/)
+      assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+    }
+  }
+  for (const override of [
+    { voice: false },
+    { goal: 'Click the gear icon then choose a folder' },
+    { history: [] },
+    { config: { ...task.config, instructions: 'Use the second tab' } },
+    { config: { ...task.config, incremental: false } },
+  ]) {
+    const pending = live.next({ ...task, ...override }, image, signal)
+    socket.receive(call(live.pending.id, [click]))
+    assert.deepEqual(await pending, [click])
+  }
+})
 
 test('only a stable provider transcript can publish a prepared first step, once per utterance', async (t) => {
   const { live, sent, token, task, signal } = spokenTurn(t)

@@ -14,16 +14,27 @@ export async function checkIncrementalUI(browser, origin, lang) {
     }),
   )
   await page.addInitScript(() => {
+    const fresh = new URLSearchParams(location.search).has('fresh')
+    const empty = {
+      settings: { mode: 'local', desktop: false, speed: 'normal' },
+      connection: { source: 'default' },
+    }
+    const routes = {
+      deepseek: { model: 'deepseek-flash', endpoint: 'https://vision.invalid' },
+      gemini: { model: 'gemini-4-live' },
+    }
+    window.calls = []
     window.sky = {
       listen(callback) {
         window.receive = callback
       },
       reply() {},
       async call(op, data) {
+        window.calls.push(op)
+        if (op === 'boot' && fresh) return empty
         if (op === 'boot')
           return {
-            settings: { mode: 'local', desktop: false },
-            connection: { source: 'default' },
+            ...empty,
             voice: true,
             vision: true,
             live: true,
@@ -31,10 +42,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
             model: 'deepseek-v4.1-flash',
             textOnly: true,
             alternate: { model: 'deepseek-reasoner', textOnly: true },
-            deepseek: { model: 'deepseek-flash', endpoint: 'https://vision.invalid' },
-            gemini: { model: 'gemini-4-live' },
+            ...routes,
             goalVerifier: { name: 'Valen', endpoint: 'https://verifier.invalid' },
           }
+        if (op === 'saveConnection')
+          return { ...empty, [data.provider]: routes[data.provider], connection: { source: 'session' } }
         if (op === 'configure') {
           window.applied = data
           window.receive('configured', data)
@@ -46,16 +58,69 @@ export async function checkIncrementalUI(browser, origin, lang) {
     }
   })
   const $ = (id) => page.locator('#' + id)
+  const route = (provider) => $('voiceRoutes').locator('[data-provider="' + provider + '"]')
   const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
-  await page.goto(origin + '/ui/index.html?lang=' + lang)
+  const url = origin + '/ui/index.html?lang=' + lang
+  await page.goto(url + '&fresh')
+  await page.waitForSelector('body[data-ready=yes]')
+  await $('connection').click()
+  assert.equal(await $('mode').inputValue(), 'local')
+  await route('deepseek').click()
+  assert.equal(await $('provider').inputValue(), 'deepseek')
+  assert.equal(await $('modelId').inputValue(), 'deepseek-flash')
+  await $('apiKey').fill('dummy-local-fixture')
+  await route('gemini').click()
+  assert.equal(await $('apiKey').inputValue(), '')
+  assert.equal(await $('provider').inputValue(), 'gemini')
+  assert.equal(await $('modelId').inputValue(), 'gemini-4-live')
+  assert.equal(await $('mode').inputValue(), 'local')
+  assert.match(await $('testNote').innerText(), /charges|费用/i)
+  await $('apiKey').fill('dummy-local-fixture')
+  await $('saveConnection').click()
+  await page.waitForFunction(() => document.getElementById('mode').value === 'gemini')
+  assert.equal(await $('apiKey').inputValue(), '')
+  assert.equal(await $('incremental').isChecked(), false)
+  assert.match(await $('notice').innerText(), /charges|费用/i)
+  await $('fastVoice').click()
+  assert.equal(await $('speed').inputValue(), 'fast')
+  assert(await $('incremental').isChecked())
+  assert(await $('fastVoice').isHidden())
+  assert(
+    await page.evaluate(() =>
+      window.calls.every((op) => ['boot', 'anchors', 'pause', 'saveConnection'].includes(op)),
+    ),
+  )
+  await $('apply').click()
+  const applied = await page.evaluate(() => window.applied)
+  assert(applied.incremental && !applied.desktop && !applied.fastClicks && !applied.verifyGoal)
+  assert.equal(applied.liveProvider, 'gemini')
+  assert.equal(applied.speed, 'fast')
+  assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
+
+  await page.goto(url)
   await page.waitForSelector('body[data-ready=yes]')
   await $('config').click()
   assert(await $('incremental').isHidden())
+  assert(await $('fastVoice').isHidden())
+  await route('deepseek').click()
+  assert.equal(await $('mode').inputValue(), 'deepseek')
+  await $('fastVoice').click()
+  assert(await $('incremental').isChecked())
+  assert.equal(await $('speed').inputValue(), 'fast')
+  await $('speed').selectOption('normal')
+  assert(await $('incremental').isChecked())
+  assert(await $('fastVoice').isVisible())
+  await route('gemini').click()
+  assert.equal(await $('incremental').isChecked(), false)
+  assert.equal(await $('mode').inputValue(), 'gemini')
+  assert(await page.evaluate(() => !window.applied))
   await $('mode').selectOption('live')
   assert(await $('incremental').isHidden())
+  assert(await $('fastVoice').isHidden())
   for (const mode of ['vision', 'alternate', 'deepseek', 'gemini', 'vision']) {
     await $('mode').selectOption(mode)
     assert(await $('incremental').isVisible())
+    assert.equal(await $('fastVoice').isVisible(), ['deepseek', 'gemini'].includes(mode))
     assert.equal(await $('incremental').isChecked(), false)
     const note = await $('incrementalNote').innerText()
     assert.match(note, lang === 'en' ? /approval/ : /审批/)
@@ -126,12 +191,50 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await previews.count(), 0)
   assert.equal(await annotations.count(), 1)
   const config = await page.evaluate(() => window.applied)
-  for (const override of [{ desktop: true }, { incremental: false }]) {
+  await page.setViewportSize({ width: 510, height: 720 })
+  for (const override of [{ desktop: true, modelSlot: 'deepseek' }, { incremental: false }]) {
     await emit('configured', { ...config, ...override })
     await $('mic').click()
     await page.waitForSelector('#mic[aria-pressed="true"]')
     await emit('voicePreview', hint)
     assert.equal(await previews.count(), 0)
+    if (override.desktop) {
+      const height = () => $('dock').evaluate((node) => node.offsetHeight)
+      const idle = await height()
+      for (const stage of ['preparing', 'planning', 'located', '']) {
+        await emit('voiceStage', stage)
+        assert.equal(await height(), idle)
+      }
+      const compact = { phase: 'thinking', text: 'Click Sunset. '.repeat(12), compactVoice: true }
+      for (const phase of ['running', 'review', 'done']) {
+        await emit('state', { phase: 'idle' })
+        await emit('state', compact)
+        await emit('voiceStage', '')
+        assert.equal(await height(), idle)
+        assert.equal(await $('feedback').getAttribute('data-phase'), 'thinking')
+        assert(await $('feedback').isHidden())
+        assert(await $('stop').isVisible())
+        assert(await $('voiceStage').isVisible())
+        assert.match(await $('voiceStage').innerText(), /Planning|正在规划/)
+        await emit('state', { phase, text: 'Next', compactVoice: true })
+        assert(await $('voiceStage').isHidden())
+        assert(await $('feedback').isVisible())
+        assert.equal(await $('review').isVisible(), phase === 'review')
+      }
+      // An earlier result can still occupy part of the captured screen.
+      const previous = await height()
+      assert(previous > idle)
+      await emit('state', compact)
+      assert.equal(await height(), previous)
+      await $('stop').click()
+      assert(await page.evaluate(() => window.calls.includes('stop')))
+      await emit('cancel')
+      assert(await $('voiceStage').isHidden())
+      assert.equal(await height(), idle)
+      await emit('state', { phase: 'thinking', text: 'Regular request' })
+      assert(await $('feedback').isVisible())
+      assert(await $('voiceStage').isHidden())
+    }
     await emit('endMic')
   }
   assert.deepEqual(errors, [])

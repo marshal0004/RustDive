@@ -35,6 +35,8 @@ const canvas = new Map(
   ].flatMap(([target, names]) => names.map((name) => [name, target])),
 )
 const themes = new Set(['dusk', 'sea', 'forest'])
+const iconLabel =
+  /^(?:(?:放大镜|齿轮|搜索|日历|设置|主页|菜单|筛选|帮助)(?:图标)?|(?:magnifying glass|gear|calendar|home|menu|settings|search|filter|help) icon)$/i
 const commonLabel =
   /^(?:保存(?:笔记|日程)?|上午场|下午场|晚场|晚上场|save(?: note| agenda)?|(?:morning|afternoon|evening) slot|帮助|详情|菜单|预览|设置|上一页|下一页|搜索|查找|筛选|排序|视图|首页|返回|刷新|日历|收件箱|help|details|menu|preview|settings|previous page|next page|search|find|filter|sort|view|home|back|refresh|calendar|inbox)$/i
 
@@ -104,7 +106,8 @@ function parseCommand(text, allowLocalLabel) {
     )
     const target = canvas.get(label.toLowerCase())
     if (target) return { key, label, gesture, target }
-    if (commonLabel.test(label) || (allowLocalLabel && localOnly(label))) return { key, label, gesture }
+    if (commonLabel.test(label) || iconLabel.test(label) || (allowLocalLabel && localOnly(label)))
+      return { key, label, gesture }
     return null
   }
 
@@ -150,4 +153,28 @@ export function voiceDraft(text) {
   const intent = voiceIntent(text)
   if (!intent || intent.target === 'reset' || intent.target === 'title') return ''
   return intent.key
+}
+
+// A single requested click has already been delivered. The next observation
+// may verify it or report uncertainty, never dispatch a second interaction.
+export function verifyOnly(task) {
+  return !!(
+    task.config.incremental &&
+    !task.config.instructions &&
+    task.voice &&
+    task.rounds === 2 &&
+    task.history?.length === 1 &&
+    task.history[0].name === 'click' &&
+    voiceDraft(task.goal) &&
+    voiceIntent(task.goal)?.gesture === 'click'
+  )
+}
+
+export const verifyPrompt =
+  'The one requested click was already dispatched. Inspect the newest image. Return only done with brief visual evidence or say the result cannot be verified. Never repeat the click or act again.'
+
+export function enforceVerification(actions) {
+  if (actions.length !== 1 || actions[0].name !== 'done')
+    throw Error('已点击一次，无法确认结果，已阻止后续操作')
+  return actions
 }
