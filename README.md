@@ -7,7 +7,11 @@
 
 <p align="center"><strong>Find, highlight and fill in what’s on your screen by voice or text.</strong><br>Everyday shortcuts run locally. Review clicks before they land and move the pointer to take over.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">After installation</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="https://valen-team.github.io/open-skydive/">Documentation</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">After installation</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
+
+<p align="center">
+  More from Valen Team: <a href="https://github.com/Valen-Team/Valen">Valen-Decision</a>, multimodal System One decision models · <a href="https://github.com/Valen-Team/Roller">Roller</a>, agent trajectory collection across models and Harnesses
+</p>
 
 <p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
@@ -176,5 +180,12 @@ The [session controller](src/session.mjs) rejects stale approvals and limits mod
 </details>
 
 [Earlier demos](https://github.com/Valen-Team/open-skydive/releases/tag/v0.2.0) · [Original benchmark](docs/benchmark.md)
+
+## More from Valen Team
+
+Open Skydive is one of the open-source projects of [Valen Team](https://github.com/Valen-Team), which works on fast decision models, recursive self-improvement (RSI) and agents.
+
+- [Valen-Decision](https://github.com/Valen-Team/Valen) ([arXiv:2612.19976](https://arxiv.org/abs/2612.19976) · [HF Paper](https://huggingface.co/papers/2612.19976) · [Docs](https://valen-team.github.io/docs/)): multimodal System One decision models (0.8B to 27B) that return structured probabilities and bounding boxes in one forward pass.
+- [Roller](https://github.com/Valen-Team/Roller) ([arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [Docs](https://valen-team.github.io/roller/)): reproducible agent trajectory collection, benchmark grading and SFT export across models and Harnesses.
 
 Open Skydive is an independent implementation inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI. We used [REA](https://github.com/morluto/rea) to inspect public artifacts. [Evidence and limits](docs/observations.md)
