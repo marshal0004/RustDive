@@ -7,7 +7,11 @@
 
 <p align="center"><strong>说出或输入指令，在桌面上查找、标注和填表。</strong><br>常用指令在本机执行。点击前可核对位置，移动鼠标就能接管。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="#first-run">快速上手</a> &nbsp; · &nbsp; <a href="#workflows">桌面实录</a> &nbsp; · &nbsp; <a href="#download">下载</a> &nbsp; · &nbsp; <a href="#privacy">模型与隐私</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a> &nbsp; · &nbsp; <a href="#first-run">快速上手</a> &nbsp; · &nbsp; <a href="#workflows">桌面实录</a> &nbsp; · &nbsp; <a href="#download">下载</a> &nbsp; · &nbsp; <a href="#privacy">模型与隐私</a></p>
+
+<p align="center">
+  Valen Team 的更多项目：<a href="https://github.com/Valen-Team/Valen/blob/main/README_zh.md">Valen-Decision</a>，多模态 System One 决策模型 · <a href="https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md">Roller</a>，面向多模型、多 Harness 的 Agent 轨迹采集框架
+</p>
 
 <p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
@@ -167,5 +171,12 @@ npm start
 </details>
 
 [旧版演示](https://github.com/Valen-Team/open-skydive/releases/tag/v0.2.0) · [早期测速](docs/benchmark.md)
+
+## Valen Team 的更多项目
+
+Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源项目之一。组织关注快速决策模型、递归自我改进（RSI）与 Agent 智能体。
+
+- [Valen-Decision](https://github.com/Valen-Team/Valen/blob/main/README_zh.md)（[arXiv:2612.19976](https://arxiv.org/abs/2612.19976) · [HF Paper](https://huggingface.co/papers/2612.19976) · [文档](https://valen-team.github.io/zh-Hans/docs/)）：0.8B 至 27B 多模态 System One 决策模型，一次前向输出结构化概率与目标框。
+- [Roller](https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md)（[arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [文档](https://valen-team.github.io/zh-Hans/roller/)）：面向多模型、多 Harness 的可复现 Agent 轨迹采集、Benchmark 评分与 SFT 导出框架。
 
 本项目参考 [OpenAI Skydive 的公开行为](https://openai.com/index/meet-skydive/)，使用 [REA](https://github.com/morluto/rea) 检查公开文件后独立实现，与 OpenAI 无隶属关系。[分析证据与实现边界](docs/observations.md)
