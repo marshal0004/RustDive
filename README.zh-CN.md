@@ -8,6 +8,7 @@
 <p align="center"><strong>开源、跨平台的 OpenAI Skydive 替代实现。</strong><br>支持 macOS、Windows 与 Linux，用语音或文字控制桌面并实时画圈标注——内置中英文离线语音、本地快捷指令与点击前可视化确认。</p>
 
 <p align="center">
+  <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/在线试玩-零下载打开-00866F?style=flat&amp;labelColor=1E232C" alt="零下载一键在线试玩"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="最新版本"></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS、Windows、Linux"></a>
   <a href="#privacy"><img src="https://img.shields.io/badge/Models-DeepSeek%20%7C%20Gemini%20Live%20%7C%20OpenAI%20%7C%20Offline-3964FE?style=flat&amp;labelColor=1E232C" alt="支持模型"></a>
@@ -18,7 +19,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b><br>
-  <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a> · <a href="#why-open-skydive">特性对比</a> · <a href="#first-run">快速上手</a> · <a href="#workflows">桌面实录</a> · <a href="#download">下载</a> · <a href="#privacy">模型与隐私</a> · <a href="#build">构建</a>
+  <a href="https://valen-team.github.io/open-skydive/demo/">在线试玩</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a> · <a href="#why-open-skydive">特性对比</a> · <a href="#first-run">快速上手</a> · <a href="#workflows">桌面实录</a> · <a href="#download">下载</a> · <a href="#privacy">模型与隐私</a> · <a href="#build">构建</a>
 </p>
 
 <p align="center">
@@ -84,9 +85,9 @@ npm start
 
 可选：运行 `npm run voice:install` 安装中英文离线语音包（约 134 MB），或运行 `npm run demo` 直接在浏览器打开本地练习画布。
 
-### 方式二：零安装试玩离线画布
+### 方式二：零下载一键在线试玩
 
-下载单文件 [`docs/open-skydive.html`](docs/open-skydive.html)（在 GitHub 页面点击右上角下载图标）并用浏览器打开，点 **运行示例**。画布会自动切换日落配色、把标题改为 *Golden Hour* 并圈出收藏按钮——全程离线，无需账号、密钥或桌面权限。
+直接点击打开 **[在线交互画布](https://valen-team.github.io/open-skydive/demo/)**（也可下载单文件 [`docs/open-skydive.html`](docs/open-skydive.html) 本地打开），点 **运行示例**。画布会自动切换日落配色、把标题改为 *Golden Hour* 并圈出收藏按钮——全程在浏览器运行，无需下载、账号、密钥或桌面权限。
 
 ### 方式三：直接下载 `v0.3.0` 桌面安装包
 

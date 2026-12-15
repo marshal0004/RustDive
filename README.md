@@ -8,6 +8,7 @@
 <p align="center"><strong>Open-source, cross-platform alternative to OpenAI Skydive.</strong><br>Control and annotate your desktop by voice or text on macOS, Windows and Linux — with offline shortcuts, bilingual local speech, visual guidance and click approval.</p>
 
 <p align="center">
+  <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/Online_Demo-Try_in_Browser-00866F?style=flat&amp;labelColor=1E232C" alt="Try online in your browser"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="Latest release"></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
   <a href="#privacy"><img src="https://img.shields.io/badge/Models-DeepSeek%20%7C%20Gemini%20Live%20%7C%20OpenAI%20%7C%20Offline-3964FE?style=flat&amp;labelColor=1E232C" alt="Supported models"></a>
@@ -18,7 +19,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a><br>
-  <a href="https://valen-team.github.io/open-skydive/">Documentation</a> · <a href="#why-open-skydive">Comparison</a> · <a href="#first-run">Quick start</a> · <a href="#workflows">Demos</a> · <a href="#download">Downloads</a> · <a href="#privacy">Models &amp; Privacy</a> · <a href="#build">Build</a>
+  <a href="https://valen-team.github.io/open-skydive/demo/">Try online</a> · <a href="https://valen-team.github.io/open-skydive/">Documentation</a> · <a href="#why-open-skydive">Comparison</a> · <a href="#first-run">Quick start</a> · <a href="#workflows">Demos</a> · <a href="#download">Downloads</a> · <a href="#privacy">Models &amp; Privacy</a> · <a href="#build">Build</a>
 </p>
 
 <p align="center">
@@ -84,9 +85,9 @@ npm start
 
 Optional: run `npm run voice:install` to download the local English + Mandarin speech pack (~134 MB), or `npm run demo` to launch the browser practice canvas locally.
 
-### Option B — Try the zero-setup offline canvas
+### Option B — Try the zero-setup browser canvas (one click)
 
-Open [`docs/open-skydive.html`](docs/open-skydive.html) (click GitHub's download icon and open it in any browser) and click **Run demo**. Watch it switch the poster to sunset, rename the title to *Golden Hour*, and circle Favorite — no account, API key or desktop permission needed.
+Open the **[online interactive canvas](https://valen-team.github.io/open-skydive/demo/)** directly in your browser (or download [`docs/open-skydive.html`](docs/open-skydive.html) for offline use) and click **Run demo**. Watch it switch the poster to sunset, rename the title to *Golden Hour*, and circle Favorite — no download, account, API key or desktop permission needed.
 
 ### Option C — Download `v0.3.0` desktop installers
 
