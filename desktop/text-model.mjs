@@ -17,6 +17,7 @@ const practiceControlNames = Object.freeze({
 const canvasInstructions = [
   'Read the current practiceCanvasControls first. favorite:true means starred; favorite:false means unstarred. Clicking star toggles it. Skip any change that already matches the goal.',
   'Reset restores the default title, palette and favorite state and clears annotations. resetVersion increments on each successful Reset click. When practiceCanvasCompletion is present, compare every expected field; resetAfter also requires resetVersion to be greater than that number. Once all requested outcomes are satisfied, return only done. Do not click or type again to check.',
+  'Treat a quoted title as literal text. If it exceeds titleLimit characters, explain the limit without truncating or editing the title.',
   'To replace the title in one response, use {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.',
 ].join('\n')
 

@@ -9,6 +9,7 @@ import { _electron } from 'playwright-core'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
 const favoriteGoal = 'Remove this poster from favorites. Keep the current title and palette.'
+const longTitle = 'A title longer than this canvas allows'
 const plannerKey = 'dual-brain-fixture-key'
 const plannerModel = 'deepseek-v4.1-flash-1017'
 const plannerDone = 'Planner confirmed both poster changes.'
@@ -24,6 +25,7 @@ const server = createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const planner = req.url === '/planner/v1/chat/completions'
+    let actions
     if (scenario === 'canvas') {
       assert(planner, 'The canvas state can be checked locally')
       const input = JSON.parse(body.messages.at(-1).content)
@@ -34,8 +36,20 @@ const server = createServer(async (req, res) => {
         selected: 'dusk',
         currentTitle: 'Twin Peaks',
       })
-      const actions = [{ name: 'click', target: 'star' }]
+      actions = [{ name: 'click', target: 'star' }]
       calls.push({ scenario, provider: 'planner', stage: 'initial' })
+    }
+    if (scenario === 'title-limit') {
+      assert(planner)
+      const input = JSON.parse(body.messages.at(-1).content)
+      assert.equal(input.practiceCanvasControls.titleLimit, 28)
+      actions = [
+        { name: 'click', target: 'title' },
+        { name: 'key', key: 'primary+a' },
+        { name: 'type', text: longTitle },
+      ]
+    }
+    if (actions) {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(
         JSON.stringify({
           choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }],
@@ -73,8 +87,8 @@ const server = createServer(async (req, res) => {
     const choice = stage === 'finished' ? 'complete' : 'incomplete'
     const call = { scenario, provider: planner ? 'planner' : 'valen', stage, choice }
     calls.push(call)
-    const actions =
-      stage === 'initial'
+    actions =
+      stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
         ? [{ name: 'click', target: 'dusk' }]
         : stage === 'partial'
           ? [
@@ -98,6 +112,7 @@ const server = createServer(async (req, res) => {
     let ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
     if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
     if (scenario === 'takeover' && stage === 'partial') ms = 5000
+    if (scenario === 'repeated' && stage === 'finished') ms = planner ? 0 : 400
     const timer = setTimeout(() => {
       call.replied = true
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(response))
@@ -218,6 +233,16 @@ try {
     'Verified: partial evidence continued to the second change, then Valen won and cancelled the final planner call.',
   )
 
+  scenario = 'repeated'
+  await reset()
+  await submit()
+  await waitCall('planner', 'finished', 'replied')
+  await waitPhase('done')
+  await waitCall('valen', 'finished', 'replied')
+  assert.match(await $('status').textContent(), /Valen/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  console.log('A repeated click from the planner left enough time for Valen to verify completion.')
+
   scenario = 'timeout'
   await reset()
   await submit()
@@ -264,6 +289,23 @@ try {
   console.log(
     'Canvas evidence: unstarred once, preserved title and palette, and skipped a second model request.',
   )
+
+  scenario = 'already-satisfied'
+  await $('prompt').fill(favoriteGoal)
+  await $('prompt').press('Enter')
+  await waitPhase('done')
+  assert.match(await $('status').textContent(), /The canvas matches|已核对画布状态/)
+  assert.equal(calls.filter((call) => call.scenario === 'already-satisfied').length, 0)
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  console.log('The observed canvas already met the goal, so neither model was needed.')
+
+  scenario = 'title-limit'
+  await $('prompt').fill('Set the title to “' + longTitle + '”.')
+  await $('prompt').press('Enter')
+  await waitPhase('error')
+  assert.match(await $('status').textContent(), /title is too long|海报标题太长/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  console.log('An oversized title was rejected before editing the field.')
 
   scenario = 'disabled'
   await $('config').press('Enter')

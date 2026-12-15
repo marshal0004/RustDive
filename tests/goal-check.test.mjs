@@ -95,11 +95,18 @@ test('a trusted canvas comparison skips remote verification and only finishes on
   const done = await planWithGoalCheck({ ...options, task, localCompletion: true })
   assert.equal(done[0].name, 'done')
   assert.equal(plannerCalls, 0)
+  const alreadySatisfied = await planWithGoalCheck({
+    ...options,
+    task: { ...task, history: [], canVerifyGoal: () => false },
+    localCompletion: true,
+  })
+  assert.deepEqual(alreadySatisfied, done)
+  assert.equal(plannerCalls, 0)
   assert.deepEqual(await planWithGoalCheck({ ...options, task, localCompletion: false }), planned)
   assert.deepEqual(
     await planWithGoalCheck({
       ...options,
-      task: { ...task, canVerifyGoal: () => false },
+      task: { ...task, history: [{ name: 'click' }], canVerifyGoal: () => false },
       localCompletion: true,
     }),
     planned,

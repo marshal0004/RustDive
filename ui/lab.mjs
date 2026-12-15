@@ -58,6 +58,7 @@ export function canvasControls() {
     selected: poster.dataset.theme,
     themeLabel: scene.querySelector('.swatches button[aria-pressed="true"]')?.textContent.trim(),
     currentTitle: title.value,
+    titleLimit: title.maxLength,
     favorite: star.getAttribute('aria-pressed') === 'true',
     hasAnnotations: layer.childElementCount > 0,
     resetVersion,
@@ -154,8 +155,10 @@ export async function perform(a, cfg, signal) {
   if (focused !== title) throw Error('请先点击海报标题')
   if (a.name === 'key' && a.key === 'primary+a') title.setSelectionRange(0, title.value.length)
   else if (a.name === 'type') {
-    title.setRangeText(a.text, title.selectionStart, title.selectionEnd, 'end')
-    title.value = Array.from(title.value).slice(0, 28).join('')
+    const { value, selectionStart, selectionEnd, maxLength } = title
+    const next = value.slice(0, selectionStart) + a.text + value.slice(selectionEnd)
+    if (Array.from(next).length > maxLength) throw Error('海报标题太长，请缩短后重试')
+    title.setRangeText(a.text, selectionStart, selectionEnd, 'end')
     setTitle()
   } else if (a.name === 'key' && a.key === 'enter') {
     focused = null

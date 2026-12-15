@@ -93,9 +93,10 @@ async function checkGoal(verifier, task, evidence, signal, send) {
 
 export async function planWithGoalCheck({ verifier, task, visibleState, localCompletion, plan, signal, send = fetch }) {
   signal.throwIfAborted()
-  if (!task.canVerifyGoal?.() || !visibleState) return plan(signal)
-  if (localCompletion === true) return [{ name: 'done', text: '已核对画布状态，目标已完成' }]
-  if (localCompletion === false) return plan(signal)
+  const changed = task.canVerifyGoal?.()
+  if (localCompletion === true && (changed || task.history?.length === 0))
+    return [{ name: 'done', text: '已核对画布状态，目标已完成' }]
+  if (localCompletion !== undefined || !changed || !visibleState) return plan(signal)
   const evidence = { goal: task.goal, visibleState }
   if (JSON.stringify(evidence).length > 4000) return plan(signal)
 
@@ -106,14 +107,20 @@ export async function planWithGoalCheck({ verifier, task, visibleState, localCom
   // Completing from fresh evidence can win the race. Every other verdict
   // leaves the planner's result in charge, without extending its wait.
   const checked = checkGoal(verifier, task, evidence, checkSignal, send).catch(() => null)
-  // A planner failure may be resolved by affirmative evidence in this
-  // observation. A usable plan never waits for the verifier.
-  const usablePlan = planned.catch(async (error) => {
-    signal.throwIfAborted()
-    const done = await checked
-    if (done) return done
-    throw error
-  })
+  // Keep verification alive if the planner's first step would be rejected
+  // by the session. For example, it may try to click an already-selected control.
+  const usablePlan = planned
+    .then((actions) => {
+      signal.throwIfAborted()
+      task.assertNextStep?.(actions[0])
+      return actions
+    })
+    .catch(async (error) => {
+      signal.throwIfAborted()
+      const done = await checked
+      if (done) return done
+      throw error
+    })
   try {
     const actions = await Promise.race([usablePlan, checked.then((done) => done ?? usablePlan)])
     signal.throwIfAborted()

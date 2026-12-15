@@ -131,6 +131,7 @@ async function modelPlan(host, task, config, memory, signal) {
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
       canVerifyGoal: () => before != null && frame != null && frame !== before,
+      assertNextStep: (next) => checkModelStep({ goal, history, before, frame }, next, config),
       observe: ({ hash }) => {
         frame = hash
       },
