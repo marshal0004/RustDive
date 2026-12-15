@@ -20,8 +20,12 @@ export function modelFiles(dir = defaultModel) {
   if (existsSync(files.tokens)) return files
 }
 
+export function endpointSilence(speed) {
+  return speed === 'fast' ? 0.32 : 0.55
+}
+
 export class Speech {
-  constructor(dir, onText) {
+  constructor(dir, onText, speed = 'normal') {
     const files = modelFiles(dir)
     if (!files) throw Error('缺少本地语音包，请运行 npm run voice:install')
     const { tokens, ...transducer } = files
@@ -32,7 +36,7 @@ export class Speech {
       decodingMethod: 'greedy_search',
       enableEndpoint: true,
       rule1MinTrailingSilence: 1.5,
-      rule2MinTrailingSilence: 0.55,
+      rule2MinTrailingSilence: endpointSilence(speed),
       rule3MinUtteranceLength: 18,
     })
     this.onText = onText

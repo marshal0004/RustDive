@@ -8,9 +8,14 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | `npm run build:demo` | Rebuilds the standalone HTML under out/ |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
+| `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
+| `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
+| `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |
 | `SKYDIVE_TEST_WAV=/path/to/command.wav npm run test:desktop` | Add a simulated microphone after installing the voice pack. Use a mono WAV saying “Change the color to sunset” followed by at least two seconds of silence. |
 | `SKYDIVE_TEST_MODEL=1 npm run test:desktop` | Add a billable model decision and verification using the canvas. |
 | `SKYDIVE_TEST_MODEL=1 node tools/benchmark.mjs 5` | Run the two-provider [latency test](benchmark.md). |
+
+The Mac UI checks use a temporary profile and the test Keychain flag. A separate unit test verifies zero Keychain probes on normal startup, on initial inspection of a locked record and when applying temporary settings. System Keychain persistence and real microphone capture require separate manual checks. The macOS tests use the practice canvas only.
 
 For the native test, install Xvfb, xauth, xdotool, libXtst and a compositor. Use a dedicated empty display. Never run this against a person's desktop. It moves the actual pointer, writes into a test window and exercises the clipboard.
 

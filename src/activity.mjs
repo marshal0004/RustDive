@@ -39,12 +39,16 @@ export class Activity {
       ms: ms ?? Math.round(now - started),
     }))
     const total = (phase) => steps.filter((s) => s.phase === phase).reduce((t, s) => t + s.ms, 0)
-    const requests = this.calls.map(({ ms, usage }) => ({ ms: ms ?? null, usage }))
+    const requests = this.calls.map(({ ms, usage }) => ({
+      ms: ms ?? null,
+      usage,
+    }))
     const count = (key) => requests.reduce((n, r) => n + (r.usage?.[key] ?? 0), 0)
     const input = count('input'),
       output = count('output')
     const reported = requests.filter((r) => r.usage).length
     return {
+      route: this.route,
       elapsedMs: Math.round(now - this.start),
       actions: steps.filter((s) => s.phase === 'running').length,
       observingMs: total('thinking'),

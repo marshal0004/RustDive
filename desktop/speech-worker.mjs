@@ -1,9 +1,34 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { Speech } from './speech.mjs'
 
-const speech = new Speech(workerData.path, (text, final) => parentPort.postMessage({ text, final }))
-parentPort.on('message', (data) => {
-  if (data === 'reset') speech.reset()
-  else speech.push(data)
-})
-parentPort.postMessage({ ready: true })
+export function runSpeechWorker(port, { path, speed, active }, Decoder = Speech) {
+  let current = 0
+  const speech = new Decoder(
+    path,
+    (text, final) => {
+      if (current && current === Atomics.load(active, 0))
+        port.postMessage({ generation: current, text, final })
+    },
+    speed,
+  )
+  port.on('message', ({ type, generation, samples }) => {
+    // Messages from the same port are ordered. A reset must replace the stream
+    // even if the next start has already updated the shared generation.
+    if (type === 'reset') {
+      if (generation === current) {
+        current = 0
+        speech.reset()
+      }
+      return
+    }
+    if (!generation || generation !== Atomics.load(active, 0)) return
+    if (type === 'start') {
+      current = generation
+      port.postMessage({ generation, ready: true })
+    } else if (type === 'pcm' && generation === current) {
+      speech.push(samples)
+    }
+  })
+}
+
+if (parentPort) runSpeechWorker(parentPort, workerData)

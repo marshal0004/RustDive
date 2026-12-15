@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const types = { css: 'text/css', mjs: 'text/javascript', js: 'text/javascript', html: 'text/html' }
+const types = {
+  css: 'text/css',
+  mjs: 'text/javascript',
+  js: 'text/javascript',
+  html: 'text/html',
+}
 
 // Deliberate allowlist. Never serve the checkout, desktop bridge, env or dotfiles.
 export function start(port = 4173) {
@@ -15,7 +20,7 @@ export function start(port = 4173) {
     const file = url
     if (
       !['HEAD', 'GET'].includes(req.method) ||
-      !/^\/(?:ui\/(?:index\.html|(?:style|ink)\.css|(?:app|art|icons|language|lab|ink|media|activity)\.mjs)|src\/(?:actions|local|session|viewport|activity)\.mjs)$/.test(
+      !/^\/(?:ui\/(?:index\.html|(?:style|ink)\.css|(?:app|art|icons|language|lab|ink|media|activity)\.mjs)|src\/(?:actions|local|session|viewport|activity|fast)\.mjs)$/.test(
         file,
       )
     ) {

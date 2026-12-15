@@ -1,5 +1,6 @@
 import { action, delay, describe, needsReview, ocrTarget, visibleOnly } from './actions.mjs'
 import { Activity } from './activity.mjs'
+import { quickPlan } from './fast.mjs'
 import { planLocal } from './local.mjs'
 
 export const defaults = Object.freeze({
@@ -9,6 +10,7 @@ export const defaults = Object.freeze({
   instructions: '',
   guide: false,
   fastClicks: false,
+  quick: true,
   localOcr: false,
   region: null,
 })
@@ -41,6 +43,7 @@ export class Session {
   }
 
   stop(message = '已停止') {
+    this.scroll = null
     this.interrupt()
     this.update('idle', message)
     this.task = null
@@ -73,7 +76,7 @@ export class Session {
     if (this.state.phase !== 'paused' || !this.task) return
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
-    if (this.config.mode !== 'local') this.task.pending = []
+    if (!this.task.local) this.task.pending = []
     // The click may have been cancelled before focus changed. Do not let
     // a subsequent type step run in a different window or silently skip it.
     else if (this.task.clickInFlight) return this.stop('点击已中断，请重新下令')
@@ -112,16 +115,29 @@ export class Session {
     const prev = this.task
     this.interrupt()
     if (prev) this.remember(prev, '已被新指令打断')
-    this.task = { activity: new Activity(), goal: text, voice, history: [], pending: [], rounds: 0 }
-    return this.advance()
+    const previous = this.scroll
+    this.scroll = null
+    this.task = {
+      activity: new Activity(),
+      goal: text,
+      voice,
+      history: [],
+      pending: [],
+      rounds: 0,
+      local: this.config.mode === 'local',
+    }
+    // A local follow-up can only use the immediately preceding scroll. Never
+    // include its direction or timestamp in the task given to a model planner.
+    return this.advance(previous)
   }
 
   remember(task, result) {
+    if (task.local && this.config.mode !== 'local') return
     this.memory.push({ goal: task.goal, actions: task.history.slice(-5).map(describe), result })
     if (this.memory.length > 4) this.memory.shift()
   }
 
-  async advance() {
+  async advance(previous) {
     const cfg = { ...this.config }
     const task = this.task
     const controller = (this.controller = new AbortController())
@@ -132,14 +148,19 @@ export class Session {
         if (!task.pending.length) {
           if (++task.rounds > 12) throw Error('达到 12 轮上限，请确认进度后再继续')
           this.update('thinking', task.goal)
+          task.activity.route = 'local'
+          const quick = task.rounds === 1 ? quickPlan(task.goal, cfg, previous) : null
+          task.local = cfg.mode === 'local' || !!quick
+          if (!task.local) task.activity.route = cfg.mode
           const next =
-            cfg.mode === 'local'
+            quick ??
+            (task.local
               ? planLocal(task.goal, this.host.anchors?.())
-              : await this.host.plan({ ...task, memory: this.memory.slice(), config: cfg }, signal)
+              : await this.host.plan({ ...task, memory: this.memory.slice(), config: cfg }, signal))
           signal.throwIfAborted()
-          task.pending = cfg.mode === 'local' ? next : next.map(action)
+          task.pending = task.local ? next : next.map(action)
           if (!task.pending.length) throw Error('没有可执行的动作')
-          if (cfg.mode !== 'local') {
+          if (!task.local) {
             // Guard multi-step loops too (click, select all, type, repeat).
             const batch = task.pending.map(describe)
             const signature = JSON.stringify(batch)
@@ -164,6 +185,8 @@ export class Session {
           if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
         }
         if (a.name === 'done') {
+          if (task.local && task.history.length === 1 && task.history[0].name === 'scroll')
+            this.scroll = { direction: Math.sign(task.history[0].dy), time: performance.now() }
           this.remember(task, a.text)
           this.update('done', a.text)
           this.controller = this.task = null
@@ -171,7 +194,7 @@ export class Session {
         }
         if (task.history.length >= 36) throw Error('已达到 36 步上限')
         const last = task.history.slice(-2)
-        if (cfg.mode !== 'local' && last.length === 2 && last.every((old) => describe(old) === describe(a))) {
+        if (!task.local && last.length === 2 && last.every((old) => describe(old) === describe(a))) {
           throw Error('检测到连续重复的动作，请接管或换个说法')
         }
         if (needsReview(a, cfg)) {
@@ -182,15 +205,17 @@ export class Session {
         this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()
         // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
-        task.clickInFlight = !!a[ocrTarget]
+        task.clickInFlight = !!a[ocrTarget] || ['click', 'doubleClick', 'rightClick'].includes(a.name)
         task.pending.shift()
         if (a.name === 'wait') await delay(a.ms, signal)
         else await this.host.perform(a, cfg, signal)
         signal.throwIfAborted()
         task.clickInFlight = false
         task.history.push(a)
-        if ((cfg.mode !== 'local' && !task.pending.length) || task.pending[0]?.name === 'locate')
-          await delay(160, signal)
+        if ((!task.local && !task.pending.length) || task.pending[0]?.name === 'locate') {
+          const simple = ['move', 'type', 'mark', 'clear'].includes(a.name)
+          await delay(cfg.speed === 'fast' && simple ? 72 : 160, signal)
+        }
       }
     } catch (error) {
       if (signal.aborted) return

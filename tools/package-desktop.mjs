@@ -1,10 +1,8 @@
 // Build on a clean Linux x64 npm ci installation with Electron already installed.
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
-  createReadStream,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -17,18 +15,17 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { fileURLToPath } from 'node:url'
+import { modelName } from '../desktop/speech.mjs'
+import { manifest, root, sha256, stageApp } from './stage-app.mjs'
 
 if (process.platform !== 'linux' || process.arch !== 'x64') throw Error('Build on Linux x64')
-const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
 const json = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'))
-const { name, productName, version, type, main, devDependencies } = json('package.json')
 const lock = json('package-lock.json').packages
 const dist = 'node_modules/electron/dist'
 const runtime = readFileSync(join(root, dist, 'version'), 'utf8')
   .trim()
   .replace(/^v/, '')
-if (runtime !== devDependencies.electron || runtime !== lock['node_modules/electron'].version)
+if (runtime !== manifest.devDependencies.electron || runtime !== lock['node_modules/electron'].version)
   throw Error('Install the pinned Electron distribution first')
 
 const stem = 'open-skydive-linux-x64'
@@ -44,80 +41,6 @@ function copy(file, destination, executable = false) {
   mkdirSync(dirname(destination), { recursive: true })
   copyFileSync(source, destination)
   chmodSync(destination, executable ? 0o755 : 0o644)
-}
-
-const sources = {
-  desktop: [
-    'capture.mjs',
-    'config.mjs',
-    'control.mjs',
-    'macos.mjs',
-    'main.mjs',
-    'ocr.mjs',
-    'overlay.cjs',
-    'picker.cjs',
-    'preload.cjs',
-    'realtime.mjs',
-    'speech-worker.mjs',
-    'speech.mjs',
-    'text-model.mjs',
-    'vision.mjs',
-    'x11.mjs',
-  ],
-  src: ['actions.mjs', 'activity.mjs', 'local.mjs', 'session.mjs', 'viewport.mjs'],
-  ui: [
-    'activity.mjs',
-    'app.mjs',
-    'art.mjs',
-    'audio-worklet.js',
-    'icons.mjs',
-    'index.html',
-    'ink.css',
-    'ink.mjs',
-    'lab.mjs',
-    'language.mjs',
-    'media.mjs',
-    'overlay.html',
-    'overlay.mjs',
-    'select.html',
-    'select.mjs',
-    'style.css',
-  ],
-  tools: ['voice-install.mjs'],
-}
-
-function include(directory, match, destination = join(app, directory)) {
-  for (const file of readdirSync(join(root, directory))) {
-    if (match.test(file)) copy(join(directory, file), join(destination, file))
-  }
-}
-
-function modules() {
-  for (const dependency of [
-    'koffi',
-    '@koromix/koffi-linux-x64',
-    'sherpa-onnx-node',
-    'sherpa-onnx-linux-x64',
-    'ws',
-  ]) {
-    const dir = 'node_modules/' + dependency
-    const pkg = json(dir + '/package.json')
-    if (pkg.name !== dependency || lock[dir]?.dev || pkg.version !== lock[dir]?.version)
-      throw Error('Unexpected dependency: ' + dependency)
-    include(
-      dir,
-      /^(?:package\.json|[\w.-]+\.(?:[cm]?js|node|so(?:\.\d+)*)|(?:license|notice|copying)(?:\.[\w-]+)?)$/i,
-    )
-  }
-  include('node_modules/koffi/src/koffi', /^(index|indirect)\.c?js$/)
-  include('node_modules/koffi/src/koffi/src', /^static\.c?js$/)
-  const native = 'node_modules/@koromix/koffi-linux-x64/linux_x64/koffi.node'
-  copy(native, join(app, native))
-  include('node_modules/ws/lib', /^[\w-]+\.js$/)
-  // These native npm packages declare licenses without shipping their text.
-  copy('node_modules/koffi/LICENSE.txt', join(app, 'node_modules/@koromix/koffi-linux-x64/LICENSE.txt'))
-  copyFileSync('/usr/share/common-licenses/Apache-2.0', join(bundle, 'LICENSE-sherpa-onnx.txt'))
-  copy('docs/licenses/onnxruntime.txt', join(bundle, 'LICENSE-onnxruntime.txt'))
 }
 
 function smokeTest() {
@@ -146,6 +69,16 @@ function smokeTest() {
       },
     },
   )
+  // Exercise the end-user launcher without fetching a model or touching the user's cache.
+  const home = join(stage, 'mock home')
+  const model = join(home, '.cache/open-skydive', modelName)
+  mkdirSync(model, { recursive: true })
+  for (const file of ['tokens.txt', 'encoder.onnx', 'decoder.onnx', 'joiner.onnx'])
+    writeFileSync(join(model, file), '')
+  execFileSync(join(bundle, 'install-voice'), [join(home, 'unused.tar.bz2')], {
+    cwd: home,
+    env: { HOME: home, PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH },
+  })
 }
 
 async function pack() {
@@ -170,9 +103,7 @@ async function pack() {
       ],
       { env: { PATH: process.env.PATH, LC_ALL: 'C' } },
     )
-    const hash = createHash('sha256')
-    for await (const chunk of createReadStream(path)) hash.update(chunk)
-    const checksum = hash.digest('hex') + '  ' + archive + '\n'
+    const checksum = (await sha256(path)) + '  ' + archive + '\n'
     writeFileSync(path + '.sha256', checksum)
     for (const suffix of ['', '.sha256']) renameSync(path + suffix, join(out, archive + suffix))
     console.log(checksum.trim())
@@ -201,10 +132,12 @@ try {
     'vk_swiftshader_icd.json',
   ])
     copy(dist + '/' + file, join(bundle, file))
-  include(dist + '/locales', /^[\w-]+\.pak$/, join(bundle, 'locales'))
-  for (const [dir, files] of Object.entries(sources))
-    for (const file of files) copy(join(dir, file), join(app, dir, file))
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ name, productName, version, type, main }) + '\n')
+  for (const file of readdirSync(join(root, dist)))
+    if (['libEGL.so', 'libGLESv2.so'].includes(file)) copy(join(dist, file), join(bundle, file))
+  const locales = join(dist, 'locales')
+  for (const file of readdirSync(join(root, locales)))
+    if (/^[\w-]+\.pak$/.test(file)) copy(join(locales, file), join(bundle, 'locales', file))
+  stageApp('linux-x64', app)
   writeFileSync(
     join(bundle, 'install-voice'),
     `#!/bin/sh
@@ -215,7 +148,6 @@ exec "$dir/open-skydive" "$dir/resources/app/tools/voice-install.mjs" "$@"
 `,
     { mode: 0o755 },
   )
-  modules()
   smokeTest()
   await pack()
 } finally {

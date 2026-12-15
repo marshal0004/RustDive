@@ -68,8 +68,10 @@ export class Live {
         this.fail('实时服务未接受请求，请检查模型和额度')
       }
     } else if (e.type === 'input_audio_buffer.speech_started' && this.listening) {
+      this.speaking = true
       this.handlers.bargeIn()
     } else if (e.type === 'input_audio_buffer.committed' && this.listening) {
+      this.speaking = false
       this.handlers.voice()
     } else if (e.type === 'response.done' && this.pending && e.response?.metadata?.turn === this.pending.id) {
       const pending = this.pending
@@ -89,16 +91,24 @@ export class Live {
   }
 
   frame(url) {
-    if (!this.ready || this.socket.bufferedAmount > 600000 || (!this.pending && !this.listening)) return
+    if (!this.ready || this.socket.bufferedAmount > 600000 || (!this.pending && !this.speaking)) return
     if (this.lastFrame === url) return
     const id = 'frame_' + randomUUID().replaceAll('-', '').slice(0, 20)
     if (this.frames.length === 3)
-      this.send({ type: 'conversation.item.delete', item_id: this.frames.shift() })
+      this.send({
+        type: 'conversation.item.delete',
+        item_id: this.frames.shift(),
+      })
     this.frames.push(id)
     this.lastFrame = url
     this.send({
       type: 'conversation.item.create',
-      item: { id, type: 'message', role: 'user', content: [{ type: 'input_image', image_url: url }] },
+      item: {
+        id,
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_image', image_url: url }],
+      },
     })
   }
 
@@ -109,11 +119,15 @@ export class Live {
     for (let i = 0; i < float32.length; i++) {
       bytes.writeInt16LE(Math.round(Math.max(-1, Math.min(1, float32[i])) * 32767), i * 2)
     }
-    this.send({ type: 'input_audio_buffer.append', audio: bytes.toString('base64') })
+    this.send({
+      type: 'input_audio_buffer.append',
+      audio: bytes.toString('base64'),
+    })
   }
 
   setMic(value) {
     this.listening = value
+    this.speaking = false
     if (!value) this.send({ type: 'input_audio_buffer.clear' })
   }
 
@@ -134,11 +148,21 @@ export class Live {
         reject(signal.reason)
       }
       signal.addEventListener('abort', cancel, { once: true })
-      this.pending = { id, resolve, reject, clean, record: task.activity?.request() }
+      this.pending = {
+        id,
+        resolve,
+        reject,
+        clean,
+        record: task.activity?.request(),
+      }
       this.frame(image)
       this.send({
         type: 'conversation.item.create',
-        item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: requestText(task) }] },
+        item: {
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: requestText(task) }],
+        },
       })
       this.send({
         type: 'response.create',

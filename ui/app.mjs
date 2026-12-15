@@ -95,8 +95,16 @@ function render(state) {
   if (state.text) {
     const prefix =
       (en
-        ? { thinking: 'Observing  ·  ', review: 'Review  ·  ', running: 'Acting  ·  ' }
-        : { thinking: '正在观察  ·  ', review: '请确认  ·  ', running: '执行中  ·  ' })[phase] || ''
+        ? {
+            thinking: 'Observing  ·  ',
+            review: 'Review  ·  ',
+            running: 'Acting  ·  ',
+          }
+        : {
+            thinking: '正在观察  ·  ',
+            review: '请确认  ·  ',
+            running: '执行中  ·  ',
+          })[phase] || ''
     $('status').textContent = prefix + t(state.text)
     $('status').title = state.text
   }
@@ -144,6 +152,7 @@ function notice() {
   const mode = $('mode').value
   const model = mode === 'alternate' ? caps.alternate : mode === 'vision' ? caps : null
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
+  $('quickBox').hidden = !desktop || mode === 'live'
   $('ocrBox').hidden = !desktop || mode !== 'local'
   $('regionBox').hidden = !desktop
   $('fullScreen').hidden = !region
@@ -193,8 +202,8 @@ function notice() {
       en
         ? 'Streams ' +
             area +
-            ' to OpenAI during tasks and while listening. Microphone audio is streamed while enabled. API charges apply.'
-        : '执行时或开启麦克风后，会持续向 OpenAI 发送' +
+            ' to OpenAI during speech or tasks. Microphone audio is streamed while enabled. API charges apply.'
+        : '检测到讲话或执行任务时，会向 OpenAI 发送' +
             area +
             '画面，开启麦克风还会发送声音。将产生 API 费用。',
     )
@@ -222,6 +231,12 @@ function notice() {
       en
         ? 'Tesseract reads a local screen capture to find one exact text match. Try “circle Save note”.'
         : '用 Tesseract 在本机截屏，按文字精确匹配唯一控件。例如“圈出 Save note”。',
+    )
+  if (model && desktop && $('quick').checked)
+    parts.push(
+      en
+        ? 'Exact shortcuts such as “scroll down” run locally without a model call.'
+        : '“向下滚动”等明确快捷指令由本机执行，不调用模型。',
     )
   if (desktop && region)
     parts.push(
@@ -255,11 +270,19 @@ function showSettings(desktop = cfg.desktop) {
   $('instructions').value = cfg.instructions
   $('guide').checked = cfg.guide
   $('localOcr').checked = !!cfg.localOcr
+  $('quick').checked = cfg.quick !== false
+  $('modelHelp').hidden = !native || cfg.desktop
+  $('voiceBox').hidden = !native || cfg.desktop
+  $('voiceNote').hidden = !native || cfg.desktop || caps.voice
+  $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   notice()
 }
 function closeSettings() {
   settingsOpen = false
+  $('modelHelp').open = false
+  $('apiKey').value = ''
+  $('connectionError').hidden = true
   $('settings').hidden = true
 }
 function submit(value) {
@@ -279,6 +302,12 @@ function endListening() {
 async function listen() {
   if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
   if (micOn) return call('mic', false)
+  if (!caps.voice && cfg.mode !== 'live' && !cfg.desktop) {
+    if (!settingsOpen) showSettings()
+    $('voiceBox').scrollIntoView({ block: 'center' })
+    $('downloadVoice').focus()
+    return
+  }
   $('mic').disabled = true
   try {
     const rate = await call('mic', true)
@@ -376,22 +405,151 @@ if (native) {
     }
   })
 }
-$('mode').querySelector('[value=vision]').disabled = !caps.vision
-$('mode').querySelector('[value=live]').disabled = !caps.live
-if (native) {
+function refreshModels() {
+  const primary = $('mode').querySelector('[value=vision]')
+  $('mode').querySelector('[value=alternate]')?.remove()
+  primary.disabled = !caps.vision
+  $('mode').querySelector('[value=live]').disabled = !caps.live
+  if (!native) return
   const label = (profile) => (profile.textOnly ? 'OCR · ' : en ? 'Vision · ' : '视觉 · ') + profile.model
-  if (caps.vision) {
-    const primary = $('mode').querySelector('[value=vision]')
-    primary.textContent = label(caps)
-    if (caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
-  }
-  $('modelHelp').hidden = false
-  $('modelHelp').open = !caps.vision
-  $('modelSetup').textContent = en
-    ? 'For model access, copy .env.example to .env if needed and add your provider credentials. To switch models on the same service, set SKYDIVE_MODEL and SKYDIVE_ALTERNATE_MODEL. Restart after editing .env. Switch here without restarting.'
-    : '首次使用可将 .env.example 复制为 .env，填写服务商地址和密钥。若同一服务支持两种模型，可同时设置 SKYDIVE_MODEL 和 SKYDIVE_ALTERNATE_MODEL。修改文件后重启应用，之后在这里直接切换。'
-  // Keep the active provider visible after a language change reloads the renderer.
+  primary.textContent = caps.vision ? label(caps) : t('视觉模型')
+  if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
+  const { source, canPersist, unreadable } = caps.connection
+  $('unlockConnection').hidden = source !== 'locked'
+  $('modelStatus').textContent =
+    source === 'locked'
+      ? en
+        ? 'Locked'
+        : '已锁定'
+      : unreadable
+        ? en
+          ? 'Key unavailable'
+          : '密钥不可用'
+        : source === 'saved'
+          ? en
+            ? 'Encrypted'
+            : '已加密'
+          : source === 'session'
+            ? en
+              ? 'This session'
+              : '仅本次'
+            : caps.vision
+              ? en
+                ? 'From environment'
+                : '来自环境配置'
+              : en
+                ? 'Optional'
+                : '可选'
+  $('persist').checked = false
+  $('persist').disabled = !canPersist
+  $('clearConnection').hidden = source === 'default' && !unreadable
+  $('modelSetup').textContent = canPersist
+    ? en
+      ? 'Unless remembered, the key lasts until you quit. Applying replaces any saved connection.'
+      : '默认仅本次运行有效。应用新连接会替换原有保存记录。'
+    : en
+      ? 'No secure storage available. Keys last until you quit. Applying replaces any saved connection.'
+      : '系统加密存储不可用，密钥仅本次有效。应用新连接会替换原有保存记录。'
+  if (caps.platform === 'darwin')
+    $('modelSetup').textContent += en
+      ? ' Saving or unlocking may ask for Keychain access.'
+      : '保存或解锁时，系统可能会请求访问钥匙串。'
+  $('voiceLabel').textContent = caps.voice
+    ? en
+      ? 'Offline speech · Ready'
+      : '离线语音 · 已就绪'
+    : t('离线语音')
+  $('downloadVoice').hidden = caps.voice || !caps.canInstallVoice
+  $('voiceNote').textContent = caps.canInstallVoice
+    ? en
+      ? '134 MB from GitHub. Mandarin and English run on this device.'
+      : '从 GitHub 下载 134 MB，在本机识别中文和英语。'
+    : t('请检查语音包路径')
+}
+refreshModels()
+if (native) {
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
+  $('provider').onchange = () => {
+    const proxy = $('provider').value === 'proxy'
+    $('baseLabel').hidden = $('baseUrl').hidden = !proxy
+    $('baseUrl').required = proxy
+    $('modelId').value = proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini'
+    $('secondModel').value = $('apiKey').value = ''
+  }
+  $('providerForm').oninput = () => {
+    $('connectionError').hidden = true
+  }
+  $('baseUrl').oninput = () => {
+    $('apiKey').value = ''
+  }
+  $('modelHelp').ontoggle = () => {
+    if (!$('modelHelp').open) $('apiKey').value = ''
+  }
+  async function updateConnection(op) {
+    const messages = {
+      'Choose a provider.': '请选择服务商',
+      'Enter a valid API key.': '请输入有效的 API 密钥',
+      'Enter a valid model ID.': '请检查模型名称',
+      'Use an HTTPS base URL or local HTTP.': '请使用 HTTPS 服务地址。HTTP 仅限本机。',
+      'Secure storage is unavailable.': '系统加密存储不可用',
+      'Could not update the saved connection.': '无法更新已保存的连接',
+    }
+    $('unlockConnection').disabled = $('saveConnection').disabled = $('clearConnection').disabled = true
+    const desktop = $('target').value === 'desktop'
+    const selection = region
+    try {
+      caps =
+        op !== 'saveConnection'
+          ? await call(op)
+          : await call('saveConnection', {
+              provider: $('provider').value,
+              baseUrl: $('baseUrl').value,
+              token: $('apiKey').value,
+              model: $('modelId').value,
+              alternate: $('secondModel').value,
+              persist: $('persist').checked,
+            })
+      $('providerForm').reset()
+      $('provider').onchange()
+      refreshModels()
+      // Connection swaps return their new state in the same reply. A separate
+      // configured event may race the reply and close this model picker.
+      configure(caps.settings)
+      showSettings(desktop)
+      region = selection
+      $('mode').value = op === 'clearConnection' ? 'local' : 'vision'
+      notice()
+      $('mode').focus()
+    } catch (e) {
+      $('connectionError').hidden = false
+      $('connectionError').textContent = en ? e.message : (messages[e.message] ?? e.message)
+    } finally {
+      $('apiKey').value = ''
+      $('unlockConnection').disabled = $('saveConnection').disabled = $('clearConnection').disabled = false
+    }
+  }
+  $('providerForm').onsubmit = (e) => {
+    e.preventDefault()
+    updateConnection('saveConnection')
+  }
+  $('clearConnection').onclick = () => updateConnection('clearConnection')
+  $('unlockConnection').onclick = () => updateConnection('unlockConnection')
+  $('downloadVoice').onclick = async () => {
+    $('downloadVoice').disabled = true
+    $('voiceNote').dataset.error = 'no'
+    $('voiceNote').textContent = en ? 'Downloading and verifying the speech pack…' : '正在下载并校验语音包…'
+    try {
+      const info = await call('installVoice')
+      caps.voice = info.voice
+      $('voiceLabel').textContent = en ? 'Offline speech · Ready' : '离线语音 · 已就绪'
+      $('downloadVoice').hidden = $('voiceNote').hidden = true
+    } catch (e) {
+      $('voiceNote').textContent = t(e.message)
+      $('voiceNote').dataset.error = 'yes'
+    } finally {
+      $('downloadVoice').disabled = false
+    }
+  }
 }
 setupLab(
   () => {
@@ -412,6 +570,7 @@ $('apply').onclick = async () => {
     await call('configure', {
       region,
       localOcr: $('localOcr').checked,
+      quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: $('mode').value === 'alternate' ? 'vision' : $('mode').value,
       modelSlot: $('mode').value === 'alternate' ? 'alternate' : 'primary',
@@ -427,7 +586,7 @@ $('apply').onclick = async () => {
     $('apply').disabled = false
   }
 }
-for (const id of ['mode', 'target', 'guide', 'fastClicks', 'localOcr']) $(id).onchange = notice
+for (const id of ['mode', 'target', 'guide', 'fastClicks', 'localOcr', 'quick']) $(id).onchange = notice
 for (const id of ['config', 'more', 'connection']) $(id).onclick = () => showSettings()
 $('computer').onclick = () => showSettings(true)
 $('crop').onclick = async () => {

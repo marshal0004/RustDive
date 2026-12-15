@@ -10,6 +10,7 @@ export function showReport(report) {
   const { actions, elapsedMs, reported, requests, tokens } = report
   const number = (val) => val.toLocaleString(en ? 'en' : 'zh-CN')
   const parts = [actions + (en ? (actions === 1 ? ' action' : ' actions') : ' 步'), time(elapsedMs)]
+  if (report.route === 'local') parts.unshift(en ? 'Local' : '本地执行')
   if (requests.length)
     parts.push(
       (tokens ? number(tokens.total) : '—') +

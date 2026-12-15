@@ -3,6 +3,7 @@ import { verifyOcrClick } from './ocr.mjs'
 import { viewport } from '../src/viewport.mjs'
 import { openX11 } from './x11.mjs'
 import { openMac } from './macos.mjs'
+import { openWindows } from './windows.mjs'
 
 function contains(rect, p) {
   return p.x >= rect.x && p.x < rect.x + rect.width && p.y >= rect.y && p.y < rect.y + rect.height
@@ -16,7 +17,7 @@ export class Control {
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
-    const open = adapter ?? { darwin: openMac, linux: openX11 }[process.platform]
+    const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[process.platform]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
     this.sample = this.driver.sample()
@@ -111,14 +112,17 @@ export class Control {
     const move = async (dest, dragging) => {
       const end = toPoint(dest, this.area)
       guard(end)
-      await tween(this.sample, end, cfg.speed, signal, (p) => {
+      const emit = (p) => {
         this.observe()
         signal.throwIfAborted()
         if (dragging) guard(p)
         this.synthetic = [...(this.synthetic ?? []).slice(-5), { ...p, time: performance.now() }]
         this.driver.move(p, dragging)
-      })
-      await delay(36, signal)
+      }
+      const direct = cfg.speed === 'fast' && a.name !== 'drag'
+      if (direct) emit(end)
+      else await tween(this.sample, end, cfg.speed, signal, emit)
+      await delay(direct && !a[ocrTarget] ? 18 : 36, signal)
       this.observe()
       signal.throwIfAborted()
       if (distance(end, this.sample) > 3) throw Error('指针偏离目标，已停止')

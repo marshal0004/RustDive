@@ -1,6 +1,9 @@
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
-import { Worker } from 'node:worker_threads'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { createSetup } from './setup.mjs'
+import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
 import { Session, defaults } from '../src/session.mjs'
@@ -16,7 +19,10 @@ import { modelFiles } from './speech.mjs'
 const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } =
   electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const config = loadConfig(join(root, '.env'))
+const base = loadConfig(join(root, '.env'))
+let config = base,
+  setup,
+  installing = false
 const index = join(root, 'ui/index.html')
 const winURL = pathToFileURL(index).href
 const prefs = (file) => ({
@@ -33,9 +39,9 @@ let win,
   overlay,
   control,
   live,
-  speech,
   geometry,
   shortcut = ''
+const speech = new SpeechPool()
 let mic = false,
   frameBusy = false,
   callId = 0,
@@ -76,7 +82,11 @@ async function image(signal) {
     if (session.config.mode !== 'live') return snapshot(electron, control, win, session.config.region, signal)
     const frame = await request(
       'frame',
-      { display: control.display.bounds, region: session.config.region, panel: win.getBounds() },
+      {
+        display: control.display.bounds,
+        region: session.config.region,
+        panel: win.getBounds(),
+      },
       signal,
     )
     if (typeof frame !== 'string' || !frame.startsWith('data:image/jpeg;base64,') || frame.length > 4000000) {
@@ -168,7 +178,8 @@ const host = {
 
 const session = new Session(host, (state) => {
   send('state', state)
-  if (!['thinking', 'running', 'review'].includes(state.phase) && !(live && mic)) send('endCapture')
+  if (state.phase === 'review' || (!['thinking', 'running'].includes(state.phase) && !live?.speaking))
+    send('endCapture')
 })
 
 function mark(a) {
@@ -179,17 +190,14 @@ function stopMic() {
   mic = false
   ++voiceRun
   live?.setMic(false)
-  if (speech) {
-    const worker = speech
-    speech = null
-    worker.terminate()
-  }
+  speech.stop()
   send('endMic')
   if (!session.controller) send('endCapture')
 }
 
 function dispose() {
   stopMic()
+  speech.close()
   live?.close()
   live = null
   session.forget()
@@ -339,7 +347,7 @@ function connectRealtime() {
   live = instance
 }
 
-async function configure(options) {
+async function configure(options, notify = true) {
   if (!['local', 'vision', 'live'].includes(options.mode)) throw Error('未知的后端')
   const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
   if (options.mode === 'vision' && !selectModel(config, modelSlot).token)
@@ -361,7 +369,11 @@ async function configure(options) {
   dispose()
   const settings = {
     region,
-    localOcr: options.mode === 'local' && options.desktop === true && options.localOcr === true,
+    quick: options.quick !== false,
+    localOcr:
+      options.desktop === true &&
+      ((options.mode === 'local' && options.localOcr === true) ||
+        (options.mode === 'vision' && selectModel(config, modelSlot).textOnly)),
     mode: options.mode,
     modelSlot,
     desktop: options.desktop === true,
@@ -398,7 +410,7 @@ async function configure(options) {
     send('configured', session.config)
     throw e
   }
-  send('configured', settings)
+  if (notify) send('configured', settings)
   session.update('idle', '')
 }
 
@@ -413,26 +425,38 @@ async function startMic() {
     live.setMic(true)
   } else {
     if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
-    const worker = (speech = new Worker(new URL('./speech-worker.mjs', import.meta.url), {
-      workerData: { path: config.voicePath },
-    }))
-    worker.on('error', () => {
-      if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
-    })
-    worker.on('message', ({ text, final, ready }) => {
-      if (run !== voiceRun || !mic) return
-      if (ready) return send('voiceReady')
-      if (!final) session.takeOver('检测到新语音')
-      send('transcript', { text, final })
-      if (final) session.submit(text, { voice: true })
+    const started = performance.now()
+    speech.start({
+      path: config.voicePath,
+      speed: session.config.speed,
+      onError() {
+        if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
+      },
+      onReady() {
+        if (run !== voiceRun || !mic) return
+        timing('speechReady', started)
+        send('voiceReady')
+      },
+      onText(text, final) {
+        if (run !== voiceRun || !mic) return
+        if (!final) session.takeOver('检测到新语音')
+        send('transcript', { text, final })
+        if (final) session.submit(text, { voice: true })
+      },
     })
   }
+  if (run !== voiceRun) return
   mic = true
   return live ? 24000 : 16000
 }
 
 function needsFrame() {
-  return session.config.mode === 'live' && (session.controller || (live && mic))
+  return (
+    session.config.mode === 'live' &&
+    !!live?.ready &&
+    session.state.phase !== 'review' &&
+    (!!session.controller || (mic && live.speaking))
+  )
 }
 function permissionHandlers() {
   const profile = win.webContents.session
@@ -468,6 +492,20 @@ function permissionHandlers() {
   })
 }
 
+function capabilities() {
+  return {
+    connection: setup.status(),
+    canInstallVoice: !config.voicePath,
+    mode: session.config.mode,
+    settings: session.config,
+    ...modelMenu(config),
+    live: !!config.realtimeKey,
+    voice: !!modelFiles(config.voicePath),
+    hotkey: shortcut,
+    platform: process.platform,
+  }
+}
+
 function register() {
   const valid = (e) =>
     !win.isDestroyed() &&
@@ -480,22 +518,43 @@ function register() {
   ipcMain.on('pcm', (e, chunk) => {
     if (!valid(e) || !mic || !(chunk instanceof Float32Array) || chunk.length > 2400) return
     if (live) live.audio(chunk)
-    else speech?.postMessage(chunk)
+    else speech.push(chunk)
   })
   ipcMain.handle('control', async (e, op, data) => {
     if (!valid(e)) return
     try {
       switch (op) {
         case 'boot':
-          return {
-            mode: session.config.mode,
-            settings: session.config,
-            ...modelMenu(config),
-            live: !!config.realtimeKey,
-            voice: !!modelFiles(config.voicePath),
-            hotkey: shortcut,
-            platform: process.platform,
+          return capabilities()
+        case 'saveConnection':
+        case 'unlockConnection':
+        case 'clearConnection':
+          if (control || selecting) throw Error('请先退出桌面控制')
+          if (op === 'saveConnection') setup.save(data)
+          else if (op === 'unlockConnection') setup.unlock()
+          else setup.clear()
+          config = setup.config
+          await configure({ ...defaults }, false)
+          return capabilities()
+        case 'installVoice':
+          if (control || selecting || installing || config.voicePath) throw Error('请检查语音包路径')
+          if (!modelFiles()) {
+            installing = true
+            try {
+              await promisify(execFile)(process.execPath, [join(root, 'tools', 'voice-install.mjs')], {
+                env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+                windowsHide: true,
+                timeout: 900000,
+                maxBuffer: 4 * 1024 * 1024,
+              })
+              if (!modelFiles()) throw Error()
+            } catch {
+              throw Error('下载失败，请检查网络、curl 和 tar 后重试')
+            } finally {
+              installing = false
+            }
           }
+          return capabilities()
         case 'panelBounds':
           return control && needsFrame() ? win.getBounds() : null
         case 'selectRegion':
@@ -506,7 +565,11 @@ function register() {
             const bounds = win.getBounds()
             const height = Math.min(area.height, Math.max(82, Math.ceil(data)))
             if (height !== bounds.height)
-              win.setBounds({ ...bounds, height, y: Math.min(bounds.y, area.y + area.height - height) })
+              win.setBounds({
+                ...bounds,
+                height,
+                y: Math.min(bounds.y, area.y + area.height - height),
+              })
           }
           break
         case 'anchors':
@@ -568,26 +631,35 @@ function register() {
   })
 }
 
-// When Realtime is active, the model can observe a changing display between
-// turns and during gestures. One outstanding capture bounds the work queue.
+// Only capture during active speech or an active task. Drop late frames on pause or review.
 const frames = setInterval(async () => {
   const receiver = live
-  if (frameBusy || !receiver?.ready || (!mic && !session.controller) || session.state.phase === 'review')
-    return
+  if (frameBusy || !needsFrame()) return
   frameBusy = true
   try {
     const frame = await image()
-    if (live === receiver) receiver.frame(frame)
+    if (live === receiver && needsFrame()) receiver.frame(frame)
   } catch {
-    if (live === receiver && (mic || session.controller)) fault('实时画面不可用')
+    if (live === receiver && needsFrame()) fault('实时画面不可用')
   } finally {
     frameBusy = false
   }
 }, 850)
 
 app.whenReady().then(async () => {
-  Menu.setApplicationMenu(null)
+  setup = createSetup({
+    safeStorage: electron.safeStorage,
+    directory: app.getPath('userData'),
+    base,
+  })
+  config = setup.config
+  Menu.setApplicationMenu(
+    process.platform === 'darwin'
+      ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+      : null,
+  )
   win = new BrowserWindow({
+    icon: join(root, 'assets/icon.png'),
     width: 1120,
     height: 820,
     frame: false,

@@ -68,9 +68,32 @@
       <div class="setting"><label for="mode">输入方式</label>
         <select id="mode"><option value="local">本地指令</option><option value="vision">视觉模型</option><option value="live">Realtime</option></select></div>
       <details id="modelHelp" hidden>
-        <summary>如何配置模型</summary>
-        <p id="modelSetup"></p>
+        <summary>模型连接<span id="modelStatus"></span></summary>
+        <button id="unlockConnection" class="outline" hidden>解锁已保存的连接</button>
+        <form id="providerForm" autocomplete="off">
+          <label for="provider">服务商</label>
+          <select id="provider"><option value="openai">OpenAI</option><option value="proxy">兼容服务</option></select>
+          <label id="baseLabel" for="baseUrl" hidden>服务地址</label>
+          <input type="url" id="baseUrl" hidden placeholder="https://example.com/v1" maxlength="2048">
+          <label for="modelId">主模型</label>
+          <input id="modelId" required maxlength="160" value="gpt-5-mini">
+          <label for="secondModel">备选模型</label>
+          <input id="secondModel" maxlength="160" placeholder="可选">
+          <label for="apiKey">API 密钥</label>
+          <input id="apiKey" type="password" autocomplete="off" required maxlength="4096" placeholder="输入新密钥">
+          <label class="wide remember"><input id="persist" type="checkbox">使用系统加密存储</label>
+          <p class="wide" id="modelSetup"></p>
+          <div class="wide between"><button id="clearConnection" type="button">清除连接</button>
+            <button class="outline" id="saveConnection">应用连接</button></div>
+          <p id="connectionError" class="wide" role="alert" hidden></p>
+        </form>
       </details>
+      <label class="setting" id="quickBox" for="quick" hidden>本地快捷指令<input type="checkbox" id="quick" checked></label>
+      <div class="setting" id="voiceBox" hidden>
+        <span id="voiceLabel">离线语音</span>
+        <button id="downloadVoice" class="outline">下载语音包</button>
+      </div>
+      <p id="voiceNote" role="status" hidden></p>
       <label class="setting" id="ocrBox" for="localOcr" hidden>本地文字定位<input type="checkbox" id="localOcr"></label>
       <div class="setting"><label for="speed">鼠标速度</label>
         <select id="speed"><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select></div>

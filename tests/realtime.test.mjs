@@ -32,11 +32,16 @@ test('live audio, bounded frames and cancelled turn never resolving a new reques
   assert.equal(sent[0].session.audio.input.format.rate, 24000)
   live.setMic(true)
   receive('input_audio_buffer.speech_started')
-  receive('input_audio_buffer.committed')
+  assert.equal(live.speaking, true)
   live.audio(new Float32Array([0, 1, -1]))
   assert.equal(Buffer.from(sent.at(-1).audio, 'base64').length, 6)
   for (let n = 0; n < 8; n++) live.frame('image' + n)
   assert.equal(sent.filter((e) => e.type === 'conversation.item.delete').length, 5)
+  receive('input_audio_buffer.committed')
+  assert.equal(live.speaking, false)
+  const count = sent.length
+  live.frame('idle')
+  assert.equal(sent.length, count)
   live.setMic(false)
   receive('input_audio_buffer.committed')
   assert.deepEqual(events, ['ready', 'barge', 'voice'])
@@ -49,7 +54,11 @@ test('live audio, bounded frames and cancelled turn never resolving a new reques
   const now = sent.at(-1).response.metadata
   const response = {
     status: 'completed',
-    output: [{ content: [{ type: 'output_text', text: '{"actions":[{"name":"done"}]}' }] }],
+    output: [
+      {
+        content: [{ type: 'output_text', text: '{"actions":[{"name":"done"}]}' }],
+      },
+    ],
   }
   receive('response.done', { ...response, metadata: old })
   assert.equal(live.pending.id, now.turn)

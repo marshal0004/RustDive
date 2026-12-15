@@ -15,6 +15,8 @@ const flags = [
 ]
 const wav = process.env.SKYDIVE_TEST_WAV
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+// Tests never need access to a real macOS Keychain.
+if (process.platform === 'darwin') flags.push('--use-mock-keychain')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
@@ -71,6 +73,13 @@ try {
     await take('voice-result')
     console.log('Audio fixture → microphone worklet → local ASR → theme passed')
     await $('#reset').click()
+    await $('#mic').click()
+    await wait('theme', 18000)
+    await $('#mic').click()
+    await wait('done')
+    assert.equal(await $('#mic').getAttribute('aria-pressed'), 'false')
+    await $('#reset').click()
+    console.log('Reopened local ASR, second audio command passed')
   }
   if (process.env.SKYDIVE_TEST_SWITCH === '1') {
     // Inspect consent and switch twice without making any model request.
