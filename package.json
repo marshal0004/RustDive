@@ -3,7 +3,8 @@
   "productName": "Open Skydive",
   "private": true,
   "version": "0.4.0",
-  "description": "Steer a desktop with speech, text and live annotations.",
+  "license": "Apache-2.0",
+  "description": "Open-source, cross-platform alternative to OpenAI Skydive: steer your desktop with speech, text and live annotations.",
   "type": "module",
   "main": "desktop/main.mjs",
   "engines": {
