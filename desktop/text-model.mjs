@@ -119,11 +119,18 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     req.max_tokens *= 2
   }
   if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
-  const plan = resolveTextActions(choice?.message?.content, targets)
+  const { selected, focusedTarget } = task.controls ?? {}
+  // A focused, selected swatch is inert in the practice canvas. A revision
+  // can already be in this state because the original request applied it.
+  const unchangedPalette =
+    !labels && typeof task.goal === 'object' && selected === focusedTarget && Object.hasOwn(paletteNames, selected)
+      ? selected
+      : undefined
+  const plan = resolveTextActions(choice?.message?.content, targets, unchangedPalette)
   return labels ? plan.map((a) => bindTextClick(a, labels)) : plan
 }
 
-export function resolveTextActions(raw, targets) {
+export function resolveTextActions(raw, targets, unchangedPalette) {
   let obj
   try {
     obj = JSON.parse(raw)
@@ -141,5 +148,17 @@ export function resolveTextActions(raw, targets) {
       event.height = Math.min(1000, height + 25)
     }
   }
-  return parseResult(JSON.stringify(obj))
+  const actions = parseResult(JSON.stringify(obj))
+  const [first, next] = obj.actions
+  if (
+    unchangedPalette &&
+    first.name === 'click' &&
+    first.target === unchangedPalette &&
+    !first.review &&
+    next?.name === 'click' &&
+    next.target &&
+    next.target !== unchangedPalette
+  )
+    return actions.slice(1)
+  return actions
 }

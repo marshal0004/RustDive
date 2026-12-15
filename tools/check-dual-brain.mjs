@@ -97,8 +97,11 @@ const server = createServer(async (req, res) => {
       stage = !forestSelected ? 'revised' : state.title === 'Twin Peaks' ? 'revised-finished' : 'revised-partial'
       if (!forestSelected) assert(planner, 'The revised goal must start with a fresh observation')
       choice = stage === 'revised-finished' ? 'complete' : 'incomplete'
-      actions = !forestSelected ? [{ name: 'click', target: 'forest' }]
-        : choice === 'incomplete' ? editTitle : [{ name: 'done', text: plannerDone }]
+      actions = !forestSelected
+        ? [{ name: 'click', target: 'forest' }]
+        : choice === 'incomplete'
+          ? [{ name: 'click', target: 'forest' }, ...editTitle]
+          : [{ name: 'done', text: plannerDone }]
       ms = planner ? { revised: 0, 'revised-partial': 650, 'revised-finished': 1200 }[stage] : 10
     } else {
       assert.equal(requested, scenario === 'revision' ? revisedGoal.originalRequest : goal)
@@ -107,9 +110,12 @@ const server = createServer(async (req, res) => {
       stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
       if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
       choice = stage === 'finished' ? 'complete' : 'incomplete'
-      actions = stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
-        ? [{ name: 'click', target: 'dusk' }]
-        : stage === 'partial' ? editTitle : [{ name: 'done', text: plannerDone }]
+      actions =
+        stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
+          ? [{ name: 'click', target: 'dusk' }]
+          : stage === 'partial'
+            ? editTitle
+            : [{ name: 'done', text: plannerDone }]
       ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
       if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
       if (['takeover', 'revision'].includes(scenario) && stage === 'partial') ms = 5000
