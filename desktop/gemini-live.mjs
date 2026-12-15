@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto'
 import WebSocket from 'ws'
 import { Agent } from 'node:https'
 import { instructions, requestText } from './vision.mjs'
-import { parseResult, visibleOnly } from '../src/actions.mjs'
+import { ocrTarget, parseResult, visibleOnly } from '../src/actions.mjs'
 import { resolveLabel } from './ocr.mjs'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { withdrawn } from '../src/local.mjs'
+import { cancelled, unfinished } from './voice-intent.mjs'
 
 const endpoint =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
@@ -40,23 +40,7 @@ const policy = instructions.replace(
     'Ignore all prior pending proposals. After calling the tool, wait silently for the next planning request.',
 )
 const prefix = 'data:image/jpeg;base64,'
-
-// These are conservative hints, not an alternative to a complete transcription.
-// Only extend the silence window. A partial can never authorize an action.
-function unfinished(text) {
-  return (
-    /(?:帮我把|请把|导出为|保存为|然后|接着|并且|[，,、…]|\.{3})$/.test(text) ||
-    /^(?:please|(?:please )?click)$/i.test(text) ||
-    /\b(?:then|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(text)
-  )
-}
-
-function cancelled(text) {
-  return (
-    withdrawn(text) ||
-    /(?:^|[，,。.!！?？\s])(?:请?(?:停|停下|停止|暂停)(?:操作|执行)?|pause)[。.!！?？]*$/i.test(text)
-  )
-}
+const stabilityMs = 95
 
 function jpeg(url) {
   if (
@@ -69,19 +53,72 @@ function jpeg(url) {
   return { mimeType: 'image/jpeg', data: url.slice(prefix.length) }
 }
 
+// Prepared actions and tool proposals pass the same schema and guide checks.
+// In OCR mode coordinates are only hints. Ground the name on the final still.
+function checkedActions(raw, { localOcr, guide }) {
+  const actions = parseResult(JSON.stringify(raw))
+  if (guide && actions.some((a) => !visibleOnly.has(a.name))) throw Error('仅标注模式下不能操作界面')
+  if (localOcr)
+    actions.forEach((a, i) => {
+      if (!['click', 'doubleClick', 'rightClick'].includes(a.name)) return
+      const source = raw.actions[i]
+      const label = source[ocrTarget] ?? source.label
+      if (typeof label !== 'string' || !label.trim() || label.length > 90) throw Error('未找到匹配的文字')
+      a.label = label.trim()
+    })
+  return actions
+}
+
+const changed = () => [{ name: 'done', text: '语音指令已变更，请重新下令' }]
+
+// The matcher may share an OCR read with the final grounding step. A revised
+// transcript must not wait for that read or cancel it for the next revision.
+async function matchCandidate(task, text, token, signal) {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  const cancel = () => reject(signal.reason)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    Promise.resolve(task.matchSpokenPlan(text, token, signal)).then(resolve, reject)
+    return await promise
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
 // Local OCR and the speech model operate in parallel on one still. Only
 // an exact, unique label can bind a click. Hover-time revalidation is separate.
 export async function groundedLivePlan(live, task, frame, signal, readLabels) {
   signal.throwIfAborted()
-  const [plan, labels] = await Promise.all([live.next(task, frame, signal), readLabels(frame, signal)])
+  const utterance = live.utterance
+  const job = new AbortController()
+  const active = AbortSignal.any([signal, job.signal])
+  let spoken
+  const input = {
+    ...task,
+    setSpokenGoal: (text) => {
+      spoken = text
+    },
+  }
+  let plan, labels
+  try {
+    ;[plan, labels] = await Promise.all([live.next(input, frame, active), readLabels(frame, active)])
+  } catch (error) {
+    job.abort()
+    throw error
+  }
   signal.throwIfAborted()
-  return plan.map((a) => {
+  // A local match can finish before OCR. Do not publish the goal or a click if
+  // the utterance changed or was cancelled during that remaining wait.
+  if (spoken && (live.utterance !== utterance || utterance.text.trim() !== spoken)) return changed()
+  const actions = plan.map((a) => {
     if (!['click', 'doubleClick', 'rightClick'].includes(a.name)) return a
     if (!a.label) throw Error('未找到匹配的文字')
     const bound = resolveLabel({ label: a.label, gesture: a.name }, labels)
     if (a.review) bound.review = a.review
     return bound
   })
+  if (spoken) task.setSpokenGoal?.(spoken)
+  return actions
 }
 
 export class GeminiLive {
@@ -154,17 +191,7 @@ export class GeminiLive {
       try {
         if (calls.length !== 1 || match.name !== proposal.name || !match.id)
           throw Error('Gemini Live 返回了意外的工具调用')
-        actions = parseResult(JSON.stringify(match.args))
-        if (pending.pinToText)
-          actions.forEach((a, i) => {
-            if (!['click', 'doubleClick', 'rightClick'].includes(a.name)) return
-            const label = match.args.actions[i].label
-            if (typeof label !== 'string' || !label.trim() || label.length > 90)
-              throw Error('未找到匹配的文字')
-            a.label = label.trim()
-          })
-        if (pending.guide && actions.some((a) => !visibleOnly.has(a.name)))
-          throw Error('仅标注模式下不能操作界面')
+        actions = checkedActions(match.args, pending)
       } catch (e) {
         error = e
       }
@@ -188,6 +215,18 @@ export class GeminiLive {
     else pending.resolve(actions)
   }
 
+  // An optional local decoder can extend silence or veto a request. Its words
+  // never enter the Gemini conversation, the committed text, or a proposal.
+  localHint(text, token) {
+    const u = this.utterance
+    if (!this.speaking || !this.listening || token == null || u?.token !== token) return
+    if (typeof text !== 'string' || !text.trim() || text.length > 2500) return
+    if (cancelled(text.trim())) {
+      this.cancelUtterance()
+      this.handlers.cancel?.(u.token)
+    } else u.localUnfinished = unfinished(text.trim())
+  }
+
   transcribe({ inputTranscription, interimInputTranscription }) {
     const u = this.utterance
     if (!u || !this.listening || this.closed) return
@@ -196,13 +235,26 @@ export class GeminiLive {
     const final = inputTranscription?.text
     const interim = interimInputTranscription?.text
     if (typeof final !== 'string' && typeof interim !== 'string') return
-    if (typeof final === 'string' && final && final !== u.text) {
+    // The proposal may already be awaiting approval. Aborting its finished
+    // inference cannot revoke that approval, so cancel the owning turn too.
+    const late = u.committedText && typeof final === 'string' && final.trim()
+    if (!u.committedText && typeof final === 'string' && final && final !== u.text) {
+      const before = u.text.trim()
       u.text = (u.text + final).slice(0, 2501)
       u.updated = performance.now()
+      if (before !== u.text.trim()) {
+        u.revision?.abort()
+        u.revision = new AbortController()
+      }
     }
     const hint = (this.speaking && typeof interim === 'string' && interim.trim()) || u.text.trim()
-    if (!hint && !u.text) return
-    if (u.text.length > 2500 || hint.length > 2500 || cancelled(hint) || cancelled(u.text.trim())) {
+    if (
+      (late && late !== u.committedText) ||
+      u.text.length > 2500 ||
+      hint.length > 2500 ||
+      cancelled(u.text.trim()) ||
+      (typeof interim === 'string' && cancelled(interim.trim()))
+    ) {
       this.cancelUtterance()
       this.handlers.cancel?.(u.token)
       return
@@ -233,6 +285,7 @@ export class GeminiLive {
   }
 
   cancelUtterance() {
+    this.utterance?.revision?.abort()
     this.utterance = null
     if (this.pending?.voice) this.pending.cancel()
     if (this.speaking) {
@@ -275,6 +328,7 @@ export class GeminiLive {
       return
     }
     if (!this.speaking) {
+      this.utterance?.revision?.abort()
       const u = (this.utterance = { text: '', updated: 0 })
       this.speaking = true
       this.voiced = this.silence = 0
@@ -298,7 +352,8 @@ export class GeminiLive {
     }
     this.silence = audible ? 0 : this.silence + samples.length
     // Keep the original endpoint when live ASR has not produced any hints.
-    const endpoint = u.unfinished && this.voiced >= minVoice ? this.sampleRate * 0.8 : this.endSamples
+    const incomplete = u.hint ? u.unfinished : u.localUnfinished
+    const endpoint = incomplete && this.voiced >= minVoice ? this.sampleRate * 0.8 : this.endSamples
     if (this.silence < endpoint) return
     this.speaking = false
     this.lastFrame = null
@@ -313,20 +368,47 @@ export class GeminiLive {
   async voicePlan(task, image, signal) {
     signal.throwIfAborted()
     const utterance = this.utterance
-    if (!utterance || this.speaking) return [{ name: 'done', text: '已停止' }]
+    if (!utterance || this.speaking || utterance.claimed) return [{ name: 'done', text: '已停止' }]
+    utterance.claimed = true
+    const match = task.config.incremental === true && task.matchSpokenPlan
     const start = performance.now()
     while (this.listening && this.utterance === utterance && !this.closed) {
       signal.throwIfAborted()
       const text = utterance.text.trim()
-      if (text && performance.now() - utterance.updated >= 95) {
-        if (unfinished(text)) return [{ name: 'done', text: '指令不完整，请补充' }]
-        const actions = await this.propose({ ...task, goal: text }, image, signal)
-        signal.throwIfAborted()
-        if (this.utterance !== utterance || utterance.text.trim() !== text)
-          return [{ name: 'done', text: '语音指令已变更，请重新下令' }]
-        // Follow-up frames may only reuse a request after validation.
-        task.setSpokenGoal?.(text)
-        return actions
+      if (text) {
+        const revision = utterance.revision
+        const active = AbortSignal.any([signal, revision.signal])
+        let proposed = false
+        try {
+          // Overlap only local matching with the stability window. A formal
+          // transcript can arrive in fragments, even after activityEnd.
+          const incomplete = unfinished(text)
+          const candidate =
+            match && !incomplete ? await matchCandidate(task, text, utterance.token, active) : null
+          active.throwIfAborted()
+          while (performance.now() - utterance.updated < stabilityMs) {
+            const remaining = stabilityMs - (performance.now() - utterance.updated)
+            await sleep(Math.ceil(remaining), undefined, { signal: active })
+          }
+          active.throwIfAborted()
+          if (incomplete) return [{ name: 'done', text: '指令不完整，请补充' }]
+          proposed = true
+          const actions =
+            candidate == null
+              ? await this.propose({ ...task, goal: text }, image, active)
+              : checkedActions({ actions: candidate }, task.config)
+          active.throwIfAborted()
+          task.setSpokenGoal?.(text)
+          utterance.committedText = text
+          return actions
+        } catch (error) {
+          signal.throwIfAborted()
+          if (this.utterance !== utterance || utterance.revision === revision) throw error
+          // Reconsider fragments only before the single proposal. Once it
+          // leaves this process, a revision invalidates the whole response.
+          if (proposed) return changed()
+          if (performance.now() - start < 2000) continue
+        }
       }
       if (performance.now() - start >= 2000) break
       await sleep(20, undefined, { signal })
@@ -366,7 +448,7 @@ export class GeminiLive {
       this.pending = {
         id,
         guide: task.config.guide,
-        pinToText: task.config.localOcr,
+        localOcr: task.config.localOcr,
         resolve,
         reject,
         clean,

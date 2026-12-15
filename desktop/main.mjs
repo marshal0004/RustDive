@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { DuplexPreview } from './duplex-preview.mjs'
 import { FrameSampler, SpeechTurns } from './duplex.mjs'
+import { IncrementalPlan, singleBrainRoute, VoiceOnset } from './incremental.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -62,6 +63,7 @@ let mic = false,
   opening,
   renewVoice = false,
   localHints,
+  onset,
   callId = 0,
   voiceRun = 0
 const requests = new Map()
@@ -133,6 +135,64 @@ async function observeFrame(task, signal, compact) {
 
 const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
 const sampler = new FrameSampler()
+const fingerprint = (value) => digest(JSON.stringify(value))
+
+// Reuse only a first-turn proposal belonging to this very speech activity.
+// A typed command, a resumed task and a subsequent observation cannot claim it.
+function currentDraft(task, round = 1) {
+  const draft = turns.current?.draft
+  return task.voice && task.rounds === round && draft?.activity === task.activity ? draft : null
+}
+
+async function textScene(signal, task) {
+  if (!control) {
+    const read = () => request('controls', null, signal)
+    const controls = task ? await task.observeAfterInput(read, fingerprint) : await read()
+    return { controls, id: fingerprint(controls) }
+  }
+  const frame = task ? await observeFrame(task, signal, false) : await image(signal)
+  const labels = await ocr.scan(frame, signal, config.ocrLang)
+  return { labels, id: digest(frame) }
+}
+
+function prepareSpeech(turn) {
+  const settings = session.config
+  if (!settings.incremental) return
+  const provider = selectModel(config, settings.modelSlot)
+  const route = singleBrainRoute(settings, provider)
+  if (!route) return
+  const receiver = live
+  const memory = session.memory.slice()
+  // If another task was just paused, submit() will change the conversation
+  // history. Only prelocate in this case, never plan against old history.
+  const interrupted = !!session.task
+  return new IncrementalPlan({
+    route, settings, timing,
+    focus: () => control ? focusToken() : 'canvas',
+    hint: (text) => receiver?.localHint(text, turn),
+    stage: (stage) => send('voiceStage', stage),
+    preview: (a) => control ? mark(a) : send('voicePreview', a),
+    async read(signal) {
+      if (route === 'gemini' && control && !settings.localOcr) {
+        void sendLiveFrame()
+        return null
+      }
+      if (route !== 'vision') return textScene(signal)
+      const frame = await image(signal, settings.speed === 'fast')
+      return { frame, id: digest(frame), controls: control ? undefined : geometry }
+    },
+    plan(goal, scene, signal, activity) {
+      if (interrupted) return null
+      const draft = {
+        goal, config: settings, history: [], rounds: 1, memory, activity, voice: true, controls: scene.controls,
+      }
+      return route === 'text'
+        ? textPlan(provider, draft, scene.labels, signal)
+        : planDeepSeek(provider, draft, scene.frame, signal)
+    },
+  })
+}
+
 const host = {
   timing,
   focusToken,
@@ -144,18 +204,18 @@ const host = {
   },
   async plan(task, signal) {
     const started = performance.now()
+    const previous = !control && task.history.length === 1 && task.history[0].name === 'click'
+      ? currentDraft(task, 2) : null
     const provider = selectModel(config, task.config.modelSlot)
     if (task.config.mode === 'vision' && provider.textOnly) {
-      const labels = control
-        ? await ocr.scan(await observeFrame(task, signal, false), signal, config.ocrLang)
-        : null
+      const scene = await textScene(signal, task)
+      const { controls, labels } = scene
       signal.throwIfAborted()
-      const controls = control
-        ? undefined
-        : await task.observeAfterInput(
-            () => request('controls', null, signal),
-            (value) => digest(JSON.stringify(value)),
-          )
+      const confirmed = previous?.confirm(task.goal, controls)
+      if (confirmed) return confirmed
+      const prepared = await currentDraft(task)?.match(task.goal, scene, signal)
+      signal.throwIfAborted()
+      if (prepared) return prepared
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
       const plan = (requestSignal) => textPlan(provider, { ...task, controls }, labels, requestSignal)
@@ -174,20 +234,36 @@ const host = {
     const frame = await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr)
     timing('capture', started)
     signal.throwIfAborted()
+    if (previous?.expected) {
+      const confirmed = previous.confirm(task.goal, await request('controls', null, signal))
+      signal.throwIfAborted()
+      if (confirmed) return confirmed
+    }
     if (task.config.mode === 'live') {
       if (!live?.ready) throw Error('实时连接还未就绪')
       const input = control ? task : { ...task, controls: geometry }
-      if (task.config.liveProvider === 'gemini' && task.voice) {
-        const current = session.task
-        input.setSpokenGoal = (text) => {
-          signal.throwIfAborted()
-          if (current && session.task === current) current.goal = text
+      const draft = currentDraft(task)
+      // Share the exact final OCR result between matching and click binding.
+      let reading
+      const readLabels = (still = frame, active = signal) => (reading ??= ocr.scan(still, active, config.ocrLang))
+      if (draft && (task.config.localOcr || !control)) {
+        input.matchSpokenPlan = async (text, token, matchSignal) => {
+          if (token !== turns.current || token?.draft !== draft || !draft.canMatch(text)) return null
+          const scene = control
+            ? { labels: await readLabels(), id: digest(frame) }
+            : await textScene(matchSignal)
+          return draft.match(text, scene, matchSignal)
         }
       }
-      if (task.config.liveProvider === 'gemini' && task.config.localOcr) {
-        return groundedLivePlan(live, input, frame, signal, (still, s) => ocr.scan(still, s, config.ocrLang))
-      }
+      if (task.config.liveProvider === 'gemini' && task.config.localOcr)
+        return groundedLivePlan(live, input, frame, signal, readLabels)
       return live.next(input, frame, signal)
+    }
+    const draft = currentDraft(task)
+    if (draft?.route === 'vision') {
+      const prepared = await draft.match(task.goal, { id: digest(frame) }, signal)
+      signal.throwIfAborted()
+      if (prepared) return prepared
     }
     const inference = performance.now()
     const plan =
@@ -231,6 +307,8 @@ const host = {
       })
   },
   cancel() {
+    const draft = turns.current?.draft
+    if (draft && session.task?.activity === draft.activity) draft.cancel()
     sampler.cancel()
     control?.release()
     mark({ name: 'clearPreview' })
@@ -259,13 +337,20 @@ const preview = new DuplexPreview({
 })
 const turns = new SpeechTurns({
   preview,
+  prepare: prepareSpeech,
+  incomplete: () => session.stop('指令不完整，请补充'),
   timing,
   takeover: () => {
     sampler.cancel()
     session.takeOver('正在听你的新指令')
   },
   transcript: (text, final) => send('transcript', { text, final }),
-  submit: (text) => session.submit(text, { voice: true }),
+  submit: (text) => {
+    const draft = turns.current?.draft
+    const result = session.submit(text, { voice: true, voiceActivity: draft?.activity })
+    if (draft && session.task?.activity !== draft.activity) draft.cancel()
+    return result
+  },
   stop: () => session.stop(),
 })
 
@@ -275,6 +360,7 @@ function stopMic() {
   sampler.cancel()
   mic = false
   localHints = null
+  onset = null
   ++voiceRun
   live?.setMic(false)
   speech.stop()
@@ -535,6 +621,10 @@ async function configure(options, notify = true) {
     fastClicks: liveProvider !== 'gemini' && options.fastClicks === true && options.desktop === true,
     countdown: liveProvider !== 'gemini' && options.countdown !== false,
   }
+  settings.incremental = !!singleBrainRoute(
+    { ...settings, incremental: options.incremental === true },
+    { textOnly },
+  )
   try {
     if (settings.desktop) {
       control = new Control(electron, win, {
@@ -595,7 +685,7 @@ async function startMic(inStudio = false) {
     }
     if (!live.ready && !(await opening.promise)) return
     if (run !== voiceRun || !live?.ready) return
-    if (live instanceof GeminiLive && session.config.localOcr && modelFiles(config.voicePath)) {
+    if (live instanceof GeminiLive && (session.config.localOcr || session.config.incremental) && modelFiles(config.voicePath)) {
       // Start loading while the renderer opens the microphone. The
       // optional decoder must never delay connection or the Gemini stream.
       speech.start({ path: config.voicePath, speed: session.config.speed, onText() {} })
@@ -609,7 +699,7 @@ async function startMic(inStudio = false) {
   } else {
     if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
     const started = performance.now()
-    let turn
+    if (session.config.incremental) onset = new VoiceOnset()
     speech.start({
       path: config.voicePath,
       speed: session.config.speed,
@@ -627,13 +717,7 @@ async function startMic(inStudio = false) {
           send('studioTranscript', { text, final })
           return
         }
-        if (!final) {
-          turn ??= turns.begin()
-          turns.partial(text, turn)
-        } else {
-          turns.finish(turn, text)
-          turn = null
-        }
+        turns.local(text, final)
       },
     })
   }
@@ -715,7 +799,10 @@ function register() {
     if (live) {
       live.audio(chunk)
       if (turns.current?.hints) speech.push(chunk)
-    } else speech.push(chunk)
+    } else {
+      if (onset?.push(chunk) && session.controller) session.takeOver('正在听你的新指令')
+      speech.push(chunk)
+    }
   })
   ipcMain.handle('control', async (e, op, data) => {
     if (!valid(e)) return
@@ -870,7 +957,7 @@ function sendLiveFrame() {
   const receiver = live
   return sampler.sample({
     focus: focusToken,
-    wants: () => live === receiver && !preview.current?.shown && needsFrame() && receiver.wantsFrame(),
+    wants: () => live === receiver && !preview.current?.shown && !turns.current?.draft?.shown && needsFrame() && receiver.wantsFrame(),
     capture: image,
     deliver: (frame) => receiver.frame(frame),
     fault: () => fault('实时画面不可用'),

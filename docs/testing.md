@@ -30,6 +30,27 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 
 Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
+## Single-model voice replay
+
+The Electron test uses a temporary profile, a synthetic microphone, and the practice canvas only. Install the local speech pack and use FFmpeg with Flite. Leading silence gives the decoder time to warm up. The default planner is a local HTTP fixture. The baseline keeps the same audio, UI, and Fast speed.
+
+```sh
+mkdir -p out
+ffmpeg -f lavfi -i "flite=text='Click Sunset':voice=rms" -af 'adelay=5400:all=1,apad=pad_dur=5' -ar 16000 -ac 1 out/sunset.wav
+npm run test:single-brain -- --audio out/sunset.wav --baseline
+npm run test:single-brain -- --audio out/sunset.wav
+```
+
+The following optional runs use real services and may incur charges. Use a private configuration file. DeepSeek text needs a compatible base URL and token. DeepSeek Vision needs `DEEPSEEK_API_KEY` and sends screenshots directly to DeepSeek. Gemini needs `GEMINI_API_KEY` and receives audio and canvas frames. Repeat each command with `--baseline` to disable incremental planning.
+
+```sh
+npm run test:single-brain -- --audio out/sunset.wav --env .env --route text
+npm run test:single-brain -- --audio out/sunset.wav --env .env --route vision
+npm run test:single-brain -- --audio out/sunset.wav --env .env --route gemini
+```
+
+The test requires one click on Sunset, a changed theme and task completion. Compare `ms.click - ms.endpoint` for the delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records actual receipt in `ms.fixtureReceived`. `requests` counts planner calls and excludes the Live media stream. See [replay results](performance.md#single-model-voice).
+
 ## Gemini Live replay
 
 This optional check sends a synthetic voice command and a JPEG to Google and can incur charges. It does not capture your screen or microphone. It validates a proposed click without executing it. Use a private configuration file containing `GEMINI_API_KEY`. Keep the file out of version control.
@@ -44,6 +65,16 @@ node tools/check-duplex-live.mjs --env .env --audio out/command.wav --image out/
 ```
 
 Add `--local-hints` to warm the installed speech pack before connecting and run local Tesseract on the fixture. The desktop app instead starts loading asynchronously on microphone activation. Timestamps are milliseconds from test start. Compare `proposed - lastVoiced` for speech end to proposal, and `endpoint - lastVoiced` for detected silence. `firstPartial` records a hint. Only `firstPreview` records an OCR match. Either may be absent, especially with short or ambiguous speech. The check passes only for one click in the specified rectangle.
+
+Add `--incremental --local-hints` for the single-model OCR path. `earlyMatch` indicates a target located during speech, `directMatch` indicates a match after speech and `modelProposal` means Gemini received a separate tool request. Only `ms.proposed` includes transcript stability and final OCR binding.
+
+## DeepSeek screenshot and OCR comparison
+
+Use the synthetic `out/slots.jpg` from the Gemini example above. The command below makes billable requests with `DEEPSEEK_API_KEY`. It sends the JPEG directly to DeepSeek, then uses the same model with fresh local OCR instead of pixels. It alternates the order between rounds. Add `--proxy` to measure the configured text gateway separately. Only that last option sends OCR text to the gateway. Each successful run checks one click proposal against the known rectangle without executing it.
+
+```sh
+node tools/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg --rounds 4
+```
 
 ## Reproduce the two v0.3.0 desktop workflows
 

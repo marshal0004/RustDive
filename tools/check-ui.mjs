@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import { start } from './demo.mjs'
+import { checkIncrementalUI } from './check-incremental-ui.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -138,6 +139,7 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
+  for (const lang of ['en', 'zh']) await checkIncrementalUI(browser, origin, lang)
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()

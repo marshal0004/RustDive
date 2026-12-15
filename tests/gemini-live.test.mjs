@@ -2,8 +2,10 @@ import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GeminiLive, groundedLivePlan } from '../desktop/gemini-live.mjs'
+import { SpeechTurns } from '../desktop/duplex.mjs'
 import { ocrTarget } from '../src/actions.mjs'
 import { Activity } from '../src/activity.mjs'
+import { Session } from '../src/session.mjs'
 
 const image = 'data:image/jpeg;base64,/9j/2Q=='
 const goal = 'Circle the Save button.'
@@ -408,4 +410,259 @@ test('cancelling a pending voice proposal expires its tool ID without waiting fo
   await assert.rejects(pending, { name: 'AbortError' })
   live.socket.receive(call(turn))
   assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+})
+
+function spokenTurn(t, text = 'Click Save') {
+  const turn = duplex(t)
+  turn.feed(160, 0.2)
+  if (text) turn.final(text)
+  turn.feed(400)
+  const token = turn.log[0][1]
+  const task = { voice: true, rounds: 1, goal, config: { incremental: true }, setSpokenGoal: assert.fail }
+  const signal = new AbortController().signal
+  return { ...turn, token, task, signal }
+}
+
+test('only a stable provider transcript can publish a prepared first step, once per utterance', async (t) => {
+  const { live, sent, token, task, signal } = spokenTurn(t)
+  const candidate = [{ name: 'click', x: 100, y: 200, review: 'Confirm Save' }]
+  const goals = []
+  let matching = false
+  task.matchSpokenPlan = async (text, id, active) => {
+    matching = true
+    assert.equal(text, 'Click Save')
+    assert.equal(id, token)
+    assert.equal(active.aborted, false)
+    return candidate
+  }
+  task.setSpokenGoal = (text) => goals.push(text)
+  const proposal = live.next(task, image, signal)
+  assert(matching)
+  assert.deepEqual(goals, [])
+  assert.deepEqual(await proposal, candidate)
+  assert(performance.now() - live.utterance.updated >= 95)
+  assert.equal((await live.next(task, image, signal))[0].name, 'done')
+  assert.deepEqual(goals, ['Click Save'])
+  assert(!sent.some((m) => m.clientContent))
+})
+
+test('a new transcription fragment cancels a slow match and only the stable miss goes to Gemini', async (t) => {
+  const { live, final, sent, token, task, signal } = spokenTurn(t)
+  const old = Promise.withResolvers()
+  const request = Promise.withResolvers()
+  const seen = []
+  task.activity = { request: request.resolve }
+  task.matchSpokenPlan = (text, id, active) => {
+    assert.equal(id, token)
+    seen.push({ text, active })
+    return seen.length === 1 ? old.promise : null
+  }
+  task.setSpokenGoal = (text) => assert.equal(text, 'Click Save draft')
+  const pending = live.next(task, image, signal)
+  final(' draft')
+  assert(seen[0].active.aborted)
+  assert(!live.pending)
+  await request.promise
+  assert.deepEqual(
+    seen.map((v) => v.text),
+    ['Click Save', 'Click Save draft'],
+  )
+  const requests = sent.filter((v) => v.clientContent)
+  assert.equal(requests.length, 1)
+  const body = JSON.parse(requests[0].clientContent.turns[0].parts[1].text)
+  assert.equal(body.currentRequest, 'Click Save draft')
+  old.resolve([{ name: 'click', x: 2, y: 3 }])
+  live.socket.receive(call(body.turn))
+  assert.deepEqual(await pending, done)
+})
+
+test('uncommitted speech, opt-out and follow-up rounds never use a prepared proposal', async (t) => {
+  const { live, interim, sent, task } = spokenTurn(t, '')
+  const abort = new AbortController()
+  task.matchSpokenPlan = assert.fail
+  interim('Click Save')
+  const pending = live.next(task, image, abort.signal)
+  abort.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert(!sent.some((m) => m.clientContent))
+  for (const params of [{ config: { incremental: false } }, { rounds: 2 }, { voice: false }]) {
+    const step = spokenTurn(t)
+    const request = Promise.withResolvers()
+    const input = { ...task, ...params, setSpokenGoal() {}, activity: { request: request.resolve } }
+    const proposed = step.live.next(input, image, step.signal)
+    await request.promise
+    step.live.socket.receive(call(step.live.pending.id))
+    assert.deepEqual(await proposed, done)
+    assert.equal(step.sent.filter((m) => m.clientContent).length, 1)
+  }
+})
+
+test('a withdrawal, a new speaker or a mute aborts local matching even if OCR ignores cancellation', async (t) => {
+  for (const cancel of [
+    ({ final }) => final(', never mind'),
+    ({ interim }) => interim('停'),
+    ({ feed }) => feed(20, 0.3),
+    ({ live }) => live.setMic(false),
+    ({ live }) => live.close(),
+  ]) {
+    const turn = spokenTurn(t)
+    const { task, live, signal, sent } = turn
+    let active
+    task.matchSpokenPlan = (text, token, current) => {
+      active = current
+      return new Promise(() => {})
+    }
+    const pending = live.next(task, image, signal)
+    cancel(turn)
+    assert(active.aborted)
+    await assert.rejects(pending, { name: 'AbortError' })
+    assert(!sent.some((m) => m.clientContent))
+  }
+})
+
+test('local hints can bridge a pause or withdraw their own turn, but never authorize speech', (t) => {
+  const { live, feed, log, sent, interim } = duplex(t)
+  feed(160, 0.2)
+  const token = log[0][1]
+  live.localHint('停止', Symbol())
+  live.localHint('Click on the', token)
+  feed(440)
+  assert(live.speaking)
+  interim('Click on the')
+  live.localHint('Click Save', token)
+  feed(340)
+  assert(live.speaking)
+  feed(20)
+  assert(!live.speaking)
+  assert.equal(live.utterance.text, '')
+  feed(120, 0.2)
+  const next = log.at(-1)[1]
+  live.localHint('不要', token)
+  assert(live.speaking)
+  live.localHint('算了', next)
+  assert.deepEqual(log.at(-1), ['cancel', next])
+  assert(!live.utterance)
+  assert(!sent.some((m) => m.clientContent))
+})
+
+test('prepared proposals cannot bypass action validation or guide-only mode', async (t) => {
+  for (const [guide, candidate, reason] of [
+    [true, [{ name: 'click', x: 100, y: 100 }], /仅标注/],
+    [false, [{ name: 'mark', x: 1001, y: 100 }], /超出/],
+  ]) {
+    const { task, live, signal, sent } = spokenTurn(t)
+    task.config.guide = guide
+    task.matchSpokenPlan = async () => candidate
+    await assert.rejects(live.next(task, image, signal), reason)
+    assert(!sent.some((m) => m.clientContent))
+  }
+})
+
+test('prepared OCR clicks require unique final labels before goal writeback and preserve review', async (t) => {
+  const box = { text: 'Save', x: 480, y: 720 }
+  for (const boxes of [[box], [], [box, box]]) {
+    const { task, live, signal, sent } = spokenTurn(t)
+    task.config.localOcr = true
+    task.matchSpokenPlan = async () => [
+      { name: 'click', [ocrTarget]: 'Save', x: 10, y: 20, review: 'Confirm Save' },
+    ]
+    const goals = []
+    task.setSpokenGoal = (text) => goals.push(text)
+    const pending = groundedLivePlan(live, task, image, signal, async () => boxes)
+    if (boxes.length === 1) {
+      assert.deepEqual(await pending, [
+        { name: 'click', [ocrTarget]: 'Save', x: 480, y: 720, review: 'Confirm Save' },
+      ])
+      assert.deepEqual(goals, ['Click Save'])
+    } else {
+      await assert.rejects(pending, /未找到|多个/)
+      assert.deepEqual(goals, [])
+    }
+    assert(!sent.some((m) => m.clientContent))
+  }
+})
+
+test('a revision while the final OCR read is pending invalidates even a completed match', async (t) => {
+  const { live, task, signal, final } = spokenTurn(t)
+  task.config.localOcr = true
+  task.matchSpokenPlan = async () => [{ name: 'click', label: 'Save', x: 2, y: 3 }]
+  const labels = Promise.withResolvers()
+  const result = groundedLivePlan(live, task, image, signal, () => labels.promise)
+  await new Promise((resolve) => setTimeout(resolve, 125))
+  final(' draft')
+  labels.resolve([{ text: 'Save', x: 2, y: 3 }])
+  assert.equal((await result)[0].name, 'done')
+})
+
+test('a late condition revokes the actual review ID for both matched and model-proposed clicks', async (t) => {
+  for (const incremental of [true, false]) {
+    const review = Promise.withResolvers()
+    const request = Promise.withResolvers()
+    const performed = []
+    const click = { name: 'click', x: 100, y: 200, label: 'Save' }
+    const session = new Session(
+      {
+        plan(task, signal) {
+          task.setSpokenGoal = (text) => {
+            session.task.goal = text
+          }
+          task.matchSpokenPlan = async () => [click]
+          task.activity = { request: request.resolve }
+          return groundedLivePlan(live, task, image, signal, async () => [{ text: 'Save', x: 100, y: 200 }])
+        },
+        perform: (a) => performed.push(a),
+      },
+      (state) => {
+        if (state.phase === 'review') review.resolve(state.id)
+      },
+    )
+    Object.assign(session.config, {
+      mode: 'live',
+      liveProvider: 'gemini',
+      desktop: true,
+      localOcr: true,
+      incremental,
+    })
+    let pending
+    const turns = new SpeechTurns({
+      preview: { cancel() {} },
+      transcript() {},
+      timing() {},
+      takeover: () => session.takeOver(),
+      stop: () => session.stop(),
+      submit: (text) => {
+        pending = session.submit(text, { voice: true })
+      },
+    })
+    const { live, socket } = connect(
+      t,
+      {},
+      {
+        bargeIn: () => turns.begin(),
+        voice: (turn) => turns.finish(turn, 'Act on the latest request.'),
+        cancel: (turn) => turns.cancel(turn),
+      },
+    )
+    const final = (text) => socket.receive({ serverContent: { inputTranscription: { text } } })
+    live.setMic(true)
+    live.audio(voice)
+    live.audio(voice)
+    final('Click Save')
+    for (let i = 0; i < 10; i++) live.audio(silence)
+    if (!incremental) {
+      await request.promise
+      socket.receive(call(live.pending.id, [click]))
+    }
+    const id = await review.promise
+    assert.equal(session.task.goal, 'Click Save')
+    final('  ')
+    final('Click Save')
+    assert.equal(session.approval.id, id)
+    final(' only when all fields are filled')
+    assert.equal(session.approval, null)
+    assert.equal(session.state.phase, 'idle')
+    session.review(id, true)
+    await pending
+    assert.deepEqual(performed, [])
+  }
 })

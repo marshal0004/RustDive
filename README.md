@@ -112,9 +112,18 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 ## What got faster
 
+**Source preview · single-model speech.** In desktop Settings, select DeepSeek Flash or Gemini Live, turn off the optional second-model check, and enable **Single model · Plan as you speak**. Apply, start the microphone, and try “Click Sunset” on the practice canvas. Then try “Click Favorite… never mind.” A temporary ring can appear during speech. Corrections invalidate earlier proposals.
+
+- **DeepSeek Flash** requires the local speech pack. For common single actions, the same model can receive a stable fragment and canvas controls or desktop OCR before speech ends. DeepSeek Vision sends a screenshot. Revisions can cost an extra request, so this option starts off.
+- **Gemini Live** uses its existing audio and video connection. The canvas and OCR-enabled desktop can resolve unique targets locally once the provider transcript stabilizes. Gemini handles more complex plans. An installed speech pack can assist previews.
+
+Select **DeepSeek Vision** (official `deepseek-flash`) for icons or canvas content. For text controls, the DeepSeek Flash text route keeps the screenshot local. Both use local speech recognition. [Same-image timing comparison](docs/performance.md#deepseek-input-comparison)
+
+Desktop clicks from these matches still require manual approval. Re-enable the option after changing the model or scope. [Mechanism, limitations and replay results](docs/performance.md#single-model-voice)
+
 | Scenario | Change | Measurement |
 | --- | --- | --- |
-| Local speech | Feed 20 ms audio frames and use 400 ms of trailing silence in Fast | [Five Mandarin replays](docs/benchmarks/speech04.json) matched Normal across modes. Three finalized 160 ms earlier in the audio stream. |
+| Local speech | The current source sends 10 ms audio frames and uses 400 ms of trailing silence in Fast | [Five earlier Mandarin replays](docs/benchmarks/speech04.json) used 20 ms frames. Transcripts matched Normal and three finalized 160 ms earlier. |
 | Image uploads | Fast desktop planning without local OCR uses a smaller JPEG | Three test images used 34% fewer bytes in total. Model latency was not measured. |
 | Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
 | Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |

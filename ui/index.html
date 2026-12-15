@@ -124,6 +124,10 @@
       <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
       <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
       <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
+      <div id="incrementalBox" hidden>
+        <label class="setting" for="incremental">单脑 · 边说边规划<input type="checkbox" id="incremental" autocomplete="off" aria-describedby="incrementalNote"></label>
+        <p id="incrementalNote"></p>
+      </div>
       <label id="preferences" for="instructions">自定义模型指令
         <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
       <details id="doctorBox" hidden>
@@ -159,6 +163,7 @@
       <form id="compose">
         <button type="button" class="logo" id="config" title="控制设置"><i data-icon="logo"></i><i data-icon="tune"></i></button>
         <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…">
+        <span id="voiceStage" role="status" hidden></span>
         <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
           <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
         </button>
