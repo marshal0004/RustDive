@@ -74,6 +74,7 @@ export class Session {
 
   resume() {
     if (this.state.phase !== 'paused' || !this.task) return
+    if (this.task.external) return this.stop('外部操作已中断，请重新下令')
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     if (!this.task.local) this.task.pending = []
@@ -135,6 +136,34 @@ export class Session {
     return this.advance(previous)
   }
 
+  submitActions(list, goal = 'MCP action') {
+    if (!Array.isArray(list) || !list.length || list.length > 8) {
+      throw Error('每次必须提供 1 到 8 个动作')
+    }
+    const validated = list.map(action)
+    if (validated.slice(0, -1).some((a) => a.name === 'done')) {
+      throw Error('结束动作必须排在最后')
+    }
+    if (this.config.guide && validated.some((a) => !visibleOnly.has(a.name))) {
+      throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
+    }
+    const prev = this.task
+    this.interrupt()
+    if (prev) this.remember(prev, '已被新指令打断')
+    this.scroll = null
+    this.task = {
+      activity: new Activity(),
+      goal: String(goal || 'MCP action').slice(0, 200),
+      voice: false,
+      history: [],
+      pending: validated.at(-1)?.name === 'done' ? validated : [...validated, { name: 'done', text: '已完成' }],
+      rounds: 1,
+      local: true,
+      external: true,
+    }
+    return this.advance()
+  }
+
   remember(task, result) {
     if (task.local && this.config.mode !== 'local') return
     this.memory.push({ goal: task.goal, actions: task.history.slice(-5).map(describe), result })
@@ -189,7 +218,7 @@ export class Session {
           if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
         }
         if (a.name === 'done') {
-          if (task.local && task.history.length === 1 && task.history[0].name === 'scroll')
+          if (task.local && !task.external && task.history.length === 1 && task.history[0].name === 'scroll')
             this.scroll = { direction: Math.sign(task.history[0].dy), time: performance.now() }
           this.remember(task, a.text)
           this.update('done', a.text)
