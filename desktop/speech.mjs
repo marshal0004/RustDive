@@ -21,7 +21,7 @@ export function modelFiles(dir = defaultModel) {
 }
 
 export function endpointSilence(speed) {
-  return speed === 'fast' ? 0.32 : 0.55
+  return speed === 'fast' ? 0.4 : 0.55
 }
 
 export class Speech {

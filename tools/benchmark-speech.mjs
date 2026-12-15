@@ -1,6 +1,6 @@
 // Offline replay: node tools/benchmark-speech.mjs command.wav another.wav
 // Only initialization uses a wall clock. Endpoint positions are lengths of PCM
-// already delivered to the recognizer, quantized by the desktop's 50 ms frames.
+// already delivered to the recognizer, quantized by the desktop's 20 ms frames.
 import { execFileSync } from 'node:child_process'
 import { closeSync, openSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { Speech, endpointSilence } from '../desktop/speech.mjs'
 
 const sampleRate = 16000
-const frameSamples = sampleRate / 20
+const frameSamples = sampleRate / 50
 const silenceSamples = 2 * sampleRate
 const pcmMs = (samples) => (samples * 1000) / sampleRate
 

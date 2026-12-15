@@ -52,7 +52,7 @@
             <button data-target="star" id="star" title="收藏" aria-pressed="false"><i data-icon="star"></i><span>收藏</span></button>
           </div>
         </div>
-        <div id="ink" aria-hidden="true"></div>
+        <div id="ink" data-dismissible></div>
         <div id="cursor" hidden><i data-icon="pointer"></i></div>
       </div>
     </section>
@@ -97,8 +97,11 @@
           <input id="apiKey" type="password" autocomplete="off" required maxlength="4096" placeholder="输入新密钥">
           <label class="wide remember"><input id="persist" type="checkbox">使用系统加密存储</label>
           <p class="wide" id="modelSetup"></p>
-          <div class="wide between"><button id="clearConnection" type="button">清除连接</button>
+          <p class="wide" id="testNote"></p>
+          <div class="wide" id="connectionActions"><button id="clearConnection" type="button">清除连接</button>
+            <button class="outline" id="testConnection" type="button" aria-describedby="testNote">测试连接</button>
             <button class="outline" id="saveConnection">应用连接</button></div>
+          <p id="testResult" class="wide" role="status" hidden></p>
           <p id="connectionError" class="wide" role="alert" hidden></p>
         </form>
       </details>
@@ -159,6 +162,7 @@
   <footer class="studio">
     <span id="help">在画布上移动鼠标可接管</span>
     <div class="row shortcuts">
+      <button id="setupVoice" hidden><i data-icon="mic"></i>设置语音</button>
       <button id="guideDesktop" hidden><i data-icon="circle"></i>试试桌面标注</button>
       <button id="more"><i data-icon="tune"></i>设置</button>
     </div>

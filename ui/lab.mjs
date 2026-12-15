@@ -85,7 +85,7 @@ export function setupLab(takeover, update) {
     scene.addEventListener(
       event,
       (e) => {
-        if (e.isTrusted && (event !== 'pointermove' || e.movementX || e.movementY)) takeover()
+        if (e.isTrusted && (event !== 'pointermove' || Math.hypot(e.movementX, e.movementY) > 1)) takeover()
       },
       { passive: true },
     )
@@ -120,7 +120,7 @@ export async function perform(a, cfg, signal) {
     if (a.name === 'move') return
     const hit = document
       .elementsFromPoint(dest.x + box.x, dest.y + box.y)
-      .find((el) => scene.contains(el) && el.matches('button,input'))
+      .find((el) => scene.contains(el) && el.matches('button[data-target],input[data-target]'))
     if (!hit) throw Error('位置没有可操作的控件，请重试')
     if (!['click', 'doubleClick'].includes(a.name)) throw Error('此操作仅适用于主屏幕')
     cursor.classList.add('flash')

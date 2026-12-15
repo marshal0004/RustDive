@@ -178,7 +178,10 @@ export const TOOLS = [
           description: 'Valen /v1/decisions question objects ({ name, type, instructions, ... }).',
         },
         text: { type: 'string', description: 'Optional accompanying text context.' },
-        include_screen: { type: 'boolean', description: 'Attach a screen capture (default: true when no image given).' },
+        include_screen: {
+          type: 'boolean',
+          description: 'Send a screenshot to Valen. Defaults to false with text, true without text. An explicit image takes precedence.',
+        },
         model: { type: 'string', description: 'Valen-Decision model ID (default: valen-2b).' },
         temperature: { type: 'number' },
         image_path: { type: 'string' },
@@ -249,6 +252,8 @@ export function createMcpServer({
   valen = { ask: askValen, locate: locateWithValen },
   env = process.env,
 } = {}) {
+  let pending = new AbortController()
+
   async function getImage(args = {}, signal) {
     if (args.image_url) {
       splitDataUrl(args.image_url)
@@ -259,9 +264,17 @@ export function createMcpServer({
     return capture(signal)
   }
 
-  async function runTool(name, args = {}, signal = new AbortController().signal) {
+  async function runTool(name, args = {}, signal) {
+    for (const key of ['live', 'annotate', 'include_screen', 'include_ocr', 'clear']) {
+      if (args[key] !== undefined && typeof args[key] !== 'boolean') throw Error(key + ' must be a boolean')
+    }
+    if (name !== 'skydive_stop') {
+      signal = signal ? AbortSignal.any([pending.signal, signal]) : pending.signal
+      signal.throwIfAborted()
+    }
     if (name === 'skydive_observe') {
       const dataUrl = await getImage(args, signal)
+      signal.throwIfAborted()
       const { mimeType, data } = splitDataUrl(dataUrl)
       const meta = { source: args.image_url || args.image_path ? 'input' : bridge ? 'bridge' : 'native', mimeType }
       if (args.include_ocr) {
@@ -278,6 +291,7 @@ export function createMcpServer({
 
     if (name === 'skydive_locate') {
       const dataUrl = await getImage(args, signal)
+      signal.throwIfAborted()
       const result = await valen.locate({
         image: dataUrl,
         target: args.target,
@@ -286,6 +300,7 @@ export function createMcpServer({
         apiKey: env.VALEN_API_KEY,
         signal,
       })
+      signal.throwIfAborted()
       if (args.annotate) {
         const label = cleanLabel(args.label || args.target)
         const markAction = action({
@@ -310,8 +325,9 @@ export function createMcpServer({
     }
 
     if (name === 'skydive_decide') {
-      const attach = args.include_screen !== false || Boolean(args.image_url || args.image_path)
+      const attach = args.image_url || args.image_path || (args.include_screen ?? args.text === undefined)
       const dataUrl = attach ? await getImage(args, signal) : undefined
+      signal.throwIfAborted()
       const result = await valen.ask({
         image: dataUrl,
         text: args.text,
@@ -364,8 +380,9 @@ export function createMcpServer({
     }
 
     if (name === 'skydive_act') {
+      const live = args.live === true
       const cmd = !args.actions && typeof args.command === 'string' ? args.command.trim() : ''
-      if (args.live && cmd) {
+      if (live && cmd) {
         if (!bridge) {
           throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.')
         }
@@ -391,7 +408,7 @@ export function createMcpServer({
       let labels = null
       for (const item of raw) {
         if (item?.name === 'locate') {
-          if (args.live) throw Error('Use command (not raw locate actions) for live OCR label clicks')
+          if (live) throw Error('Use command (not raw locate actions) for live OCR label clicks')
           if (!labels) {
             const dataUrl = await getImage(args, signal)
             labels = await ocr.scan(dataUrl, signal, args.ocr_lang || env.SKYDIVE_OCR_LANG || 'eng')
@@ -401,7 +418,7 @@ export function createMcpServer({
           resolved.push(action(item))
         }
       }
-      if (!args.live) {
+      if (!live) {
         return {
           content: [
             {
@@ -439,9 +456,12 @@ export function createMcpServer({
     }
 
     if (name === 'skydive_stop') {
+      const previous = pending
+      pending = new AbortController()
+      previous.abort(Error('Cancelled by skydive_stop'))
       if (!bridge) {
         return {
-          content: [{ type: 'text', text: JSON.stringify({ mode: 'dry-run', stopped: true }, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify({ mode: 'dry-run', stopped: false }, null, 2) }],
         }
       }
       await bridge.stop(args.clear !== false, signal)
@@ -453,7 +473,7 @@ export function createMcpServer({
     throw Error(`Unknown tool: ${name}`)
   }
 
-  async function handleMessage(msg) {
+  async function handleMessage(msg, signal) {
     if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'Invalid JSON-RPC request' } }
     }
@@ -481,7 +501,7 @@ export function createMcpServer({
           return { jsonrpc: '2.0', id, error: { code: -32602, message: 'arguments must be an object' } }
         }
         try {
-          const result = await runTool(params.name, params.arguments || {})
+          const result = await runTool(params.name, params.arguments || {}, signal)
           return { jsonrpc: '2.0', id, result }
         } catch (err) {
           return {
@@ -517,12 +537,16 @@ export function createMcpServer({
       const immediate =
         parsed?.method === 'ping' ||
         (parsed?.method === 'tools/call' && parsed?.params?.name === 'skydive_stop')
+      // Bind queued calls to their original stop signal before they start.
+      const signal = pending.signal
       const run = async () => {
-        const reply = await handleMessage(parsed)
+        const reply = await handleMessage(parsed, immediate ? undefined : signal)
         if (reply) emit(reply)
       }
       if (immediate) {
-        run().catch(() => {})
+        const response = run().catch(() => {})
+        // A valid stop starts a fresh queue, independent of slow cancelled providers.
+        if (signal.aborted) queue = response
       } else {
         queue = queue.then(run).catch(() => {})
       }

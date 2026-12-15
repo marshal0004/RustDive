@@ -72,6 +72,7 @@ export class GeminiLive {
     this.handlers = handlers
     this.listening = this.speaking = this.ready = false
     this.sampleRate = 16000
+    this.endSamples = this.sampleRate * (config.speed === 'fast' ? 0.4 : 0.5)
     const model = (config.geminiLiveModel || 'gemini-4-live').replace(/^models\//, '')
     if (!/^[a-zA-Z0-9._-]+$/.test(model)) throw Error('Gemini Live 模型名称无效')
     // Honor the launching shell's HTTPS_PROXY and NO_PROXY for Google only.
@@ -233,7 +234,7 @@ export class GeminiLive {
     this.send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data } } })
     if (audible) this.voiced += samples.length
     this.silence = audible ? 0 : this.silence + samples.length
-    if (this.silence < this.sampleRate * 0.5) return
+    if (this.silence < this.endSamples) return
     this.speaking = false
     this.lastFrame = null
     this.send({ realtimeInput: { activityEnd: {} } })
@@ -249,6 +250,8 @@ export class GeminiLive {
       if (text && performance.now() - utterance.updated >= 95) {
         if (text.length > 2500 || withdrawn(text) || /^(?:停下|停止|暂停|pause)[。.!！]?$/i.test(text))
           return [{ name: 'done', text: '已停止' }]
+        // Keep the locally delimited request for follow-up frames in this turn only.
+        task.setSpokenGoal?.(text)
         return this.propose({ ...task, goal: text }, image, signal)
       }
       if (performance.now() - start >= 2000) break

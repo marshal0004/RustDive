@@ -44,6 +44,16 @@ try {
   assert.equal(await $('target').inputValue(), 'desktop')
   assert.equal((await boot()).settings.desktop, false)
   await $('closeSettings').click()
+  if (!before.voice) {
+    assert(await $('setupVoice').isVisible())
+    await $('setupVoice').click()
+    assert(await $('voiceBox').isVisible())
+    if (before.canInstallVoice) {
+      assert(await $('downloadVoice').isEnabled())
+      assert.match(await $('voiceNote').innerText(), /134 MB/)
+    }
+    await $('closeSettings').click()
+  }
   await $('connection').click()
   assert.equal(await $('modelHelp').evaluate((node) => node.open), true)
   await $('closeSettings').click()
@@ -54,11 +64,40 @@ try {
   const demo = 'local-test-value-000'
   await $('baseUrl').fill('http://not-local.invalid')
   await $('apiKey').fill(demo)
+  await $('testConnection').click()
+  await $('connectionError').waitFor()
+  assert.equal((await boot()).connection.source, 'default')
+  assert.equal(await $('apiKey').inputValue(), demo)
   await $('saveConnection').click()
   await $('connectionError').waitFor()
   assert.equal((await boot()).connection.source, 'default')
   assert.equal(await $('apiKey').inputValue(), '')
-  await $('baseUrl').fill('https://example.invalid/v1')
+  // Stub the main-process transport. Never contact an external service.
+  await app.evaluate(() => {
+    globalThis.testOriginalFetch = globalThis.fetch
+    globalThis.fetch = async () => Response.json({
+      choices: [{ finish_reason: 'stop', message: { content: 'OK' } }],
+    })
+  })
+  try {
+    await $('baseUrl').fill('http://127.0.0.1:1/v1')
+    await $('apiKey').fill(demo)
+    await $('testConnection').click()
+    await p.waitForFunction(() => !document.querySelector('#testConnection').disabled)
+    assert(await $('testResult').isVisible())
+    assert.match(await $('testResult').innerText(), /主模型已回复|primary model replied/)
+    assert.equal(await $('apiKey').inputValue(), demo)
+    assert.equal((await boot()).connection.source, 'default')
+    assert.equal((await boot()).mode, 'local')
+    await $('baseUrl').fill('https://example.invalid/v1')
+    assert.equal(await $('apiKey').inputValue(), '')
+    assert(await $('testResult').isHidden())
+  } finally {
+    await app.evaluate(() => {
+      globalThis.fetch = globalThis.testOriginalFetch
+      delete globalThis.testOriginalFetch
+    })
+  }
   await $('secondModel').fill('example-vision')
   if (process.env.SKYDIVE_SCREENSHOTS) {
     await $('settings').screenshot({ path: join(process.env.SKYDIVE_SCREENSHOTS, 'setup.png') })

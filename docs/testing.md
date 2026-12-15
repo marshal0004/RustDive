@@ -2,11 +2,15 @@
 
 Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tests use a temporary application profile. The browser build is a single HTML document with no remote dependencies.
 
+[CI](../.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It installs the locked dependencies with package scripts disabled, runs `npm test`, checks the three generated HTML files against Git and runs the browser checks in Chrome. No API keys, speech packs or desktop permissions are required.
+
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Validation, cancellation, replay protection, provider isolation, OCR and Realtime events |
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
+| `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
+| `SKYDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
@@ -29,7 +33,9 @@ Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire vi
 
 The recorder opens a private workspace with two editable test windows. It enters prompts, handles the approval UI and creates a physical takeover event with xdotool. The app sends the pointer and keyboard events to the form. The script reads the resulting local storage in a fresh profile. The fixtures do not submit anything to an external service.
 
-The [full workshop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) and [full quote comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) preserve the desktop view. The 1600 × 900 edits use crops from these captures, explanatory text and transition tones. The comparison ends with a short hold on the verified draft. Only the animated README previews run at 2×.
+The [full workshop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) and [full quote comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) preserve the desktop view. The 1600 × 900 edits use crops from these captures, explanatory text and transition tones. The comparison ends with a short hold on the verified draft. The two previews in the recordings table play at 2×.
+
+The [14-second clip](media/voice-takeover.mp4) at the top of the README is a cut from the full workshop recording. The [recording script](../tools/demo-workflow.mjs) routes synthesized English speech through a virtual microphone, approves the morning slot and enters a title by text. After the attendance changes, a scripted pointer click pauses the pending save. The script checks that no agenda has been saved at that point. The full recording continues with a new time and a separately approved save.
 
 Use an empty 1440 × 900 Xvfb display with a compositor, xdotool, Tesseract with English data, an English locale and FFmpeg with x11grab, libx264 and Flite. Install the speech model with `npm run voice:install`. Run from the repository root.
 

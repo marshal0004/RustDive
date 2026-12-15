@@ -22,6 +22,7 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'bridge.mjs',
     'capture.mjs',
     'config.mjs',
     'control.mjs',
@@ -33,6 +34,7 @@ const sources = {
     'overlay.cjs',
     'picker.cjs',
     'preload.cjs',
+    'probe.mjs',
     'realtime.mjs',
     'setup.mjs',
     'speech-worker.mjs',
@@ -61,6 +63,11 @@ const sources = {
     'select.html',
     'select.mjs',
     'style.css',
+    'studio.css',
+    'studio.mjs',
+    'ripple.mjs',
+    'moon-art.mjs',
+    'poster-file.mjs',
   ],
   tools: ['voice-install.mjs'],
   assets: ['icon.png'],
@@ -88,7 +95,7 @@ function copy(source, dest) {
 
 // Pass no destination for --check. This checks all inputs without creating files.
 export function stageApp(target, app) {
-  const { name, productName, version, type, main } = manifest
+  const { name, productName, version, license, type, main } = manifest
   if (!/^\d+\.\d+\.\d+$/.test(version) || lock[''].version !== version || main !== 'desktop/main.mjs')
     throw Error('Unexpected package metadata or stale lockfile')
   const native = realpathSync(process.env.SKYDIVE_NATIVE_MODULES || modules)
@@ -149,12 +156,13 @@ export function stageApp(target, app) {
         throw Error('Missing ONNX runtime for ' + target)
     }
   }
+  add(join(root, 'LICENSE'), 'LICENSE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
   if (app)
     writeFileSync(
       join(app, 'package.json'),
-      JSON.stringify({ name, productName, version, type, main }) + '\n',
+      JSON.stringify({ name, productName, version, license, type, main }) + '\n',
     )
   return bundled
 }

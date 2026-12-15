@@ -6,6 +6,7 @@ export const instructions = [
   'Return ONLY valid minified JSON. Format {"actions":[{"name":"click","x":500,"y":320}]}.',
   'Use integer coordinates 0..1000 relative to the entire newest image. x from left, y from top. Use provided practiceCanvasControls coordinates verbatim when present (sea=Sky, dusk=Sunset, forest=Forest, star=Favorite). Otherwise center on the visible target. Ignore the assistant panel.',
   'Do one UI interaction per turn. If typing in a field, you may output up to THREE actions: click the field, optional primary+a, then type. Never fill multiple fields in the same response. Never retype the same value after a completed type unless a clearly visible value disagrees. Do not add done until the result is visible.',
+  'For toggles and seats, read the selected states and count before acting. Never click a selected target again unless asked to deselect it. Verify each requested change in the newest image. Report uncertainty if a change is missing. Do not repeat a drag or a click to check progress.',
   'Actions: move/click/doubleClick/rightClick {x,y}; drag {x,y,x2,y2}; scroll {dy,x,y} positive down, negative up, up to 1200 pixels; type {text} single line, max 500 chars; key {key} allowed ' +
     [...keys].join(',') +
     '; wait {ms} 50..3000.',

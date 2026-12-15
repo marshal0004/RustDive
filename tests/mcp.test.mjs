@@ -162,6 +162,106 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
   assert.equal(liveNoBridge.result.isError, true)
 })
 
+test('MCP guard rejects non-boolean switches before capture or dispatch', async () => {
+  const calls = []
+  const record = async () => calls.push('called')
+  const server = createMcpServer({
+    capture: record,
+    bridge: { observe: record, act: record, submit: record, stop: record },
+    valen: { ask: record, locate: record },
+  })
+  for (const [name, args] of [
+    ['skydive_act', { command: 'scroll down', live: 'false' }],
+    ['skydive_act', { actions: [{ name: 'scroll', dy: 20 }], live: 1 }],
+    ['skydive_decide', { text: 'Draft', include_screen: 'false' }],
+    ['skydive_locate', { target: 'Save', annotate: 'true' }],
+    ['skydive_observe', { include_ocr: null }],
+    ['skydive_stop', { clear: 0 }],
+  ]) {
+    await assert.rejects(server.runTool(name, args), /must be a boolean/)
+  }
+  for (const live of [false, undefined]) {
+    const reply = await server.runTool('skydive_act', { command: 'scroll down', live })
+    assert.equal(JSON.parse(reply.content[0].text).mode, 'dry-run')
+  }
+  assert.deepEqual(calls, [])
+  const standalone = createMcpServer({ bridge: null, capture: record })
+  const stop = await standalone.runTool('skydive_stop')
+  assert.deepEqual(JSON.parse(stop.content[0].text), { mode: 'dry-run', stopped: false })
+})
+
+test('MCP guard keeps text-only decisions off screen and prefers supplied images', async () => {
+  let captures = 0
+  const images = []
+  const server = createMcpServer({
+    bridge: null,
+    capture: async () => {
+      captures++
+      return SAMPLE_IMG
+    },
+    valen: { ask: async ({ image }) => images.push(image) },
+  })
+  const decide = (args) => server.runTool('skydive_decide', { questions: [{ type: 'predicate' }], ...args })
+  await decide({ text: 'Draft' })
+  await decide({ text: 'Draft', include_screen: true })
+  await decide({})
+  await decide({ text: 'Draft', include_screen: false, image_url: SAMPLE_IMG })
+  assert.equal(captures, 2)
+  assert.deepEqual(images, [undefined, SAMPLE_IMG, SAMPLE_IMG, SAMPLE_IMG])
+})
+
+test('MCP guard stops queued work and late annotations without blocking new calls', { timeout: 3000 }, async () => {
+  const started = Promise.withResolvers()
+  const late = Promise.withResolvers()
+  const events = []
+  const server = createMcpServer({
+    bridge: {
+      observe: async () => SAMPLE_IMG,
+      annotate: async () => events.push('annotation'),
+      submit: async (cmd) => events.push(cmd),
+      stop: async () => events.push('stop'),
+    },
+    valen: {
+      locate: async () => {
+        started.resolve()
+        return late.promise // Deliberately ignore cancellation.
+      },
+    },
+  })
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const replies = new Map()
+  output.on('data', (chunk) => {
+    const { id, result } = JSON.parse(chunk.toString())
+    replies.get(id).resolve(result)
+  })
+  const rl = server.startStdio(input, output)
+  const call = (id, name, args = {}) => {
+    const reply = Promise.withResolvers()
+    replies.set(id, reply)
+    const params = { name, arguments: args }
+    input.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params }) + '\n')
+    return reply.promise
+  }
+  try {
+    const mark = call(1, 'skydive_locate', { target: 'Save', annotate: true })
+    await started.promise
+    const queued = call(2, 'skydive_act', { command: 'scroll down', live: true })
+    const stop = await call(3, 'skydive_stop')
+    assert.equal(JSON.parse(stop.content[0].text).stopped, true)
+    const fresh = await call(4, 'skydive_act', { command: 'scroll up', live: true })
+    assert.equal(JSON.parse(fresh.content[0].text).mode, 'live')
+    late.resolve({ x: 10, y: 10, width: 30, height: 30 })
+    for (const result of await Promise.all([mark, queued])) {
+      assert.equal(result.isError, true)
+      assert.match(result.content[0].text, /Cancelled by skydive_stop/)
+    }
+    assert.deepEqual(events, ['stop', 'scroll up'])
+  } finally {
+    rl.close()
+  }
+})
+
 test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop through Session', async () => {
   const marked = []
   const performed = []

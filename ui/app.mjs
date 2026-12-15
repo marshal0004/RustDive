@@ -1,3 +1,5 @@
+import { installStudio } from './studio.mjs'
+import { downloadPoster } from './poster-file.mjs'
 import { en, t, localize } from './language.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
@@ -18,6 +20,8 @@ let caps = {},
 let acting,
   micOn = false,
   liveReady = false,
+  probeVersion = 0,
+  voiceState = 'idle',
   hideTimer
 const local = native
   ? null
@@ -56,6 +60,9 @@ async function call(op, data) {
       local.stop()
       $('ink').replaceChildren()
       break
+    case 'escape':
+      local.escape()
+      break
     case 'configure':
       local.forget()
       local.config = { ...data, desktop: false, mode: 'local' }
@@ -67,10 +74,13 @@ async function call(op, data) {
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
   const demo = cfg.mode === 'local' && !cfg.desktop && !cfg.guide
+  studio.enable(demo && !active)
+  studio.setMic(!!native, micOn)
   $('runDemo').hidden = !demo
   $('runDemo').disabled = active || micOn
   $('connectLabel').hidden = !native || cfg.mode !== 'local'
   $('guideDesktop').hidden = !native || cfg.desktop
+  $('setupVoice').hidden = !native || cfg.desktop || cfg.mode === 'live' || !!caps.voice
   $('hint').textContent = t(
     demo
       ? practiceHint
@@ -111,11 +121,13 @@ function render(state) {
     const prefix =
       (en
         ? {
+            done: state.report?.requests.length ? 'Model reply  ·  ' : '',
             thinking: 'Observing  ·  ',
             review: 'Review  ·  ',
             running: 'Acting  ·  ',
           }
         : {
+            done: state.report?.requests.length ? '模型回复  ·  ' : '',
             thinking: '正在观察  ·  ',
             review: '请确认  ·  ',
             running: '执行中  ·  ',
@@ -188,7 +200,7 @@ function notice() {
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
   $('quickBox').hidden = !desktop || realtime
   $('voiceBox').hidden = !native || cfg.desktop || realtime
-  $('voiceNote').hidden = $('voiceBox').hidden || caps.voice
+  $('voiceNote').hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
   $('ocrBox').hidden = !desktop || (mode !== 'local' && mode !== 'gemini')
   $('regionBox').hidden = !desktop
   $('fullScreen').hidden = !region
@@ -320,7 +332,7 @@ function notice() {
 function showSettings(desktop = cfg.desktop) {
   if (settingsOpen) return closeSettings()
   call('pause')
-  if (micOn) call('mic', false)
+  if (micOn || $('mic').disabled) call('mic', false)
   settingsOpen = true
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
@@ -338,6 +350,7 @@ function showSettings(desktop = cfg.desktop) {
 }
 function closeSettings() {
   settingsOpen = false
+  resetProbe()
   $('modelHelp').open = false
   $('apiKey').value = ''
   $('connectionError').hidden = true
@@ -357,25 +370,39 @@ function endListening() {
   refresh()
 }
 
+function openSpeechSetup() {
+  if (!settingsOpen) showSettings()
+  $('voiceBox').scrollIntoView({ block: 'center' })
+  if (!$('downloadVoice').hidden) $('downloadVoice').focus()
+}
+
 async function listen() {
+  if (settingsOpen || $('mic').disabled) return
   if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
   if (micOn) return call('mic', false)
-  if (!caps.voice && cfg.mode !== 'live' && !cfg.desktop) {
-    if (!settingsOpen) showSettings()
-    $('voiceBox').scrollIntoView({ block: 'center' })
-    $('downloadVoice').focus()
-    return
+  if (!caps.voice && cfg.mode !== 'live') {
+    if (cfg.desktop) return report('请退出桌面控制，在“设置”中下载语音包后重试。')
+    if (studio.active) studio.close()
+    return openSpeechSetup()
   }
   $('mic').disabled = true
   try {
-    const rate = await call('mic', true)
+    const inStudio = studio.active
+    const rate = await call('mic', inStudio ? 'studio' : true)
+    if (settingsOpen || studio.active !== inStudio) return call('mic', false)
     if (rate && (await openMic(rate))) {
+      if (settingsOpen || studio.active !== inStudio) {
+        endMic()
+        return call('mic', false)
+      }
       micOn = true
       refresh()
     }
   } catch (e) {
     await call('mic', false)
-    report(e.name === 'NotAllowedError' ? '请允许使用麦克风并重试' : e)
+    const message = e.name === 'NotAllowedError' ? '请允许使用麦克风并重试' : e.message
+    if (studio.active) studio.status(t(message))
+    else report(message)
   } finally {
     $('mic').disabled = false
   }
@@ -416,7 +443,8 @@ function event(op, data) {
       if (data) render({ phase: 'idle', text: '实时模型已连接' })
       break
     case 'error':
-      report(data)
+      if (studio.active) studio.status(t(data))
+      else report(data)
       break
     case 'request':
       reply(data)
@@ -431,6 +459,12 @@ function event(op, data) {
     case 'endMic':
       endListening()
       break
+    case 'studioTranscript':
+      if (studio.active && micOn) {
+        if (data.final) studio.submit(data.text)
+        else studio.status(data.text)
+      }
+      break
     case 'transcript':
       if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
       break
@@ -439,6 +473,18 @@ function event(op, data) {
 
 localize()
 icons()
+const studio = installStudio({
+  onChange() {
+    if (micOn || $('mic').disabled) {
+      endListening()
+      if (native) call('mic', false).catch(report)
+    }
+  },
+})
+$('studioMic').onclick = listen
+$('studioExport').onclick = () => {
+  if (studio.active) downloadPoster(studio.poster)
+}
 if (native) {
   document.body.classList.add('native')
   document.querySelector('.traffic').hidden = false
@@ -455,13 +501,80 @@ if (native) {
   $('computer').hidden = true
   $('mic').hidden = true
   $('target').disabled = true
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.repeat) {
-      closeSettings()
-      local.escape()
-    }
-  })
 }
+document.addEventListener('keydown', (e) => {
+  // Let the Moon Beat dialog handle its own Escape, Return and mic controls.
+  if (e.defaultPrevented || e.repeat || e.isComposing || studio.active) return
+  const inPrompt = document.activeElement === field || document.activeElement === document.body
+  const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
+    if (settingsOpen || (!inPrompt && document.activeElement !== $('mic')) || $('mic').disabled) return
+    e.preventDefault()
+    const wasMic = micOn
+    listen()
+    if (wasMic) field.focus({ preventScroll: true })
+    return
+  }
+  if (e.key === 'Escape') {
+    if (settingsOpen) {
+      e.preventDefault()
+      closeSettings()
+      return
+    }
+    // The desktop driver owns the emergency stop, even while the panel has focus.
+    if (cfg.desktop) return
+    e.preventDefault()
+    if (document.activeElement === field && field.value.length) {
+      field.value = ''
+      refresh()
+    } else call('escape').catch(report)
+    return
+  }
+  if (
+    e.key === 'Enter' &&
+    !e.shiftKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !settingsOpen &&
+    phase === 'paused' &&
+    !field.value.trim() &&
+    inPrompt
+  ) {
+    e.preventDefault()
+    call('resume').catch(report)
+  }
+})
+
+function resetProbe() {
+  probeVersion++
+  $('testResult').hidden = true
+  $('testResult').textContent = ''
+}
+
+function refreshVoice() {
+  const busy = voiceState === 'loading'
+  $('voiceLabel').textContent = caps.voice
+    ? en
+      ? 'Offline speech · Ready'
+      : '离线语音 · 已就绪'
+    : t('离线语音')
+  $('downloadVoice').hidden = caps.voice || !caps.canInstallVoice
+  $('downloadVoice').disabled = busy
+  $('downloadVoice').textContent = t(voiceState === 'failed' ? '重新下载' : '下载语音包')
+  const note = $('voiceNote')
+  note.dataset.error = voiceState === 'failed' ? 'yes' : 'no'
+  note.hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
+  if (caps.voice) note.textContent = t('关闭设置，点击麦克风开始说话。再次点击波形可停止收音。')
+  else if (busy) note.textContent = t('正在下载并校验语音包…')
+  else if (voiceState === 'failed') note.textContent = t('下载失败，请检查网络、curl 和 tar 后重试')
+  else if (!caps.canInstallVoice) note.textContent = t('请检查语音包路径')
+  else
+    note.textContent = en
+      ? 'Download 134 MB from GitHub to recognize Mandarin and English locally. Typing works without it.'
+      : '从 GitHub 下载 134 MB，在本机识别中文和英语。只打字可跳过。'
+}
+
 function refreshModels() {
   const primary = $('mode').querySelector('[value=vision]')
   $('mode').querySelector('[value=alternate]')?.remove()
@@ -517,23 +630,14 @@ function refreshModels() {
     $('modelSetup').textContent += en
       ? ' Saving or unlocking may ask for Keychain access.'
       : '保存或解锁时，系统可能会请求访问钥匙串。'
-  $('voiceLabel').textContent = caps.voice
-    ? en
-      ? 'Offline speech · Ready'
-      : '离线语音 · 已就绪'
-    : t('离线语音')
-  $('downloadVoice').hidden = caps.voice || !caps.canInstallVoice
-  $('voiceNote').textContent = caps.canInstallVoice
-    ? en
-      ? '134 MB from GitHub. Mandarin and English run on this device.'
-      : '从 GitHub 下载 134 MB，在本机识别中文和英语。'
-    : t('请检查语音包路径')
+  refreshVoice()
 }
 refreshModels()
 if (native) {
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
+    resetProbe()
     const proxy = provider === 'proxy'
     const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
     $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !proxy
@@ -543,15 +647,39 @@ if (native) {
     $('modelId').readOnly = !!fixedModel
     $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled = !!fixedModel
     $('secondModel').value = $('apiKey').value = ''
+    $('testNote').textContent =
+      t(
+        provider === 'gemini'
+          ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
+          : '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。',
+      ) + (proxy ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
   }
+  $('provider').onchange()
   $('providerForm').oninput = () => {
+    resetProbe()
     $('connectionError').hidden = true
   }
   $('baseUrl').oninput = () => {
     $('apiKey').value = ''
   }
   $('modelHelp').ontoggle = () => {
-    if (!$('modelHelp').open) $('apiKey').value = ''
+    if (!$('modelHelp').open) {
+      $('apiKey').value = ''
+      resetProbe()
+    }
+  }
+  function draft() {
+    return {
+      provider: $('provider').value,
+      baseUrl: $('baseUrl').value,
+      token: $('apiKey').value,
+      model: $('modelId').value,
+      alternate: $('secondModel').value,
+    }
+  }
+  function lockConnection(disabled) {
+    for (const id of ['unlockConnection', 'saveConnection', 'clearConnection', 'testConnection'])
+      $(id).disabled = disabled
   }
   async function updateConnection(op) {
     const messages = {
@@ -562,21 +690,42 @@ if (native) {
       'Secure storage is unavailable.': '系统加密存储不可用',
       'Could not update the saved connection.': '无法更新已保存的连接',
     }
-    $('unlockConnection').disabled = $('saveConnection').disabled = $('clearConnection').disabled = true
+    lockConnection(true)
+    const version = ++probeVersion
+    $('connectionError').hidden = true
     const desktop = $('target').value === 'desktop'
     const selection = region
     try {
+      if (op === 'testConnection') {
+        const result = $('testResult')
+        result.dataset.error = 'no'
+        result.hidden = false
+        result.textContent = t('正在测试连接…')
+        result.scrollIntoView({ block: 'nearest' })
+        const code = await call(op, draft())
+        if (version !== probeVersion) return
+        const status = {
+          text: '主模型已回复。点“应用连接”继续。',
+          live: '实时连接测试成功。点“应用连接”继续。',
+          access: '请核对密钥和模型访问权限。',
+          quota: '请检查余额、配额和请求频率，稍后重试。',
+          service: '服务暂不可用，请稍后重试。',
+          model: '请求未通过，请核对主模型和接口地址。',
+          invalid: '服务未返回有效回复，请核对接口兼容性和模型。',
+          timeout: '连接超时，请检查网络后重试。',
+          liveError: 'Gemini Live 连接失败，请检查网络、密钥和模型权限',
+          network: '无法连接，请检查网络和服务地址。',
+          busy: '请等待上一次测试完成。',
+        }
+        result.dataset.error = ['live', 'text'].includes(code) ? 'no' : 'yes'
+        result.textContent = t(status[code] ?? status.network)
+        result.scrollIntoView({ block: 'nearest' })
+        return
+      }
       caps =
         op !== 'saveConnection'
           ? await call(op)
-          : await call('saveConnection', {
-              provider: $('provider').value,
-              baseUrl: $('baseUrl').value,
-              token: $('apiKey').value,
-              model: $('modelId').value,
-              alternate: $('secondModel').value,
-              persist: $('persist').checked,
-            })
+          : await call('saveConnection', { ...draft(), persist: $('persist').checked })
       $('providerForm').reset()
       $('provider').onchange()
       refreshModels()
@@ -591,33 +740,40 @@ if (native) {
       notice()
       $('mode').focus()
     } catch (e) {
+      if (version !== probeVersion) return
+      resetProbe()
       $('connectionError').hidden = false
       $('connectionError').textContent = en ? e.message : (messages[e.message] ?? e.message)
+      $('connectionError').scrollIntoView({ block: 'nearest' })
     } finally {
-      $('apiKey').value = ''
-      $('unlockConnection').disabled = $('saveConnection').disabled = $('clearConnection').disabled = false
+      if (op !== 'testConnection') $('apiKey').value = ''
+      lockConnection(false)
     }
   }
   $('providerForm').onsubmit = (e) => {
     e.preventDefault()
-    updateConnection('saveConnection')
+    if (!$('saveConnection').disabled) updateConnection('saveConnection')
+  }
+  $('testConnection').onclick = () => {
+    if ($('providerForm').reportValidity()) updateConnection('testConnection')
   }
   $('clearConnection').onclick = () => updateConnection('clearConnection')
   $('unlockConnection').onclick = () => updateConnection('unlockConnection')
+  $('setupVoice').onclick = openSpeechSetup
   $('downloadVoice').onclick = async () => {
-    $('downloadVoice').disabled = true
-    $('voiceNote').dataset.error = 'no'
-    $('voiceNote').textContent = en ? 'Downloading and verifying the speech pack…' : '正在下载并校验语音包…'
+    voiceState = 'loading'
+    refreshVoice()
+    $('voiceNote').scrollIntoView({ block: 'nearest' })
     try {
       const info = await call('installVoice')
       caps.voice = info.voice
-      $('voiceLabel').textContent = en ? 'Offline speech · Ready' : '离线语音 · 已就绪'
-      $('downloadVoice').hidden = $('voiceNote').hidden = true
-    } catch (e) {
-      $('voiceNote').textContent = t(e.message)
-      $('voiceNote').dataset.error = 'yes'
+      voiceState = info.voice ? 'ready' : 'failed'
+    } catch {
+      voiceState = 'failed'
     } finally {
-      $('downloadVoice').disabled = false
+      refreshVoice()
+      refresh()
+      if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
     }
   }
 }

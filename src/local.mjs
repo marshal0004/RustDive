@@ -73,6 +73,15 @@ function unquote(value) {
     .replace(/^“([^”]*)”$/, '$1')
     .replace(/^「([^」]*)」$/, '$1')
 }
+function annotationColor(text) {
+  if (/红|\bred\b/i.test(text)) return 'red'
+  if (/绿|\bgreen\b/i.test(text)) return 'green'
+  if (/黄|橙|\bamber\b/i.test(text)) return 'amber'
+  if (/白色|白箭头|(?:^|\s)白(?:\s|$)|\bwhite\b/i.test(text)) return 'white'
+  if (/黑色|黑箭头|(?:^|\s)黑(?:\s|$)|\bblack\b/i.test(text)) return 'black'
+  return 'blue'
+}
+
 function single(text, anchors) {
   const s = text.trim().replace(/[。！!]+$/, '')
   const fast = shortcut(s)
@@ -81,13 +90,7 @@ function single(text, anchors) {
     throw Error('指令包含撤回或条件，请明确要执行的操作')
   const points = [...s.matchAll(point)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
   const [p, end] = points
-  const color = /红|red/i.test(s)
-    ? 'red'
-    : /绿|green/i.test(s)
-      ? 'green'
-      : /黄|橙|amber/i.test(s)
-        ? 'amber'
-        : 'blue'
+  const color = annotationColor(s)
   if (/^clear$/i.test(s)) return [{ name: 'clear' }]
   if (/^(输入|type )/i.test(s))
     return [{ name: 'type', text: unquote(text.trim().replace(/^(输入|type )\s*/i, '')) }]
@@ -129,9 +132,11 @@ function single(text, anchors) {
   const shape = s.replace(point, '#')
   if (
     points.length === 2 &&
-    /^(?:拖动?|drag|箭头|画箭头|arrow)\s*(?:从|from )?\s*#\s*(?:到|至|to|->|\s)\s*#$/i.test(shape)
+    /^(?:拖动?|drag|(?:画\s*)?(?:[红绿蓝橙黄白黑]色?\s*)?箭头|用[红绿蓝橙黄白黑]色画箭头|(?:draw\s+(?:an?\s+)?)?(?:(?:red|green|blue|amber|white|black)\s+)?arrow)\s*(?:从|from )?\s*#\s*(?:到|至|to|->|\s)\s*#$/i.test(
+      shape,
+    )
   ) {
-    return [{ name: /拖|drag/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
+    return [{ name: /^(拖|drag)/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
   }
   if (
     points.length === 1 &&
@@ -160,7 +165,7 @@ function single(text, anchors) {
     ]
   }
   if (anchors) {
-    const theme = themes.find(([, re]) => re.test(s))?.[0]
+    const theme = !p && themes.find(([, re]) => re.test(s))?.[0]
     const target = /标题|title/i.test(s)
       ? 'title'
       : /还原|重置|reset/i.test(s)

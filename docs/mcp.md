@@ -1,10 +1,12 @@
 # Use Open Skydive from other agents (MCP)
 
-Open Skydive ships a zero-dependency stdio [Model Context Protocol](https://modelcontextprotocol.io/) server (`desktop/mcp.mjs`) so coding agents such as **Claude Code**, **Codex** and **Cursor** can observe the screen, locate any UI element or icon via **Valen-Decision** (free API, no key required), ask structured screen questions, draw live annotations, and trigger desktop actions through Open Skydive's approval gate.
+The Open Skydive source tree includes a zero-dependency stdio [Model Context Protocol](https://modelcontextprotocol.io/) server (`desktop/mcp.mjs`) so coding agents such as **Claude Code**, **Codex** and **Cursor** can observe the screen, locate any UI element or icon via **Valen-Decision** (free API, no key required), ask structured screen questions, draw live annotations, and trigger desktop actions through Open Skydive's approval gate.
 
 ## Quick setup (standalone, zero API key)
 
-Run the MCP server directly with Node.js 22.12+. Screen capture, local OCR, and **Valen-Decision** `bbox` / `predicate` / `choice` / `score` calls work out of the box without any API key.
+Use a checkout containing `desktop/mcp.mjs` and Node.js 22.12+. The v0.4.0 installers predate the bridge. On Linux, standalone capture uses X11 with ImageMagick's `import` or `scrot`. For OCR, install Tesseract and the language data you need.
+
+**Screen sharing.** Standalone capture can read the entire display. Observation returns the image to the connected MCP client. Locate and visual decision requests send the image and prompts to the configured Valen endpoint, which defaults to a hosted service. For a text-only decision, provide `text` and omit image inputs and screen capture. Set `include_screen: true` to attach the screen to a text prompt. Use a local endpoint for private material.
 
 ### Claude Code
 
@@ -42,7 +44,7 @@ args = ["/path/to/open-skydive/desktop/mcp.mjs"]
 | `skydive_decide` | Asks 1–8 typed questions (`predicate`, `choice`, `score`, `bbox`) about the current screen in a single forward pass via **Valen-Decision**. |
 | `skydive_annotate` | Draws click-through visual overlays (`mark`, `arrow`, `draw`, `clear`) without clicking. Dry-run when standalone; live on screen when connected to the desktop bridge. |
 | `skydive_act` | Validates desktop actions (`click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key`, `wait`) or natural English/Chinese local commands (`command`). Runs in **dry-run** by default; set `live: true` with an active desktop bridge to execute through Open Skydive's approval gate and pointer takeover monitor. |
-| `skydive_stop` | Stops any active desktop task, cancels pending approvals and clears overlays via the desktop bridge. |
+| `skydive_stop` | Cancels pending MCP requests. When connected, stops the active desktop task and clears overlays through the bridge. |
 
 ## Live desktop bridge (annotations & approved control)
 
@@ -53,6 +55,8 @@ export SKYDIVE_MCP_PORT=8766
 export SKYDIVE_MCP_TOKEN="$(openssl rand -hex 32)"
 npm start
 ```
+
+In the app, choose **Annotate desktop** or **Control desktop** and select a working area. Keep **Guide only** enabled for annotations. To run a command that clicks a text label, enable **Find labels with local OCR** and turn off **Guide only**. Commands use the local parser even when a cloud model is selected. After taking over, submit a new command to continue.
 
 Pass the same two environment variables (`SKYDIVE_MCP_PORT` and `SKYDIVE_MCP_TOKEN`) to the MCP server process. The bridge binds strictly to `127.0.0.1` and requires `Authorization: Bearer <token>` on every request.
 

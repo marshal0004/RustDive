@@ -5,31 +5,49 @@
   </picture>
 </p>
 
-<p align="center"><strong>说出或输入指令，在桌面上查找、标注和填表。</strong><br>常用指令在本机执行。点击前可核对位置，移动鼠标就能接管。</p>
-
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a> &nbsp; · &nbsp; <a href="#first-run">快速上手</a> &nbsp; · &nbsp; <a href="#workflows">桌面实录</a> &nbsp; · &nbsp; <a href="#download">下载</a> &nbsp; · &nbsp; <a href="#privacy">模型与隐私</a></p>
-
 <p align="center">
-  Valen Team 的更多项目：<a href="https://github.com/Valen-Team/Valen/blob/main/README_zh.md">Valen-Decision</a>，多模态 System One 决策模型 · <a href="https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md">Roller</a>，面向多模型、多 Harness 的 Agent 轨迹采集框架
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="最新版本"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
-  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ 开声音看合辑 · 35 秒</a> &nbsp;·&nbsp; 合成中文语音 · 实机剪辑
-</p>
+<p align="center"><strong>用语音或文字控制桌面。可以只画圈做标注，也可以看清目标再确认点击。</strong><br>安装语音包后，普通话和英语都能离线识别。本地指令无需 ChatGPT Pro 或 API 密钥。</p>
+
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="#download"><b>下载</b></a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#workflows">桌面实录</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
 
 <p align="center">
-  <strong>原速实录</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">语音编曲</a> · <a href="docs/moon-beat/editor.mp4?raw=true">海报改稿</a> · <a href="docs/moon-beat/seats.mp4?raw=true">模拟选座</a>
-  <br><a href="docs/moon-beat/README.md#zh">试用素材与录制说明</a>
+  <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="语音选中上午场，确认点击。报名人数增至 18 人，鼠标接管并暂停保存。"></a>
+  <br><strong>“Click morning slot.” 上午场只有 12 个座位，报名人数涨到 18 人。保存前，点一下接管。</strong>
+  <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ 带声音看实录 · 14 秒</a> &nbsp;·&nbsp; Linux X11 实录剪辑 · 合成英语语音 · 脚本确认与接管
 </p>
+
+<a id="download"></a>
+
+## 下载
+
+**v0.4.0** 内置「夜航现场」、语音包安装引导和模型连接测试。按系统和芯片架构选择安装包，再从[发布页](https://github.com/Valen-Team/open-skydive/releases)下载对应的 `.sha256` 文件核验。
+
+| 平台 | 下载 v0.4.0 | 安装和验证范围 |
+| --- | --- | --- |
+| macOS · Apple 芯片 | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | 将应用拖入「应用程序」或运行安装器，任选一种。应用只有临时签名，未经 Apple 公证。 |
+| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | 安装到当前用户目录。未签名，已核对安装包内容和 x64 组件，尚未在 Windows 实机运行。 |
+| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [便携版](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | 未签名。控制桌面需要 X11。Wayland 下可以使用练习画布。 |
+
+[SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [安装、权限与校验](docs/packaging.md) · [从源码运行](#build)
+
+我们从 Mac PKG 和两种 Linux 包中解出了应用，验证了首次设置、练习画布和桌面标注。Linux 测试在隔离的 X11 桌面进行。Mac 和 Windows 的桌面控制仍属实验功能。若系统拦截下载或启动，请保留安全设置。
 
 <a id="first-run"></a>
 
 ## 第一次使用
 
-1. **试一下。** 下载[单文件练习画布](docs/open-skydive.html)（在 GitHub 上点右上角的下载图标），用浏览器打开，点 **运行示例**。海报会换成日落配色，标题改为 *Golden Hour*，最后圈出收藏按钮。全程离线，无需账号或密钥。
-2. **标注自己的窗口。** 在桌面预览版点 **试试桌面标注**，框选主屏上的工作区，确认「只标注，不操作」已开启。试试 `圈出 500,500 中心`。这一步只画圈。
+**已安装 Open Skydive？** 跟着[图文指南](docs/getting-started.zh-CN.md)配置离线语音、测试模型连接，再试一次真实窗口操作。
+
+[▶ 一句话改好海报 · 13 秒原速实录](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek 在外部编辑器改日期 · 8.7 秒](docs/moon-beat/vision-date.mp4?raw=true) · [下载可编辑的 Excalidraw 海报](docs/moon-beat/one-sentence.excalidraw)
+
+1. **改一张演出海报。** 在应用中或下载的[单文件练习画布](docs/open-skydive.html)里，点 **♫ 夜航现场 → 海报**。输入 `把底色换成奶油黄，日期改到8月24日，把贴纸贴到唱片上`，核对 **08.24** 后点 **导出**。还可以试试编曲和选座。三个场景都用本地规则，无需密钥或桌面权限。
+2. **标注自己的窗口。** 在桌面版点 **试试桌面标注**，框选主屏上的工作区，确认「只标注，不操作」已开启。试试 `圈出 500,500 中心`。这一步只画圈。
 3. **试着操作。** 在浏览器打开[演示中的徒步手册](docs/field-guide-zh.html)，点 **控制电脑**，使用「本地指令」并关闭只标注。输入 `查找，然后输入“日落山脊”`，按提示分别核对查找快捷键和输入内容。演示中的 `圈出“17:40”` 还需开启「本地文字定位」并安装 Tesseract。
 
 **随时接管**　执行中移动鼠标可暂停，等待确认时点击控制条外即可接管。一秒内按两次 **Esc** 退出桌面控制。已发出的操作不会被撤销。
@@ -51,25 +69,20 @@
   </tr>
 </table>
 
-本节三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
+以上三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
 
 [浏览器录制脚本](tools/demo-native.mjs) · [原始比价录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [原始改期录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [核验方法](docs/testing.md)
 
-<a id="download"></a>
+<p align="center">
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
+  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ 开声音看合辑 · 35 秒</a> &nbsp;·&nbsp; 合成中文语音 · 实机剪辑
+</p>
 
-## 下载
-
-上面的画布和本仓库源码为 **0.4.0 预览版**。下表链接到已发布的 **0.3.0**，该版本可以手动输入指令，尚未加入一键示例和两个新模型入口。[运行预览版源码](#build)
-
-| 平台 | 下载 v0.3.0 | 安装和验证范围 |
-| --- | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.pkg) | 将应用拖入「应用程序」或运行安装器，任选一种。应用只有临时签名，未经 Apple 公证。 |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-windows-x64.exe) | 安装到当前用户目录。未签名，已检查包内容和模拟输入，尚未在 Windows 真机验证。 |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive_0.3.0_amd64.deb) · [便携版](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive-linux-x64.tar.gz) | 未签名。控制桌面需要 X11。Wayland 下可以使用练习画布。 |
-
-[SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/SHA256SUMS.txt) · [安装、权限与校验](docs/packaging.md) · [所有版本](https://github.com/Valen-Team/open-skydive/releases)
-
-Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出并验证练习画布与临时连接。若系统拦截下载或启动，请保留安全设置。
+<p align="center">
+  <strong>原速实录</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">语音编曲</a> · <a href="docs/moon-beat/editor.mp4?raw=true">海报改稿</a> · <a href="docs/moon-beat/seats.mp4?raw=true">模拟选座</a>
+  <br><a href="docs/moon-beat/README.md#zh">试用素材与录制说明</a>
+</p>
 
 <a id="local"></a>
 
@@ -77,16 +90,18 @@ Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出
 
 | 场景 | 改动 | 实测 |
 | --- | --- | --- |
+| 本地语音 | 每 20 毫秒送入一帧，快速模式用 400 毫秒判断停顿 | [5 条普通话回放](docs/benchmarks/speech04.json)和适中模式转写一致，其中 3 条提前 160 毫秒判停 |
+| 视觉传输 | 桌面快速模式未启用 OCR 时缩小 JPEG 体积 | 三张测试图合计减少 34% 的字节，未测模型推理耗时 |
 | 快速单击 | 缩短 X11 普通单击的等待，保留位置核验 | 从确认到窗口收到点击，中位数 **59.1 → 25.9 毫秒**，两组均命中 12/12 |
 | 同一画面再次识别 | 每次重新截屏，图像完全一致时短时复用 OCR 结果 | 同一测试图片，首次识别 278.7 毫秒，复用 0.09 毫秒，不含截图 |
 | 常用指令 | 如 `请向下滚动`、`在本页查找`、`切换到下一个标签页` | 桌面本地快捷路径无需模型请求，按键仍需确认 |
 
-数据来自 Linux X11 隔离环境。点击计时不含语音、模型和人工决策。[原始数据与复测步骤](docs/performance.md)
+点击、文字识别和语音在 Linux X11 隔离环境中测试。点击计时不含语音、模型和人工决策。[原始数据与复测步骤](docs/performance.md)
 
 <details>
 <summary><b>本地快捷指令、语音和鼠标速度</b></summary>
 
-「本地快捷指令」在控制桌面时默认开启。使用本地模式或选择 Realtime 以外的模型时，`向下滚动`、`新建标签页`、`圈出 500,500` 这类完全匹配的单步指令会在本机执行，无需请求模型。启用本地文字定位后，带引号的 `圈出“Save note”` 也可在本机处理。确认规则和只标注模式照常生效。
+「本地快捷指令」在控制桌面时默认开启。使用本地模式或选择 Realtime 以外的模型时，`向下滚动`、`新建标签页`、`圈出 500,500` 这类完全匹配的单步指令会在本机执行，无需请求模型。视觉模式下，`查找，然后输入“日落山脊”` 也可在本机处理，快捷键和输入内容分别确认。启用本地文字定位后，带引号的 `圈出“Save note”` 也可在本机处理。确认规则和只标注模式照常生效。
 
 把指针移到选区里可滚动的页面上，按回车提交 `向下滚动`。完成后 **15 秒内**，下一句可以说 `再滚一点`，页面会沿原方向再滚一小段。在「设置」中关闭「本地快捷指令」，即可停用这项匹配和追问功能。模型模式下，未匹配的请求可能交给服务商处理。想全程离线，请选择「本地指令」。
 
@@ -94,7 +109,7 @@ Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出
 
 关闭本地麦克风时会丢弃本轮音频流。识别模型在内存中最多保留 45 秒，方便快速再次开启。
 
-「设置 → 鼠标速度」也影响本地语音判停。「快速」模式用 **320 毫秒**的停顿判断一句话是否结束，「适中」和「慢速」使用 **550 毫秒**。如果说话停顿时容易被断句，请切回「适中」。实际响应时间还取决于识别、模型推理和操作耗时。[测速方法与限制](docs/performance.md)
+「设置 → 鼠标速度」也影响本地语音判停。「快速」模式用 **400 毫秒**的停顿判断一句话是否结束，「适中」和「慢速」使用 **550 毫秒**。如果说话停顿时容易被断句，请切回「适中」。实际响应时间还取决于识别、模型推理和操作耗时。[测速方法与限制](docs/performance.md)
 
 </details>
 
@@ -109,6 +124,8 @@ Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出
 
 桌面打字、快捷键、拖动、双击、右击和 OCR 点击都需要确认。建议保持「允许普通单击免确认」关闭。按文字点击时，指针到位后还会检查一次。若控件消失、出现重名或移动超出容差，应用会取消点击。复核仍可能漏掉变化。
 
+模型在相近位置反复点击或重复输入时，应用会中止操作。操作后，应用会重新观察画面再接受完成报告。时钟、动画也会引起画面变化，重要结果请自行核对。
+
 暂停后可输入新指令或点「继续执行」。如果点击途中被打断，请重新下令。
 
 </details>
@@ -118,8 +135,9 @@ Mac 和 Windows 的桌面控制仍属实验功能。Mac 版已从安装包解出
 ## 连接模型与管理隐私
 
 1. 在桌面版点 **连接模型**。选 **Gemini Live** 或 **DeepSeek 视觉** 时只需填写对应密钥。也可使用 OpenAI 或兼容服务，后者需配置模型 ID 和基础地址。
-2. 连接默认只在本次启动期间生效。若要下次继续使用，可在系统支持时勾选「使用系统加密存储」，再点「应用连接」。Mac 下次启动后可选择「解锁已保存的连接」。保存或解锁时，系统可能会请求访问应用的钥匙串项目。只在本次运行使用连接可不勾选。若此前已保存过连接，改为仅本次使用并应用后，会移除旧的已保存连接。
-3. 在「输入方式」中选择模型，启用前核对服务地址和发送范围。文字请求失败时，应用不会自动切换到截图模型。
+2. 点 **测试连接**。应用会发送一条固定短文本，或与 Gemini Live 建立测试连接。测试不发画面和语音，也不保存密钥，可能消耗额度。连通后还需单独验证看图效果。
+3. 连接默认只在本次启动期间生效。若要下次继续使用，可在系统支持时勾选「使用系统加密存储」，再点「应用连接」。Mac 下次启动后可选择「解锁已保存的连接」。保存或解锁时，系统可能会请求访问应用的钥匙串项目。只在本次运行使用连接可不勾选。若此前已保存过连接，改为仅本次使用并应用后，会移除旧的已保存连接。
+4. 在「输入方式」中选择模型，启用前核对服务地址和发送范围。文字请求失败时，应用不会自动切换到截图模型。
 
 | 模式 | 发送给服务商的数据 |
 | --- | --- |
@@ -180,3 +198,30 @@ Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源�
 - [Roller](https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md)（[arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [文档](https://valen-team.github.io/zh-Hans/roller/)）：面向多模型、多 Harness 的可复现 Agent 轨迹采集、Benchmark 评分与 SFT 导出框架。
 
 本项目参考 [OpenAI Skydive 的公开行为](https://openai.com/index/meet-skydive/)，使用 [REA](https://github.com/morluto/rea) 检查公开文件后独立实现，与 OpenAI 无隶属关系。[分析证据与实现边界](docs/observations.md)
+
+## 许可证
+
+Open Skydive 采用 [Apache License 2.0](LICENSE)。安装包中的第三方组件保留各自的许可证。
+
+## 社区交流
+
+### 加入微信群
+
+欢迎扫码加入 **Open Skydive 交流群**！分享你用语音完成的桌面操作、交流使用技巧，或告诉我们你希望下一个版本支持什么。
+
+<p align="center">
+  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group-compact.svg" width="172" height="172" alt="用微信扫码加入 Open Skydive 交流群"></a>
+  <br><sub>请在 2026 年 12 月 22 日前扫码。若已过期，欢迎在 <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a> 留言提醒我们更新。</sub>
+</p>
+
+### 贡献者
+
+感谢每一位为 Open Skydive 编写代码、完善文档和测试桌面操作的朋友！[查看全部贡献者](https://github.com/Valen-Team/open-skydive/graphs/contributors)
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
+    <td align="center"><a href="https://github.com/SYuan03"><img src="https://github.com/SYuan03.png?size=128" width="64" height="64" alt="SYuan03"><br><sub><b>SYuan03</b></sub></a></td>
+    <td align="center"><a href="https://github.com/yuhangzang"><img src="https://github.com/yuhangzang.png?size=128" width="64" height="64" alt="yuhangzang"><br><sub><b>yuhangzang</b></sub></a></td>
+  </tr>
+</table>
