@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
       const input = JSON.parse(body.messages.at(-1).content)
       assert.equal(input.currentRequest, goal)
       const { selected, currentTitle } = input.practiceCanvasControls
-      state = { theme: selected, title: currentTitle }
+      state = { theme: input.practiceCanvasControls[selected].name, title: currentTitle }
     } else {
       assert.equal(req.url, '/decider/v1/decisions')
       assert.equal(req.headers.authorization, undefined)
@@ -42,8 +42,9 @@ const server = createServer(async (req, res) => {
       assert.deepEqual(Object.keys(input), ['goal', 'visibleState'])
       assert.equal(input.goal, goal)
       state = input.visibleState
+      assert.equal(state.theme, '日落 Sunset')
     }
-    const stage = state.theme !== 'dusk' ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
+    const stage = state.theme !== '日落 Sunset' ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
     const choice = stage === 'finished' ? 'complete' : 'incomplete'
     const call = { scenario, provider: planner ? 'planner' : 'valen', stage, choice }
     calls.push(call)

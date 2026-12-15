@@ -14,7 +14,7 @@ import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
-import { screenRows, textPlan } from './text-model.mjs'
+import { practiceControlNames, screenRows, textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
@@ -160,7 +160,7 @@ const host = {
       let actions
       if (task.config.verifyGoal && goalVerifier) {
         const visibleState = controls
-          ? { theme: controls.selected, title: controls.currentTitle, favorite: controls.favorite }
+          ? { theme: practiceControlNames[controls.selected], title: controls.currentTitle, favorite: controls.favorite }
           : labels?.length
             ? { ocrRows: screenRows(labels).map((row) => row.map(([, text]) => text)) }
             : null

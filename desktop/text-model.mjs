@@ -2,6 +2,15 @@ import { ocrTarget, parseResult } from '../src/actions.mjs'
 import { bindTextClick } from './ocr.mjs'
 import { instructions, requestText } from './vision.mjs'
 
+export const practiceControlNames = Object.freeze({
+  dusk: '日落 Sunset',
+  sea: '海蓝 Sky',
+  forest: '松林 Forest',
+  star: '收藏 Favorite',
+  title: '标题 Title',
+  reset: '还原 Reset',
+})
+
 // Put cells with a common baseline next to each other, retaining the original
 // target IDs and coordinates. OCR reading order can interleave columns.
 export function screenRows(targets) {
@@ -33,15 +42,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
           k,
           {
             ...v,
-            name:
-              {
-                dusk: '日落 Sunset',
-                sea: '海蓝 Sky',
-                forest: '松林 Forest',
-                star: '收藏 Favorite',
-                title: '标题 Title',
-                reset: '还原 Reset',
-              }[k] || k,
+            name: practiceControlNames[k] || k,
           },
         ]),
       ),
