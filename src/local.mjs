@@ -5,7 +5,7 @@ const point = /(\d{1,4})\s*[,， ]\s*(\d{1,4})/g
 const themes = [
   ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange/i],
   ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea/i],
-  ['forest', /森林|绿色|松绿|绿意|forest|green/i],
+  ['forest', /松林|森林|绿色|松绿|绿意|forest|green/i],
 ]
 
 const shortcuts = [
@@ -43,7 +43,11 @@ function single(text, anchors) {
       ? 'green'
       : /黄|橙|amber/i.test(s)
         ? 'amber'
-        : 'blue'
+        : /白|white/i.test(s)
+          ? 'white'
+          : /黑|black/i.test(s)
+            ? 'black'
+            : 'blue'
   if (/^(清除标注|清空标注|clear(?: marks)?)$/i.test(s)) return [{ name: 'clear' }]
   if (/^(输入|type )/i.test(s))
     return [{ name: 'type', text: unquote(text.trim().replace(/^(输入|type )\s*/i, '')) }]
@@ -80,8 +84,8 @@ function single(text, anchors) {
         { name: 'mark', x: 500, y: 500, shape: 'label', label: s.replace(/^(label |标签)\s*/i, ''), color },
       ]
   }
-  if (p && end && /^(拖|drag|箭头|画箭头|arrow)/i.test(s)) {
-    return [{ name: /拖|drag/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
+  if (p && end && (/^(拖|drag)/i.test(s) || /^(?:画|用|draw\b)?[^0-9]*?(?:箭头|arrow)/i.test(s))) {
+    return [{ name: /^(拖|drag)/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
   }
   if (p && /^(点|双击|右击|移|click|double|right|move)/i.test(s)) {
     const name = /^移|^move/i.test(s)
@@ -105,7 +109,7 @@ function single(text, anchors) {
     ]
   }
   if (anchors) {
-    const theme = themes.find(([, re]) => re.test(s))?.[0]
+    const theme = !p && themes.find(([, re]) => re.test(s))?.[0]
     const target = /标题|title/i.test(s)
       ? 'title'
       : /还原|重置|reset/i.test(s)

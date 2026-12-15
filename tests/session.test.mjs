@@ -45,6 +45,31 @@ test('coordinates, control characters and tool names form a closed protocol', ()
 test('local commands work in English and Chinese', () => {
   assert.deepEqual(planLocal('点击 30,40')[0], click)
   assert.deepEqual(planLocal('click 30,40 then 输入 Sky')[1], { name: 'type', text: 'Sky' })
+  assert.deepEqual(planLocal('画绿色箭头 200,450 720,280')[0], {
+    name: 'arrow',
+    x: 200,
+    y: 450,
+    x2: 720,
+    y2: 280,
+    color: 'green',
+  })
+  assert.deepEqual(planLocal('圈出 500,500 白色 标题')[0].color, 'white')
+  assert.deepEqual(planLocal('圈出 500,500 黑色 标题')[0].color, 'black')
+  const anchors = {
+    forest: { x: 240, y: 880, width: 60, height: 32 },
+    title: { x: 300, y: 350 },
+  }
+  assert.deepEqual(planLocal('把配色换成松林', anchors)[0], {
+    name: 'click',
+    x: 240,
+    y: 880,
+  })
+  assert.deepEqual(
+    planLocal('把标题改成 12,34', anchors).map((a) => a.name),
+    ['click', 'key', 'type', 'done'],
+  )
+  assert.equal(planLocal('把标题改成 12,34', anchors)[2].text, '12,34')
+  assert.throws(() => planLocal('未知动作 绿色 200,450', anchors))
   assert.throws(() => planLocal('press', {}))
 })
 test('old inference cannot act after steering even if it ignores abort', async () => {
