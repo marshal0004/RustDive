@@ -51,7 +51,8 @@ let win,
   live,
   bridge,
   geometry,
-  shortcut = ''
+  shortcut = '',
+  voiceShortcut = ''
 const speech = new SpeechPool()
 const ocr = createOcrReader()
 let mic = false,
@@ -455,6 +456,7 @@ async function configure(options, notify = true) {
     instructions: String(options.instructions ?? '').slice(0, 1200),
     guide: !!options.guide,
     fastClicks: liveProvider !== 'gemini' && options.fastClicks === true && options.desktop === true,
+    countdown: liveProvider !== 'gemini' && options.countdown !== false,
   }
   try {
     if (settings.desktop) {
@@ -465,8 +467,13 @@ async function configure(options, notify = true) {
         escape: () => {
           if (!selecting) session.escape()
         },
-        user: ({ changedFocus }) => {
-          if (session.state.phase !== 'review' || changedFocus) session.takeOver()
+        user: ({ onPanel, changedFocus }) => {
+          if (
+            session.state.phase !== 'review' ||
+            changedFocus ||
+            (session.state.countdownMs > 0 && !onPanel)
+          )
+            session.takeOver()
         },
         fault: (reason) => {
           closeSession()
@@ -582,6 +589,7 @@ function capabilities() {
     live: !!config.realtimeKey,
     voice: !!modelFiles(config.voicePath),
     hotkey: shortcut,
+    voiceHotkey: voiceShortcut,
     platform: process.platform,
   }
 }
@@ -795,6 +803,19 @@ app.whenReady().then(async () => {
       })
     ) {
       shortcut = key
+      break
+    }
+  }
+  for (const key of ['Alt+Space', 'Alt+Shift+Space']) {
+    if (
+      globalShortcut.register(key, () => {
+        if (!win || win.isDestroyed() || selecting) return
+        if (!win.isVisible()) win.show()
+        win.focus()
+        send('voiceToggle')
+      })
+    ) {
+      voiceShortcut = key
       break
     }
   }

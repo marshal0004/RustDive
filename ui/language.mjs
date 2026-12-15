@@ -153,6 +153,7 @@ const translations = {
   收起: 'Dismiss',
   取消: 'Cancel',
   确认执行: 'Approve',
+  立即执行: 'Run now',
   继续执行: 'Resume',
   发送指令: 'Enter a command',
   '说出或输入你想做的事…': 'Talk or type a request…',

@@ -22,7 +22,8 @@ let acting,
   liveReady = false,
   probeVersion = 0,
   voiceState = 'idle',
-  hideTimer
+  hideTimer,
+  countdownTimer
 const local = native
   ? null
   : new Session(
@@ -112,6 +113,8 @@ function refresh() {
 
 function render(state) {
   clearTimeout(hideTimer)
+  clearInterval(countdownTimer)
+  countdownTimer = null
   phase = state.phase
   showReport(state.report)
   const review = phase === 'review'
@@ -139,7 +142,23 @@ function render(state) {
   $('review').hidden = !review
   $('resume').hidden = phase !== 'paused'
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
-  if (review) $('why').textContent = state.review || t('请检查执行目标和内容。')
+  if (review) {
+    const ms = state.countdownMs > 0 ? state.countdownMs : 0
+    $('allow').textContent = t(ms ? '立即执行' : '确认执行')
+    if (ms) {
+      const deadline = performance.now() + ms
+      const tick = () => {
+        const left = Math.max(0.1, (deadline - performance.now()) / 1000).toFixed(1)
+        $('why').textContent = en
+          ? `Auto-approving in ${left} s — move pointer or press Esc to cancel.`
+          : `${left} 秒后自动执行 — 移动鼠标或按 Esc 取消。`
+      }
+      tick()
+      countdownTimer = setInterval(tick, 100)
+    } else {
+      $('why').textContent = state.review || t('请检查执行目标和内容。')
+    }
+  }
   if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
     hideTimer = setTimeout(() => {
       if (!$('activity').open) $('feedback').hidden = true
@@ -483,6 +502,12 @@ function event(op, data) {
     case 'transcript':
       if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
       break
+    case 'voiceToggle':
+      if (native && !$('mic').disabled) {
+        if (settingsOpen) closeSettings()
+        listen()
+      }
+      break
   }
 }
 
@@ -505,10 +530,18 @@ if (native) {
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot')
-  $('help').textContent =
-    (caps.hotkey
-      ? caps.hotkey.replaceAll('+', ' + ') + (en ? ' to toggle   ·   ' : ' 唤出或收起   ·   ')
-      : '') + (en ? 'Double Esc to exit' : '双按 Esc 退出')
+  const formatKey = (key) =>
+    caps.platform === 'darwin'
+      ? key.replaceAll('Alt+', '⌥ + ').replaceAll('Control+', '⌃ + ')
+      : key.replaceAll('+', ' + ')
+  const hints = []
+  if (caps.hotkey) hints.push(formatKey(caps.hotkey) + (en ? ' to toggle' : ' 唤出/收起'))
+  if (caps.voiceHotkey) {
+    hints.push(formatKey(caps.voiceHotkey) + (en ? ' to speak' : ' 一键语音'))
+    $('mic').title = t('开始说话') + ' (' + formatKey(caps.voiceHotkey) + ')'
+  }
+  hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
+  $('help').textContent = hints.join('   ·   ')
   new ResizeObserver(() => {
     if (cfg.desktop) call('layout', $('dock').offsetHeight)
   }).observe($('dock'))
