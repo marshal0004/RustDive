@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
+const favoriteGoal = 'Remove this poster from favorites. Keep the current title and palette.'
 const plannerKey = 'dual-brain-fixture-key'
 const plannerModel = 'deepseek-v4.1-flash-1017'
 const plannerDone = 'Planner confirmed both poster changes.'
@@ -23,6 +24,25 @@ const server = createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const planner = req.url === '/planner/v1/chat/completions'
+    if (scenario === 'canvas') {
+      assert(planner, 'The canvas state can be checked locally')
+      const input = JSON.parse(body.messages.at(-1).content)
+      assert.equal(input.currentRequest, favoriteGoal)
+      assert.equal(input.practiceCanvasControls.favorite, true)
+      assert.deepEqual(input.practiceCanvasCompletion.expected, {
+        favorite: false,
+        selected: 'dusk',
+        currentTitle: 'Twin Peaks',
+      })
+      const actions = [{ name: 'click', target: 'star' }]
+      calls.push({ scenario, provider: 'planner', stage: 'initial' })
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }],
+        }),
+      )
+      return
+    }
     let state, focusedTarget
     if (planner) {
       assert.equal(req.headers.authorization, 'Bearer ' + plannerKey)
@@ -67,7 +87,12 @@ const server = createServer(async (req, res) => {
       ? { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] }
       : {
           answers: [
-            { name: 'goal_status', type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] },
+            {
+              name: 'goal_status',
+              type: 'choice',
+              choice,
+              probabilities: [{ value: choice, probability: 0.99 }],
+            },
           ],
         }
     let ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
@@ -115,6 +140,11 @@ try {
   const page = await app.firstWindow()
   const $ = (id) => page.locator('#' + id)
   const boot = () => page.evaluate(() => window.sky.call('boot'))
+  const reset = () => $('reset').evaluate((button) => button.click())
+  const allowCanvasInput = (allow) =>
+    page.evaluate((value) => {
+      globalThis.allowTestCanvasInput = value
+    }, allow)
   const waitPhase = (phase) =>
     page.waitForFunction((phase) => document.querySelector('#feedback').dataset.phase === phase, phase, {
       timeout: 10000,
@@ -137,6 +167,20 @@ try {
   }
   await page.waitForSelector('body[data-ready=yes]')
   await page.bringToFront()
+  await page.evaluate(() => {
+    const scene = document.getElementById('scene')
+    // Ignore physical input in this disposable window except in the takeover exercise.
+    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (!globalThis.allowTestCanvasInput && event.isTrusted && scene.contains(event.target))
+            event.stopImmediatePropagation()
+        },
+        { capture: true },
+      )
+    }
+  })
   await $('config').press('Enter')
   await $('mode').selectOption('vision')
   assert.equal(await $('verifyGoal').isChecked(), false)
@@ -175,7 +219,7 @@ try {
   )
 
   scenario = 'timeout'
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitCall('valen', 'finished', 'cancelled')
   await waitPhase('done')
@@ -184,12 +228,14 @@ try {
   console.log('Timeout: the Decider request was cancelled and the planner completed the task.')
 
   scenario = 'takeover'
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitCall('valen', 'partial')
   await waitCall('planner', 'partial')
+  await allowCanvasInput(true)
   await $('title').press('Shift')
   await waitPhase('paused')
+  await allowCanvasInput(false)
   await waitCall('planner', 'partial', 'cancelled')
   await waitCall('valen', 'partial', 'cancelled')
   assert.equal(await $('title').inputValue(), 'Above it all')
@@ -198,13 +244,34 @@ try {
     'Takeover: a physical-input event in the canvas cancelled both requests, leaving the second change unapplied.',
   )
 
+  await page.evaluate(() => window.sky.call('stop'))
+  scenario = 'canvas'
+  await page.evaluate(() => {
+    const title = document.getElementById('title')
+    title.value = 'Twin Peaks'
+    title.dispatchEvent(new Event('input'))
+    document.getElementById('star').click()
+  })
+  await $('prompt').fill(favoriteGoal)
+  await $('prompt').press('Enter')
+  await waitCall('planner', 'initial')
+  await waitPhase('done')
+  assert.match(await $('status').textContent(), /The canvas matches|已核对画布状态/)
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'dusk')
+  assert.equal(calls.filter((call) => call.scenario === 'canvas').length, 1)
+  console.log(
+    'Canvas evidence: unstarred once, preserved title and palette, and skipped a second model request.',
+  )
+
   scenario = 'disabled'
   await $('config').press('Enter')
   await $('verifyGoal').uncheck()
   await $('apply').press('Enter')
   await page.waitForFunction(() => document.querySelector('#settings').hidden)
   assert.equal((await boot()).settings.verifyGoal, false)
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitPhase('done')
   assert.equal(calls.filter((c) => c.scenario === 'disabled' && c.provider === 'valen').length, 0)

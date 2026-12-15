@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig } from '../desktop/config.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
+import { canvasGoal, canvasGoalMet, defaultPoster } from '../src/canvas-state.mjs'
 
 test('Jev receives the goal and evidence with its own credential and can finish a task', async () => {
   const config = loadConfig('/missing', {
@@ -48,4 +49,81 @@ test('Jev receives the goal and evidence with its own credential and can finish 
 test('selecting Jev without a key leaves completion checking unavailable', () => {
   const config = loadConfig('/missing', { SKYDIVE_GOAL_DECIDER: 'jev', VALEN_API_KEY: 'valen-test-key' })
   assert.equal(createGoalVerifier(config), null)
+})
+
+test('a favorite goal requires the target state and any requested preserved fields', () => {
+  const initial = { ...defaultPoster, selected: 'forest', currentTitle: 'Solstice', favorite: true }
+  const goal = canvasGoal('Remove this poster from favorites. Keep the current title and palette.', initial)
+  assert.deepEqual(goal.expected, { favorite: false, selected: 'forest', currentTitle: 'Solstice' })
+  assert(!canvasGoalMet(goal, initial))
+  assert(!canvasGoalMet(goal, { ...initial, favorite: false, currentTitle: 'Another title' }))
+  assert(!canvasGoalMet(goal, { ...initial, favorite: false, selected: 'sea' }))
+  assert(canvasGoalMet(goal, { ...initial, favorite: false }))
+  assert.deepEqual(canvasGoal('请收藏这张海报。', initial)?.expected, { favorite: true })
+  for (const other of [
+    'Reset the poster and then star it',
+    'Remove this poster from favorites if its title is Solstice',
+    'Rename the poster to “收藏这张海报”',
+  ])
+    assert.equal(canvasGoal(other, initial), null)
+})
+
+test('a reset goal requires a fresh reset and every default field including cleared annotations', () => {
+  const goal = canvasGoal('Reset the poster to its default state using the Reset button.', {
+    ...defaultPoster,
+    resetVersion: 2,
+  })
+  assert(!canvasGoalMet(goal, { ...defaultPoster, resetVersion: 2 }))
+  assert(!canvasGoalMet(goal, { ...defaultPoster, resetVersion: '3' }))
+  assert(!canvasGoalMet(goal, { ...defaultPoster, hasAnnotations: true, resetVersion: 3 }))
+  assert(canvasGoalMet(goal, { ...defaultPoster, resetVersion: 3 }))
+})
+
+test('a trusted canvas comparison skips remote verification and only finishes on fresh evidence', async () => {
+  const planned = [{ name: 'wait', ms: 100 }]
+  let plannerCalls = 0
+  const options = {
+    verifier: { decide: () => assert.fail('A locally checkable goal must not reach the provider') },
+    visibleState: { favorite: false },
+    plan: async () => {
+      plannerCalls++
+      return planned
+    },
+    signal: new AbortController().signal,
+  }
+  const task = { goal: 'Unstar the poster', canVerifyGoal: () => true }
+  const done = await planWithGoalCheck({ ...options, task, localCompletion: true })
+  assert.equal(done[0].name, 'done')
+  assert.equal(plannerCalls, 0)
+  assert.deepEqual(await planWithGoalCheck({ ...options, task, localCompletion: false }), planned)
+  assert.deepEqual(
+    await planWithGoalCheck({
+      ...options,
+      task: { ...task, canVerifyGoal: () => false },
+      localCompletion: true,
+    }),
+    planned,
+  )
+})
+
+test('usable verification can recover a failed planner request, while an unknown verdict preserves the error', async () => {
+  const failure = Error('planner unavailable')
+  const options = {
+    task: { goal: 'Change the poster title', canVerifyGoal: () => true },
+    visibleState: { title: 'Summit' },
+    signal: new AbortController().signal,
+    plan: async () => {
+      throw failure
+    },
+  }
+  const verify = (choice) => ({
+    name: 'Jev',
+    decide: async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+      return { choice, probability: 0.98 }
+    },
+  })
+  const done = await planWithGoalCheck({ ...options, verifier: verify('complete') })
+  assert.equal(done[0].name, 'done')
+  await assert.rejects(planWithGoalCheck({ ...options, verifier: verify('unknown') }), failure)
 })

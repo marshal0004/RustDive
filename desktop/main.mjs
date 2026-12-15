@@ -10,6 +10,7 @@ import { probeConnection } from './probe.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
+import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
@@ -65,6 +66,7 @@ let mic = false,
   callId = 0,
   voiceRun = 0
 const requests = new Map()
+const canvasStarts = new WeakMap()
 const send = (op, value) => {
   if (win && !win.isDestroyed()) win.webContents.send('event', op, value)
 }
@@ -156,17 +158,29 @@ const host = {
             () => request('controls', null, signal),
             (value) => digest(JSON.stringify(value)),
           )
+      let completion
+      if (controls && !task.config.guide) {
+        if (!canvasStarts.has(task.activity)) canvasStarts.set(task.activity, controls)
+        completion = canvasGoal(task.goal, canvasStarts.get(task.activity))
+      }
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
-      const plan = (requestSignal) => textPlan(provider, { ...task, controls }, labels, requestSignal)
+      const plan = (requestSignal) => textPlan(provider, { ...task, controls, completion }, labels, requestSignal)
       let actions
       if (task.config.verifyGoal && goalVerifier) {
         const visibleState = controls
-          ? { theme: controls.themeLabel, title: controls.currentTitle, favorite: controls.favorite }
+          ? {
+              theme: controls.themeLabel,
+              themeNames: paletteNames[controls.selected],
+              title: controls.currentTitle,
+              favorite: controls.favorite,
+              hasAnnotations: controls.hasAnnotations,
+            }
           : labels?.length
             ? { ocrRows: screenRows(labels).map((row) => row.map(([, text]) => text)) }
             : null
-        actions = await planWithGoalCheck({ verifier: goalVerifier, task, visibleState, plan, signal })
+        const localCompletion = completion ? canvasGoalMet(completion, controls) : undefined
+        actions = await planWithGoalCheck({ verifier: goalVerifier, task, visibleState, localCompletion, plan, signal })
       } else actions = await plan(signal)
       timing('inference', start)
       return actions

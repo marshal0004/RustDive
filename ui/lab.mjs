@@ -1,6 +1,7 @@
 import { t } from './language.mjs'
 import { paint } from './art.mjs'
 import { toPoint, delay, tween } from '../src/actions.mjs'
+import { defaultPoster } from '../src/canvas-state.mjs'
 import { ink } from './ink.mjs'
 
 const byId = (id) => document.getElementById(id)
@@ -12,6 +13,7 @@ const star = byId('star'),
 const poster = document.querySelector('.poster')
 let position = { x: 110, y: 100 },
   focused = null,
+  resetVersion = 0,
   cursorTimer
 
 function setTitle() {
@@ -57,6 +59,8 @@ export function canvasControls() {
     themeLabel: scene.querySelector('.swatches button[aria-pressed="true"]')?.textContent.trim(),
     currentTitle: title.value,
     favorite: star.getAttribute('aria-pressed') === 'true',
+    hasAnnotations: layer.childElementCount > 0,
+    resetVersion,
     focusedTarget: focused?.dataset.target ?? null,
   }
 }
@@ -67,7 +71,7 @@ export function bounds() {
 }
 
 export function setupLab(takeover, update) {
-  theme('sea')
+  theme(defaultPoster.selected)
   setTitle()
   for (const b of scene.querySelectorAll('.swatches button')) b.onclick = () => theme(b.dataset.target)
   star.onclick = () => {
@@ -75,13 +79,14 @@ export function setupLab(takeover, update) {
     update(anchors())
   }
   byId('reset').onclick = () => {
-    title.value = 'Above it all'
+    title.value = defaultPoster.currentTitle
     setTitle()
-    theme('sea')
-    setStar(false)
+    theme(defaultPoster.selected)
+    setStar(defaultPoster.favorite)
     layer.replaceChildren()
     cursor.hidden = true
     focused = null
+    resetVersion++
     update(anchors())
   }
   byId('clear').onclick = () => layer.replaceChildren()

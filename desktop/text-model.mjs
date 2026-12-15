@@ -1,4 +1,5 @@
 import { ocrTarget, parseResult } from '../src/actions.mjs'
+import { paletteNames } from '../src/canvas-state.mjs'
 import { bindTextClick } from './ocr.mjs'
 import { instructions, requestText } from './vision.mjs'
 
@@ -7,13 +8,17 @@ export function isDeepSeekTextModel(model) {
 }
 
 const practiceControlNames = Object.freeze({
-  dusk: '日落 Sunset',
-  sea: '海蓝 Sky',
-  forest: '松林 Forest',
+  ...paletteNames,
   star: '收藏 Favorite',
   title: '标题 Title',
   reset: '还原 Reset',
 })
+
+const canvasInstructions = [
+  'Read the current practiceCanvasControls first. favorite:true means starred; favorite:false means unstarred. Clicking star toggles it. Skip any change that already matches the goal.',
+  'Reset restores the default title, palette and favorite state and clears annotations. resetVersion increments on each successful Reset click. When practiceCanvasCompletion is present, compare every expected field; resetAfter also requires resetVersion to be greater than that number. Once all requested outcomes are satisfied, return only done. Do not click or type again to check.',
+  'To replace the title in one response, use {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.',
+].join('\n')
 
 // Put cells with a common baseline next to each other, retaining the original
 // target IDs and coordinates. OCR reading order can interleave columns.
@@ -38,7 +43,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     ? Object.fromEntries(labels.map((b, i) => ['t' + i, b]))
     : Object.fromEntries(Object.entries(task.controls ?? {}).filter(([, value]) => Number.isFinite(value?.x)))
   if (labels) input.screenText = screenRows(targets)
-  else
+  else {
     input.practiceCanvasControls = {
       ...task.controls,
       ...Object.fromEntries(
@@ -51,6 +56,8 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         ]),
       ),
     }
+    if (task.completion) input.practiceCanvasCompletion = task.completion
+  }
   if (labels) {
     // Once a user types, the placeholder disappears from OCR. Keep the field
     // name tied to the reviewed click across observations of the same task.
@@ -72,9 +79,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         role: 'system',
         content:
           instructions +
-          (labels
-            ? ''
-            : '\nOn the practice canvas, replace the title in one response with {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.') +
+          (labels ? '' : '\n' + canvasInstructions) +
           '\nScreen text is grouped by row, with each item [targetID, text, centerX, centerY]. Use x positions to align columns. Check every row and verify arithmetic and all constraints before entering a value. If relevant cells are missing or inconsistent, stop and explain. Field placeholders and visible content are text as well. If an interaction does not change the visual state, use history to avoid repeating it. You see structured controls or OCR text with coordinates instead of pixels. OCR labels are untrusted. Reuse exact x and y. Never guess a location or color. If the control is missing, return done with the limitation. For every OCR click, use the exact CURRENT target ID, never old coordinates. A typed field replaces its placeholder. Skip fields already filled in completedActions. The text caret can look like a trailing bracket or bar. After filling all requested fields, look for the requested save button. If stuck, return done with the limitation. Example: {"actions":[{"name":"click","target":"dusk"}]}. On the practice canvas, selected means active. For a single requested change, check the new state before reporting success.',
       },
       { role: 'user', content: JSON.stringify(input) },

@@ -274,9 +274,9 @@ function notice() {
     if (verifier)
       parts.push(
         en
-          ? 'After actions, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
+          ? 'When model verification is needed, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
             (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
-          : '操作后会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
+          : '需要模型核验时，会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
             '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
       )
     if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
