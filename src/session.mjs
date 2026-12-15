@@ -25,6 +25,7 @@ export const defaults = Object.freeze({
   fastClicks: false,
   countdown: true,
   verifyGoal: false,
+  reviseGoal: false,
   quick: true,
   localOcr: false,
   region: null,
@@ -32,6 +33,23 @@ export const defaults = Object.freeze({
 
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 const isInput = (a) => !visibleOnly.has(a.name) && a.name !== 'move'
+
+function goalCorrection(text) {
+  const marked =
+    /^(?:改口\s*[:：,，。]?\s*|revise\s*[:：]\s*|revise the current task\b\s*[:：,]?\s*)([\s\S]*)$/i.exec(text)
+  if (marked) return marked[1].trim()
+  if (
+    /^(?:只改|只把|改[到成为])/.test(text) &&
+    /[,，。；;]\s*[^,，。；;“”「」"\n]*(?:照旧|不变)(?=[,，。；;.!！\s]|$)/.test(
+      text.replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, '""'),
+    )
+  )
+    return text
+}
+
+function modelGoal(goal, revisions) {
+  return revisions ? { originalRequest: goal, revisions } : goal
+}
 
 // Coordinates are in thousandths of the viewport. Ignore small aiming errors
 // and intermediate moves/waits, including A-B-A and other short toggle loops.
@@ -79,7 +97,12 @@ function checkModelStep(task, a, config) {
     const acted = task.history.some(isInput)
     if (acted && (task.before == null || task.frame == null || task.before === task.frame))
       throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
-    if (config.desktop && !config.guide && !acted && claimedAction(task.goal, a.text))
+    if (
+      config.desktop &&
+      !config.guide &&
+      !acted &&
+      (claimedAction(task.goal, a.text) || task.revisions?.some((goal) => claimedAction(goal, a.text)))
+    )
       throw Error('尚未执行操作，无法确认结果，请检查屏幕')
     return
   }
@@ -116,13 +139,18 @@ function oneInteraction(batch) {
 // One local digest per observation. Neither the digest nor a previous frame
 // is serialized into the provider request, activity report or chat history.
 async function modelPlan(host, task, config, memory, signal) {
-  const { goal, history, rounds, activity, voice, before } = task
+  const { goal, revisions, history, rounds, activity, voice, before } = task
   let frame
   let adaptive = false
   let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
+  if (rounds === 1) {
+    if (revisions && (focus === null || focus !== task.revisionTarget))
+      throw Error('请在原窗口修改进行中的任务，或输入完整要求')
+    if (config.reviseGoal) task.revisionTarget = focus
+  }
   const plan = await host.plan(
     {
-      goal,
+      goal: modelGoal(goal, revisions),
       history,
       rounds,
       activity,
@@ -131,7 +159,7 @@ async function modelPlan(host, task, config, memory, signal) {
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
       canVerifyGoal: () => before != null && frame != null && frame !== before,
-      assertNextStep: (next) => checkModelStep({ goal, history, before, frame }, next, config),
+      assertNextStep: (next) => checkModelStep({ goal, revisions, history, before, frame }, next, config),
       observe: ({ hash }) => {
         frame = hash
       },
@@ -302,13 +330,25 @@ export class Session {
       return this.stop()
     if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
     const prev = this.task
+    const correction = this.config.reviseGoal ? goalCorrection(text) : undefined
+    let goal = text
+    let revisions
+    if (correction !== undefined) {
+      if (!correction || !prev || prev.local) return this.stop('请在原窗口修改进行中的任务，或输入完整要求')
+      goal = prev.goal
+      revisions = [...(prev.revisions ?? []), correction]
+      if (JSON.stringify(modelGoal(goal, revisions)).length > 2500)
+        return this.stop('改口后的任务太长，请重新输入完整要求')
+    }
     this.interrupt()
-    if (prev) this.remember(prev, '已被新指令打断')
+    if (prev && !revisions) this.remember(prev, '已被新指令打断')
     const previous = this.scroll
     this.scroll = null
     this.task = {
       activity: new Activity(),
-      goal: text,
+      goal,
+      revisions,
+      revisionTarget: revisions ? prev.revisionTarget : undefined,
       voice,
       history: [],
       pending: [],
@@ -370,7 +410,11 @@ export class Session {
 
   remember(task, result) {
     if (task.external || (task.local && this.config.mode !== 'local')) return
-    this.memory.push({ goal: task.goal, actions: task.history.slice(-5).map(describe), result })
+    this.memory.push({
+      goal: modelGoal(task.goal, task.revisions),
+      actions: task.history.slice(-5).map(describe),
+      result,
+    })
     if (this.memory.length > 4) this.memory.shift()
   }
 
@@ -385,10 +429,10 @@ export class Session {
         let signature
         if (!task.pending.length) {
           if (++task.rounds > 12) throw Error('达到 12 轮上限，请确认进度后再继续')
-          this.update('thinking', task.goal)
+          this.update('thinking', task.revisions?.at(-1) ?? task.goal)
           signal.throwIfAborted()
           task.activity.route = 'local'
-          const quick = task.rounds === 1 ? quickPlan(task.goal, cfg, previous) : null
+          const quick = task.rounds === 1 && !task.revisions ? quickPlan(task.goal, cfg, previous) : null
           task.local = cfg.mode === 'local' || !!quick
           if (!task.local) task.activity.route = cfg.mode
           const next =

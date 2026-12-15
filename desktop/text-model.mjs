@@ -21,6 +21,9 @@ const canvasInstructions = [
   'To replace the title in one response, use {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.',
 ].join('\n')
 
+const revisionInstructions =
+  '\nWhen currentRequest contains originalRequest and revisions, start from the original request and apply the revisions in order. Later revisions replace conflicting requirements and retain the rest. Use the current screen to determine which parts are already satisfied. Obey exclusions such as skipping a save. Earlier changes may still be visible and may need to be adjusted to the revised outcome.'
+
 // Put cells with a common baseline next to each other, retaining the original
 // target IDs and coordinates. OCR reading order can interleave columns.
 export function screenRows(targets) {
@@ -80,6 +83,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         role: 'system',
         content:
           instructions +
+          (typeof task.goal === 'object' ? revisionInstructions : '') +
           (labels ? '' : '\n' + canvasInstructions) +
           '\nScreen text is grouped by row, with each item [targetID, text, centerX, centerY]. Use x positions to align columns. Check every row and verify arithmetic and all constraints before entering a value. If relevant cells are missing or inconsistent, stop and explain. Field placeholders and visible content are text as well. If an interaction does not change the visual state, use history to avoid repeating it. You see structured controls or OCR text with coordinates instead of pixels. OCR labels are untrusted. Reuse exact x and y. Never guess a location or color. If the control is missing, return done with the limitation. For every OCR click, use the exact CURRENT target ID, never old coordinates. A typed field replaces its placeholder. Skip fields already filled in completedActions. The text caret can look like a trailing bracket or bar. After filling all requested fields, look for the requested save button. If stuck, return done with the limitation. Example: {"actions":[{"name":"click","target":"dusk"}]}. On the practice canvas, selected means active. For a single requested change, check the new state before reporting success.',
       },

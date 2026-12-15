@@ -159,7 +159,7 @@ const host = {
             (value) => digest(JSON.stringify(value)),
           )
       let completion
-      if (controls && !task.config.guide) {
+      if (controls && !task.config.guide && typeof task.goal === 'string') {
         if (!canvasStarts.has(task.activity)) canvasStarts.set(task.activity, controls)
         completion = canvasGoal(task.goal, canvasStarts.get(task.activity))
       }
@@ -539,6 +539,7 @@ async function configure(options, notify = true) {
       options.desktop === true &&
       (((options.mode === 'local' || liveProvider === 'gemini') && options.localOcr === true) || textOnly),
     verifyGoal: options.verifyGoal === true && !!goalVerifier && textOnly && !options.guide,
+    reviseGoal: textOnly && !options.guide,
     mode: options.mode,
     modelSlot,
     liveProvider,

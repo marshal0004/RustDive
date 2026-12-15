@@ -12,8 +12,12 @@ test('Jev receives the goal and evidence with its own credential and can finish 
     OPENAI_API_KEY: 'planner-test-key',
   })
   const verifier = createGoalVerifier(config)
-  const task = { goal: 'Choose Sunset and set the title to Summit', canVerifyGoal: () => true }
-  const visibleState = { theme: 'Sunset', title: 'Summit' }
+  const goal = {
+    originalRequest: 'Choose Sunset and set the title to Summit.',
+    revisions: ['Choose Forest instead. Keep the requested title.'],
+  }
+  const task = { goal, canVerifyGoal: () => true }
+  const visibleState = { theme: 'Forest', title: 'Summit' }
   let checkRequest
   let pendingPlan
   const actions = await planWithGoalCheck({
@@ -40,10 +44,28 @@ test('Jev receives the goal and evidence with its own credential and can finish 
   assert.equal(checkRequest.init.redirect, 'error')
   const request = JSON.parse(checkRequest.init.body)
   assert.equal(request.model, 'jev-latest')
-  assert.deepEqual(request.state, { text: task.goal, context: visibleState })
+  assert.deepEqual(request.state, { text: JSON.stringify(goal), context: visibleState })
+  assert.match(request.questions.goal_status.instructions, /Later revisions replace conflicting requirements/)
   assert.deepEqual(Object.keys(request.questions.goal_status.criteria), ['complete', 'incomplete', 'unknown'])
   assert.deepEqual(actions, [{ name: 'done', text: 'Jev 已核对界面，目标已完成' }])
   assert(pendingPlan.aborted)
+})
+
+test('a late complete result cannot finish an aborted task', async () => {
+  const controller = new AbortController()
+  const planner = Promise.withResolvers()
+  const verifier = Promise.withResolvers()
+  const pending = planWithGoalCheck({
+    task: { goal: 'Choose Sunset', canVerifyGoal: () => true },
+    visibleState: { theme: 'Sunset' },
+    signal: controller.signal,
+    plan: () => planner.promise,
+    verifier: { name: 'Jev', decide: () => verifier.promise },
+  })
+  controller.abort()
+  verifier.resolve({ choice: 'complete', probability: 0.99 })
+  planner.resolve([{ name: 'done', text: 'Old planner completed' }])
+  await assert.rejects(pending, { name: 'AbortError' })
 })
 
 test('selecting Jev without a key leaves completion checking unavailable', () => {

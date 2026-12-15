@@ -181,6 +181,8 @@ const translations = {
   已重置记忆: 'History cleared',
   已停止: 'Stopped',
   已由你接管: 'You took over',
+  '请在原窗口修改进行中的任务，或输入完整要求': 'Revise an active task in its original window, or enter a complete request.',
+  '改口后的任务太长，请重新输入完整要求': 'The revised task is too long. Enter the complete request again.',
   '再按一次 Esc 退出': 'Press Esc again to exit',
   已取消操作: 'Cancelled',
   检测到新语音: 'Listening for a new request',

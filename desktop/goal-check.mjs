@@ -4,6 +4,8 @@ import { queryValen } from './valen-decision.mjs'
 const JEV_ENDPOINT = new URL('https://api.typesafe.ai/v1/systemone')
 const GOAL_CHECK_TIMEOUT_MS = 1500
 const GOAL_CHECK_MIN_PROBABILITY = 0.95
+const revisionInstructions =
+  ' If the goal contains originalRequest and revisions, apply the revisions in order. Later revisions replace conflicting requirements and retain the rest. Judge the resulting request using the current evidence. If any requirement, including a requested exclusion, cannot be verified, do not select complete.'
 const goalQuestion = {
   name: 'goal_status',
   type: 'choice',
@@ -22,8 +24,13 @@ const jevQuestion = {
   criteria: Object.fromEntries(goalQuestion.choices.map(({ value, description }) => [value, description])),
 }
 
+function questionForGoal(question, goal) {
+  return typeof goal === 'string' ? question : { ...question, instructions: question.instructions + revisionInstructions }
+}
+
 async function checkWithValen(provider, evidence, signal, send) {
-  const data = await queryValen(provider, { text: JSON.stringify(evidence), questions: [goalQuestion] }, signal, send)
+  const question = questionForGoal(goalQuestion, evidence.goal)
+  const data = await queryValen(provider, { text: JSON.stringify(evidence), questions: [question] }, signal, send)
   const answer = data.answers.find((a) => a?.name === goalQuestion.name && a?.type === goalQuestion.type)
   const probability = Array.isArray(answer?.probabilities)
     ? answer.probabilities.find((entry) => entry?.value === 'complete')?.probability
@@ -32,6 +39,7 @@ async function checkWithValen(provider, evidence, signal, send) {
 }
 
 async function checkWithJev(token, { goal, visibleState }, signal, send) {
+  const text = typeof goal === 'string' ? goal : JSON.stringify(goal)
   const res = await send(JEV_ENDPOINT.href, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -39,8 +47,8 @@ async function checkWithJev(token, { goal, visibleState }, signal, send) {
     signal,
     body: JSON.stringify({
       model: 'jev-latest',
-      state: { text: goal, context: visibleState },
-      questions: { [goalQuestion.name]: jevQuestion },
+      state: { text, context: visibleState },
+      questions: { [goalQuestion.name]: questionForGoal(jevQuestion, goal) },
     }),
   })
   if (!res.ok) throw Error('TypeSafe Jev HTTP ' + res.status)

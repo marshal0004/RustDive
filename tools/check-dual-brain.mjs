@@ -9,6 +9,10 @@ import { _electron } from 'playwright-core'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
 const favoriteGoal = 'Remove this poster from favorites. Keep the current title and palette.'
+const revisedGoal = {
+  originalRequest: 'Set the poster palette to sunset and the title to Twin Peaks, then star it.',
+  revisions: ['Use Forest instead of Sunset. Leave the poster unstarred.'],
+}
 const longTitle = 'A title longer than this canvas allows'
 const plannerKey = 'dual-brain-fixture-key'
 const plannerModel = 'deepseek-v4.1-flash-1017'
@@ -57,16 +61,16 @@ const server = createServer(async (req, res) => {
       )
       return
     }
-    let state, focusedTarget
+    let state, focusedTarget, requested
     if (planner) {
       assert.equal(req.headers.authorization, 'Bearer ' + plannerKey)
       assert.equal(body.model, plannerModel)
       assert.deepEqual(body.thinking, { type: 'disabled' })
       const input = JSON.parse(body.messages.at(-1).content)
-      assert.equal(input.currentRequest, goal)
-      const { themeLabel, currentTitle } = input.practiceCanvasControls
+      requested = input.currentRequest
+      const { themeLabel, currentTitle, favorite } = input.practiceCanvasControls
       focusedTarget = input.practiceCanvasControls.focusedTarget
-      state = { theme: themeLabel, title: currentTitle }
+      state = { theme: themeLabel, title: currentTitle, favorite }
     } else {
       assert.equal(req.url, '/decider/v1/decisions')
       assert.equal(req.headers.authorization, undefined)
@@ -77,26 +81,42 @@ const server = createServer(async (req, res) => {
       )
       const input = JSON.parse(body.input)
       assert.deepEqual(Object.keys(input), ['goal', 'visibleState'])
-      assert.equal(input.goal, goal)
+      requested = input.goal
       state = input.visibleState
     }
-    const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
-    if (!planner) assert(sunsetSelected)
-    const stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
-    if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
-    const choice = stage === 'finished' ? 'complete' : 'incomplete'
+    const editTitle = [
+      { name: 'click', target: 'title' },
+      { name: 'key', key: 'primary+a' },
+      { name: 'type', text: 'Twin Peaks' },
+    ]
+    let stage, choice, ms
+    if (scenario === 'revision' && typeof requested === 'object') {
+      assert.deepEqual(requested, revisedGoal)
+      assert.equal(state.favorite, false)
+      const forestSelected = /^(松林|Forest)$/.test(state.theme)
+      stage = !forestSelected ? 'revised' : state.title === 'Twin Peaks' ? 'revised-finished' : 'revised-partial'
+      if (!forestSelected) assert(planner, 'The revised goal must start with a fresh observation')
+      choice = stage === 'revised-finished' ? 'complete' : 'incomplete'
+      actions = !forestSelected ? [{ name: 'click', target: 'forest' }]
+        : choice === 'incomplete' ? editTitle : [{ name: 'done', text: plannerDone }]
+      ms = planner ? { revised: 0, 'revised-partial': 650, 'revised-finished': 1200 }[stage] : 10
+    } else {
+      assert.equal(requested, scenario === 'revision' ? revisedGoal.originalRequest : goal)
+      const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
+      if (!planner) assert(sunsetSelected)
+      stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
+      if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
+      choice = stage === 'finished' ? 'complete' : 'incomplete'
+      actions = stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
+        ? [{ name: 'click', target: 'dusk' }]
+        : stage === 'partial' ? editTitle : [{ name: 'done', text: plannerDone }]
+      ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
+      if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
+      if (['takeover', 'revision'].includes(scenario) && stage === 'partial') ms = 5000
+      if (scenario === 'repeated' && stage === 'finished') ms = planner ? 0 : 400
+    }
     const call = { scenario, provider: planner ? 'planner' : 'valen', stage, choice }
     calls.push(call)
-    actions =
-      stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
-        ? [{ name: 'click', target: 'dusk' }]
-        : stage === 'partial'
-          ? [
-              { name: 'click', target: 'title' },
-              { name: 'key', key: 'primary+a' },
-              { name: 'type', text: 'Twin Peaks' },
-            ]
-          : [{ name: 'done', text: plannerDone }]
     const response = planner
       ? { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] }
       : {
@@ -109,10 +129,6 @@ const server = createServer(async (req, res) => {
             },
           ],
         }
-    let ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
-    if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
-    if (scenario === 'takeover' && stage === 'partial') ms = 5000
-    if (scenario === 'repeated' && stage === 'finished') ms = planner ? 0 : 400
     const timer = setTimeout(() => {
       call.replied = true
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(response))
@@ -176,8 +192,8 @@ try {
     }
     assert.fail(`Missing ${provider} ${stage} ${field ?? 'call'} during ${scenario}`)
   }
-  const submit = async () => {
-    await $('prompt').fill(goal)
+  const submit = async (text = goal) => {
+    await $('prompt').fill(text)
     await $('prompt').press('Enter')
   }
   await page.waitForSelector('body[data-ready=yes]')
@@ -270,8 +286,29 @@ try {
   )
 
   await page.evaluate(() => window.sky.call('stop'))
+  scenario = 'revision'
+  await reset()
+  await submit(revisedGoal.originalRequest)
+  await waitCall('valen', 'partial')
+  await waitCall('planner', 'partial')
+  await submit('Revise: ' + revisedGoal.revisions[0])
+  await waitCall('planner', 'partial', 'cancelled')
+  await waitCall('valen', 'partial', 'cancelled')
+  await waitCall('planner', 'revised')
+  const revisedPartial = await waitCall('valen', 'revised-partial', 'replied')
+  assert.equal(revisedPartial.choice, 'incomplete')
+  await waitPhase('done')
+  assert.equal((await waitCall('valen', 'revised-finished', 'replied')).choice, 'complete')
+  assert.match(await $('status').textContent(), /Valen/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'forest')
+  await capture('06-revised')
+  console.log('Revision: both old requests were cancelled, and both providers used the full revised goal.')
+
   scenario = 'canvas'
   await page.evaluate(() => {
+    document.querySelector('.swatches button[data-target="dusk"]').click()
     const title = document.getElementById('title')
     title.value = 'Twin Peaks'
     title.dispatchEvent(new Event('input'))
