@@ -6,21 +6,44 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/Online_Demo-Try_in_Browser-00866F?style=flat&amp;labelColor=1E232C" alt="Try online in browser"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="Latest release"></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="#mcp"><img src="https://img.shields.io/badge/MCP-Claude_Code%20%7C%20Codex%20%7C%20Cursor-3964FE?style=flat&amp;labelColor=1E232C" alt="MCP server for Claude Code, Codex and Cursor"></a>
   <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><strong>Control and annotate your desktop by voice or text. Review each target before approving a click.</strong><br>The optional speech pack recognizes Mandarin and English offline. Local commands need no ChatGPT Pro subscription or API key.</p>
+<p align="center"><strong>Open-source, cross-platform alternative to OpenAI Skydive.</strong><br>Control and annotate your desktop by voice or text on macOS, Windows and Linux — with keyless Valen-Decision grounding, offline Mandarin &amp; English speech, MCP support and click approval.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#download"><b>Download</b></a> · <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#workflows">Recordings</a> · <a href="#privacy">Models &amp; privacy</a> · <a href="https://valen-team.github.io/open-skydive/">Documentation</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="https://valen-team.github.io/open-skydive/demo/"><b>Try online</b></a> · <a href="#comparison">Comparison</a> · <a href="#download">Download</a> · <a href="#mcp">MCP</a> · <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#privacy">Models &amp; privacy</a> · <a href="https://valen-team.github.io/open-skydive/">Docs</a></p>
 
 <p align="center">
   <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="A spoken request selects the morning slot after approval. A pointer click pauses the save when registration reaches 18."></a>
   <br><strong>“Click morning slot.” Twelve seats, eighteen guests. Take over before the agenda is saved.</strong>
   <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ Watch with sound · 14 s</a> &nbsp;·&nbsp; Edited X11 recording · Synthetic speech · Scripted approval and takeover
 </p>
+
+<a id="comparison"></a>
+
+## Why Open Skydive
+
+- **Zero-key visual grounding built in**: Uses [Valen-Decision](https://github.com/Valen-Team/Valen) (`valen-2b`, free default API) to locate icons and controls, score action risk in a single forward pass, and verify post-action changes — no API key or subscription required.
+- **Cross-platform & open source**: Apache 2.0 on macOS, Windows and Linux — no ChatGPT Pro wall or regional lock.
+- **MCP Server for coding agents**: Connect **Claude Code**, **Codex** or **Cursor** via `node desktop/mcp.mjs` to observe screens, locate UI elements, draw live annotations, and trigger approved desktop actions.
+- **Offline bilingual speech & local shortcuts**: Optional ~134 MB Mandarin/English Sherpa-ONNX speech pack plus local Tesseract OCR and instant on-device shortcuts.
+- **Human-in-the-loop by default**: Guide-only annotation mode, pre-click review (always enforced on high-risk actions), instant pointer takeover, and double-`Esc` exit.
+
+| Capability | OpenAI Skydive | Open Skydive |
+| --- | --- | --- |
+| Open source & license | Proprietary | **Apache 2.0** |
+| Platforms | macOS only | **macOS, Windows, Linux (X11)** |
+| Access & pricing | ChatGPT Pro / Business Premium; region-gated | **Free, self-hosted, works anywhere** |
+| Zero-key visual mode | Requires Pro plan | **Built-in Valen-Decision free API (`bbox` + risk gate)** |
+| Bring your own model | OpenAI only | **Valen-Decision, DeepSeek, Gemini Live, OpenAI, compatible APIs or offline** |
+| Offline bilingual speech | Cloud streaming | **Local Mandarin & English (Sherpa-ONNX)** |
+| MCP for coding agents | No | **Yes (`open-skydive-mcp` for Claude Code, Codex, Cursor)** |
+| Guide-only & takeover | Interruption / takeover | **Click-through Guide mode + risk-gated review + pointer takeover + `Esc ×2`** |
 
 <a id="download"></a>
 
@@ -46,7 +69,7 @@ We tested setup, the practice canvas and annotations in the apps extracted from 
 
 [Watch one sentence change the poster · 13 s](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek in an external editor · 8.7 s](docs/moon-beat/vision-date.mp4?raw=true) · [Download the editable poster](docs/moon-beat/one-sentence.excalidraw)
 
-1. **Make the show poster.** In the app or the downloaded [single-file canvas](docs/open-skydive.html), open **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too. These three scenes use local rules and need no key or desktop permissions.
+1. **Make the show poster (zero download).** Open the **[online interactive canvas](https://valen-team.github.io/open-skydive/demo/)** directly in your browser (or open the app / downloaded [single-file canvas](docs/open-skydive.html)) and select **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too — no account, key or desktop permissions required.
 2. **Point something out.** In the desktop app, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
 3. **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
 
@@ -130,6 +153,28 @@ After a pause, type a correction or choose **Resume**. Issue a fresh command aft
 
 </details>
 
+<a id="mcp"></a>
+
+## Use from Claude Code, Codex and Cursor (MCP)
+
+Open Skydive includes a zero-dependency stdio [MCP server](docs/mcp.md) (`desktop/mcp.mjs`, on `main` / run from source) so coding agents can see the screen, locate any icon or control via keyless Valen-Decision `bbox`, ask typed screen questions, draw live annotations, and dispatch approved desktop actions:
+
+```sh
+# Claude Code
+claude mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+```
+
+| Tool | What it does |
+| --- | --- |
+| `skydive_observe` | Capture the screen (or read a local image) + optional local Tesseract OCR labels |
+| `skydive_locate` | Locate any UI icon/control via Valen-Decision `bbox` (free API, no key required) + optional live circle |
+| `skydive_decide` | Ask 1–8 typed questions (`predicate`, `choice`, `score`, `bbox`) about the screen in one forward pass |
+| `skydive_annotate` | Draw click-through `mark`, `arrow`, `draw`, or `clear` overlays without clicking |
+| `skydive_act` | Validate or execute desktop actions / local commands (`dry-run` by default; `live: true` routes through the desktop approval gate) |
+| `skydive_stop` | Immediately stop active desktop tasks and clear overlays |
+
+See [docs/mcp.md](docs/mcp.md) for Codex, Cursor and live loopback bridge (`SKYDIVE_MCP_PORT` / `SKYDIVE_MCP_TOKEN`) setup.
+
 <a id="privacy"></a>
 
 ## Connect a model and control what it receives
@@ -142,6 +187,7 @@ After a pause, type a correction or choose **Resume**. Issue a fresh command aft
 | Mode | Data sent to the provider |
 | --- | --- |
 | Local commands | None. Optional OCR and local speech run on your computer. |
+| Valen-Decision (`valen-2b`, free default, on `main`) | Sends screenshots and the current instruction to `https://api.valen-team.workers.dev` (or your `VALEN_API_URL`) for single-pass `bbox` grounding, gesture selection and risk scoring. No API key required on the default endpoint; high-risk clicks always require approval. |
 | Gemini Live (experimental) | Sends task context and images to Google. With the mic enabled, local speech detection shares speech and brief surrounding audio. Desktop clicks require approval. Optional OCR checks the label locally. |
 | DeepSeek Vision (`deepseek-flash`) | Sends screenshots, instructions and recent actions to DeepSeek. Speech is transcribed locally. |
 | DeepSeek Flash (`deepseek-v4.1-flash`) | Instructions, recent history and text with positions from local OCR, or the canvas controls and text. Desktop use requires Tesseract. |
