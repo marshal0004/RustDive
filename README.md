@@ -10,9 +10,14 @@
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
 
 <p align="center">
-  <a href="docs/media/chromium-search.mp4"><img src="assets/chromium-search.gif" width="920" alt="Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time"></a>
-  <br><strong>Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time</strong>
-  <br><a href="docs/media/chromium-search.mp4">▶ Watch at 1× · 10 s</a> &nbsp;·&nbsp; Local commands · Two approvals · No model calls
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
+  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ Watch with sound · 35 s</a> &nbsp;·&nbsp; Synthetic Mandarin speech · Edited desktop recordings
+</p>
+
+<p align="center">
+  <strong>Full speed</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">Voice controls</a> · <a href="docs/moon-beat/editor.mp4?raw=true">Poster edit</a> · <a href="docs/moon-beat/seats.mp4?raw=true">Seat change</a>
+  <br><a href="docs/moon-beat/README.md">Try the samples and see how we recorded them</a>
 </p>
 
 <a id="first-run"></a>
@@ -29,6 +34,12 @@
 
 ## More desktop recordings
 
+<p align="center">
+  <a href="docs/media/chromium-search.mp4"><img src="assets/chromium-search.gif" width="920" alt="Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time"></a>
+  <br><strong>Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time</strong>
+  <br><a href="docs/media/chromium-search.mp4">▶ Watch at 1× · 10 s</a> &nbsp;·&nbsp; Local commands · Two approvals · No model calls
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><img src="docs/media/quotes-en.gif" width="440" alt="Compare quotes across windows"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><strong>▶ Compare quotes across windows · 25 s</strong></a><br>Check four suppliers against a two-day deadline and a $400 limit. The draft shows eight Cedar kits at $45 each plus $27 delivery.</td>
@@ -36,7 +47,7 @@
   </tr>
 </table>
 
-All three recordings use sample data and scripted approvals on an isolated Linux X11 desktop. The first runs Chromium in a separate process on a local page and checks the native Find result and annotation position. The quote task uses OCR and DeepSeek. The booking uses synthetic speech. Both previews in the table play at 2×. Click either for the full clip.
+These three recordings use sample data and scripted approvals on an isolated Linux X11 desktop. The first runs Chromium in a separate process on a local page and checks the native Find result and annotation position. The quote task uses OCR and DeepSeek. The booking uses synthetic speech. Both previews in the table play at 2×. Click either for the full clip.
 
 [Browser recorder](tools/demo-native.mjs) · [Full quote desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [Verification](docs/testing.md)
 

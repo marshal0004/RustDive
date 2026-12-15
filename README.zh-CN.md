@@ -10,9 +10,14 @@
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="#first-run">快速上手</a> &nbsp; · &nbsp; <a href="#workflows">桌面实录</a> &nbsp; · &nbsp; <a href="#download">下载</a> &nbsp; · &nbsp; <a href="#privacy">模型与隐私</a></p>
 
 <p align="center">
-  <a href="docs/media/chromium-search-zh.mp4"><img src="assets/chromium-search-zh.gif" width="920" alt="在 Chromium 里查找“日落山脊”，再圈出集合时间 17:40"></a>
-  <br><strong>在 Chromium 里查找“日落山脊”，再圈出集合时间 17:40</strong>
-  <br><a href="docs/media/chromium-search-zh.mp4">▶ 看原速实录 · 10 秒</a> &nbsp;·&nbsp; 本地指令 · 两次确认 · 零模型调用
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="语音打开电音模式，在 Excalidraw 里改海报，再换成三个连座"></a>
+  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ 开声音看合辑 · 35 秒</a> &nbsp;·&nbsp; 合成中文语音 · 实机剪辑
+</p>
+
+<p align="center">
+  <strong>原速实录</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">语音编曲</a> · <a href="docs/moon-beat/editor.mp4?raw=true">海报改稿</a> · <a href="docs/moon-beat/seats.mp4?raw=true">模拟选座</a>
+  <br><a href="docs/moon-beat/README.md#zh">试用素材与录制说明</a>
 </p>
 
 <a id="first-run"></a>
@@ -29,6 +34,12 @@
 
 ## 更多桌面实录
 
+<p align="center">
+  <a href="docs/media/chromium-search-zh.mp4"><img src="assets/chromium-search-zh.gif" width="920" alt="在 Chromium 里查找“日落山脊”，再圈出集合时间 17:40"></a>
+  <br><strong>在 Chromium 里查找“日落山脊”，再圈出集合时间 17:40</strong>
+  <br><a href="docs/media/chromium-search-zh.mp4">▶ 看原速实录 · 10 秒</a> &nbsp;·&nbsp; 本地指令 · 两次确认 · 零模型调用
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-zh.mp4"><img src="docs/media/quotes-zh.gif" width="440" alt="在两个窗口之间比价填表"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-zh.mp4"><strong>▶ 在两个窗口之间比价填表 · 25 秒</strong></a><br>8 套设备，预算 400 美元，两天内到货。核对四家报价，选出含运费 387 美元的 Cedar，填写采购草稿。</td>
@@ -36,7 +47,7 @@
   </tr>
 </table>
 
-三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
+本节三段均录自隔离的 Linux X11 桌面，使用示例数据和脚本确认。首段在独立的 Chromium 进程中打开本地网页，验证原生查找结果和圈选位置。比价使用 OCR 和 DeepSeek，改期使用合成语音。表中两段预览为两倍速，点击可看完整视频。
 
 [浏览器录制脚本](tools/demo-native.mjs) · [原始比价录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [原始改期录像](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [核验方法](docs/testing.md)
 
