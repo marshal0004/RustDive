@@ -10,10 +10,12 @@ import { Session, defaults } from '../src/session.mjs'
 import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
-import { recognize, resolveLabel } from './ocr.mjs'
+import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
+import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
+import { planDeepSeek } from './deepseek-vision.mjs'
 import { modelFiles } from './speech.mjs'
 
 const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } =
@@ -42,6 +44,7 @@ let win,
   geometry,
   shortcut = ''
 const speech = new SpeechPool()
+const ocr = createOcrReader()
 let mic = false,
   frameBusy = false,
   callId = 0,
@@ -107,16 +110,17 @@ function timing(stage, start) {
 }
 
 const host = {
+  forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
   async locate(command, signal) {
-    const labels = await recognize(await image(signal), signal, config.ocrLang)
+    const labels = await ocr.scan(await image(signal), signal, config.ocrLang)
     return resolveLabel(command, labels)
   },
   async plan(task, signal) {
     const started = performance.now()
     const provider = selectModel(config, task.config.modelSlot)
     if (task.config.mode === 'vision' && provider.textOnly) {
-      const labels = control ? await recognize(await image(signal), signal, config.ocrLang) : null
+      const labels = control ? await ocr.scan(await image(signal), signal, config.ocrLang) : null
       signal.throwIfAborted()
       const controls = control ? undefined : await request('controls', null, signal)
       timing(control ? 'screenAndOcr' : 'controls', started)
@@ -130,15 +134,15 @@ const host = {
     signal.throwIfAborted()
     if (task.config.mode === 'live') {
       if (!live?.ready) throw Error('实时连接还未就绪')
-      return live.next(task, frame, signal)
+      const input = control ? task : { ...task, controls: geometry }
+      if (task.config.liveProvider === 'gemini' && task.config.localOcr) {
+        return groundedLivePlan(live, input, frame, signal, (still, s) => ocr.scan(still, s, config.ocrLang))
+      }
+      return live.next(input, frame, signal)
     }
     const inference = performance.now()
-    const actions = await infer(
-      provider,
-      { ...task, controls: control ? undefined : geometry },
-      frame,
-      signal,
-    )
+    const plan = task.config.modelSlot === 'deepseek' ? planDeepSeek : infer
+    const actions = await plan(provider, { ...task, controls: control ? undefined : geometry }, frame, signal)
     timing('inference', inference)
     return actions
   },
@@ -331,9 +335,9 @@ function makeStudio() {
   })
 }
 
-function connectRealtime() {
-  if (!config.realtimeKey) throw Error('请设置 OPENAI_API_KEY')
-  const instance = new Live(config, {
+function connectRealtime(provider) {
+  const Backend = provider === 'gemini' ? GeminiLive : Live
+  const instance = new Backend(config, {
     ready: () => send('liveReady', true),
     bargeIn: () => session.takeOver('正在听你的新指令'),
     voice: () => session.submit('Act on the most recent spoken request.', { voice: true }),
@@ -350,9 +354,15 @@ function connectRealtime() {
 async function configure(options, notify = true) {
   if (!['local', 'vision', 'live'].includes(options.mode)) throw Error('未知的后端')
   const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
-  if (options.mode === 'vision' && !selectModel(config, modelSlot).token)
+  if (options.mode === 'vision' && modelSlot !== 'deepseek' && !selectModel(config, modelSlot).token)
     throw Error('所选模型未配置，请检查设置')
-  if (options.mode === 'live' && !config.realtimeKey) throw Error('实时模式需要 OpenAI 密钥')
+  if (modelSlot === 'deepseek' && !config.deepseekKey) throw Error('未配置 DeepSeek 视觉模型密钥')
+  const liveProvider = options.mode === 'live' ? (options.liveProvider ?? 'openai') : 'openai'
+  if (options.mode === 'live') {
+    if (!['gemini', 'openai'].includes(liveProvider)) throw Error('未知的后端')
+    if (liveProvider === 'gemini' && !config.geminiKey) throw Error('Gemini Live 需要 GEMINI_API_KEY')
+    if (liveProvider === 'openai' && !config.realtimeKey) throw Error('实时模式需要 OpenAI 密钥')
+  }
   const region = options.desktop === true ? (options.region ?? null) : null
   if (region) {
     const d = screen.getPrimaryDisplay()
@@ -372,15 +382,16 @@ async function configure(options, notify = true) {
     quick: options.quick !== false,
     localOcr:
       options.desktop === true &&
-      ((options.mode === 'local' && options.localOcr === true) ||
+      (((options.mode === 'local' || liveProvider === 'gemini') && options.localOcr === true) ||
         (options.mode === 'vision' && selectModel(config, modelSlot).textOnly)),
     mode: options.mode,
     modelSlot,
+    liveProvider,
     desktop: options.desktop === true,
     speed: ['slow', 'normal', 'fast'].includes(options.speed) ? options.speed : 'normal',
     instructions: String(options.instructions ?? '').slice(0, 1200),
     guide: !!options.guide,
-    fastClicks: options.fastClicks === true && options.desktop === true,
+    fastClicks: liveProvider !== 'gemini' && options.fastClicks === true && options.desktop === true,
   }
   try {
     if (settings.desktop) {
@@ -401,7 +412,7 @@ async function configure(options, notify = true) {
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
-    if (settings.mode === 'live') connectRealtime()
+    if (settings.mode === 'live') connectRealtime(settings.liveProvider)
     session.config = settings
   } catch (e) {
     dispose()
@@ -447,7 +458,7 @@ async function startMic() {
   }
   if (run !== voiceRun) return
   mic = true
-  return live ? 24000 : 16000
+  return live?.sampleRate ?? (live ? 24000 : 16000)
 }
 
 function needsFrame() {
@@ -612,7 +623,7 @@ function register() {
           if (live) {
             stopMic()
             live.close()
-            connectRealtime()
+            connectRealtime(session.config.liveProvider)
           }
           break
         case 'quit':
@@ -634,7 +645,8 @@ function register() {
 // Only capture during active speech or an active task. Drop late frames on pause or review.
 const frames = setInterval(async () => {
   const receiver = live
-  if (frameBusy || !needsFrame()) return
+  // Check the receiver before asking Electron to read or encode the screen.
+  if (frameBusy || !needsFrame() || !receiver.wantsFrame()) return
   frameBusy = true
   try {
     const frame = await image()

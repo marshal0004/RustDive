@@ -28,9 +28,10 @@ function proxyUrl(value) {
 
 function connection(input) {
   const provider = input?.provider
-  if (provider !== 'openai' && provider !== 'proxy') throw Error('Choose a provider.')
+  if (!['openai', 'proxy', 'deepseek', 'gemini'].includes(provider)) throw Error('Choose a provider.')
   const token = typeof input.token === 'string' ? input.token.trim() : ''
   if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
+  if (provider === 'gemini' || provider === 'deepseek') return { provider, token }
   const modelId = (value) => {
     if (
       typeof value !== 'string' ||
@@ -78,12 +79,14 @@ export function createSetup({ safeStorage, directory, base, platform = process.p
 
   function build({ provider, token, baseUrl, model, alternate }) {
     // Neither the project .env nor inherited variables may fill missing keys.
+    const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang }
+    if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
+    if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
     return loadConfig(devNull, {
+      ...local,
       ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),
       SKYDIVE_MODEL: model,
       SKYDIVE_ALTERNATE_MODEL: alternate,
-      SKYDIVE_ASR_DIR: base.voicePath,
-      SKYDIVE_OCR_LANG: base.ocrLang,
     })
   }
 

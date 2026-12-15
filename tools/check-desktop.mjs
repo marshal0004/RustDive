@@ -53,12 +53,15 @@ try {
     await $('#prompt').press('Enter')
   }
   await page.waitForSelector('body[data-ready=yes]')
+  // Keep the real pointer stationary. A simulated mouse can snap back to
+  // the OS pointer and correctly trigger takeover mid-command on macOS.
+  await page.bringToFront()
   assert.equal(await page.evaluate(() => window.process?.env), undefined)
   await take('studio')
-  await $('#ideas button').last().click()
+  await $('#ideas button').last().press('Enter')
   await $('#ink .annotation').waitFor()
   await take('annotation')
-  await $('#clear').click()
+  await $('#clear').press('Enter')
   await submit('把标题改成 Blue Horizon')
   await page.waitForFunction(() => document.querySelector('#title').value === 'Blue Horizon')
   await wait('done')

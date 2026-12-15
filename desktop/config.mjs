@@ -40,14 +40,24 @@ export function loadConfig(file, env = process.env) {
     token,
     realtime,
     realtimeKey: opts.OPENAI_API_KEY,
+    geminiKey: opts.GEMINI_API_KEY?.trim(),
+    geminiLiveModel: 'gemini-4-live',
+    deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
     voicePath: opts.SKYDIVE_ASR_DIR,
   }
 }
 
-// Both choices use the same endpoint and credential. Only a settings change
+// Primary and alternate share one endpoint. Native profiles have their own
+// isolated credential and never inherit a proxy token. Only a settings change
 // can select another model. A failed text request must never trigger a screenshot.
 export function selectModel(config, slot = 'primary') {
   if (slot === 'primary') return config
+  if (slot === 'deepseek' && config.deepseekKey)
+    return {
+      model: 'deepseek-flash',
+      textOnly: false,
+      deepseekKey: config.deepseekKey,
+    }
   if (slot === 'alternate' && config.alternate) return { ...config, ...config.alternate }
   throw Error('所选模型未配置，请检查设置')
 }
@@ -59,6 +69,10 @@ export function modelMenu(config) {
     ...describe(config),
     alternate: config.alternate ? describe(config.alternate) : null,
     vision: !!config.token,
+    ...(config.deepseekKey && {
+      deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
+    }),
+    ...(config.geminiKey && { gemini: { model: config.geminiLiveModel } }),
     endpoint: config.responses.origin,
   }
 }

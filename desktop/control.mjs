@@ -109,6 +109,8 @@ export class Control {
       if (contains(this.panel.getBounds(), p)) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
       if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')
     }
+    const fastSingle =
+      process.platform === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
     const move = async (dest, dragging) => {
       const end = toPoint(dest, this.area)
       guard(end)
@@ -122,7 +124,8 @@ export class Control {
       const direct = cfg.speed === 'fast' && a.name !== 'drag'
       if (direct) emit(end)
       else await tween(this.sample, end, cfg.speed, signal, emit)
-      await delay(direct && !a[ocrTarget] ? 18 : 36, signal)
+      // Fast X11 single clicks still verify actual pointer position before mouse-down.
+      await delay(fastSingle ? 8 : direct && !a[ocrTarget] ? 18 : 36, signal)
       this.observe()
       signal.throwIfAborted()
       if (distance(end, this.sample) > 3) throw Error('指针偏离目标，已停止')
@@ -149,7 +152,7 @@ export class Control {
       try {
         this.driver.button(button, true, this.sample, count)
         if (a.name === 'drag') await move({ x: a.x2, y: a.y2 }, true)
-        else await delay(38, signal)
+        else await delay(fastSingle ? 16 : 38, signal)
       } finally {
         this.release()
       }

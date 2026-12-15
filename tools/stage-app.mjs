@@ -25,6 +25,8 @@ const sources = {
     'capture.mjs',
     'config.mjs',
     'control.mjs',
+    'deepseek-vision.mjs',
+    'gemini-live.mjs',
     'macos.mjs',
     'main.mjs',
     'ocr.mjs',

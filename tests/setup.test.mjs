@@ -251,3 +251,30 @@ test('Mac launch, boot and session-only use never probe Keychain, even with a sa
   begin().clear()
   assert.equal(probes, 3)
 })
+
+test('native model choices stay separate from the OCR proxy and from each other across restart', (t) => {
+  const { start } = fixture(t)
+  const baseline = loadConfig(devNull, {
+    GEMINI_API_KEY: 'google-key',
+    DEEPSEEK_API_KEY: 'deep-key',
+    BASE_URL: 'https://provider.invalid',
+    AUTH_TOKEN: 'proxy-key',
+  })
+  const c = start({ base: baseline })
+  const menu = modelMenu(c.config)
+  assert.equal(menu.gemini.model, 'gemini-4-live')
+  assert.equal(menu.deepseek.endpoint, 'https://api.deepseek.com')
+  assert.equal(menu.textOnly, true)
+  assert.doesNotMatch(JSON.stringify(menu), /-key/)
+  for (const provider of ['deepseek', 'gemini']) {
+    c.save({ provider, token: 'new-key', baseUrl: 'https://other.invalid', model: 'other', persist: true })
+    const again = start({ base: baseline })
+    assert.equal(again.config.token, undefined)
+    assert.equal(again.config.realtimeKey, undefined)
+    assert.equal(again.config.geminiKey, provider === 'gemini' ? 'new-key' : undefined)
+    assert.equal(again.config.deepseekKey, provider === 'deepseek' ? 'new-key' : undefined)
+    assert.doesNotMatch(JSON.stringify(modelMenu(again.config)), /key|other.invalid/)
+    again.clear()
+    assert.equal(again.config, baseline)
+  }
+})

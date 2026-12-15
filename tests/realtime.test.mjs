@@ -5,6 +5,7 @@ import { Live } from '../desktop/realtime.mjs'
 
 class Fake extends EventEmitter {
   readyState = 1
+  bufferedAmount = 0
   sent = []
   send(raw) {
     this.sent.push(JSON.parse(raw))
@@ -33,12 +34,17 @@ test('live audio, bounded frames and cancelled turn never resolving a new reques
   live.setMic(true)
   receive('input_audio_buffer.speech_started')
   assert.equal(live.speaking, true)
+  assert.equal(live.wantsFrame(), true)
+  live.socket.bufferedAmount = 650000
+  assert.equal(live.wantsFrame(), false)
+  live.socket.bufferedAmount = 0
   live.audio(new Float32Array([0, 1, -1]))
   assert.equal(Buffer.from(sent.at(-1).audio, 'base64').length, 6)
   for (let n = 0; n < 8; n++) live.frame('image' + n)
   assert.equal(sent.filter((e) => e.type === 'conversation.item.delete').length, 5)
   receive('input_audio_buffer.committed')
   assert.equal(live.speaking, false)
+  assert.equal(live.wantsFrame(), false)
   const count = sent.length
   live.frame('idle')
   assert.equal(sent.length, count)

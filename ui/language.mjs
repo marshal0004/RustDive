@@ -8,7 +8,26 @@ const translations = {
   滚动距离不能为负数: 'Use a positive scroll distance.',
   请提供简短的控件文字: 'Enter a short control label.',
   模型连接: 'Model connection',
+  '指令包含撤回或条件，请明确要执行的操作': 'Please confirm the intended action without conditions.',
+  连接模型: 'Connect model',
+  '没有听清指令，请重试': 'Could not hear the command clearly. Please try again.',
+  运行示例: 'Run demo',
+  试试桌面标注: 'Annotate desktop',
+  启用桌面标注: 'Enable annotations',
+  '只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。':
+    'Only draw on your screen. No clicking or typing. Press Esc twice in one second to exit.',
+  '试试“圈出 500,500 中心”': 'Try “mark 500,500 Center”',
+  '一键换配色、改标题、圈出收藏。仅在这张海报上离线运行，无需 API 密钥。':
+    'Change the colors, edit the title and circle Favorite. This poster demo runs offline without an API key.',
+  '只标注已开启。试试“圈出收藏按钮”。': 'Guide only is on. Try “Circle Favorite”.',
+  '把标题改成 Golden Hour': 'Change title to Golden Hour',
+  '把标题改成 Pine Trails': 'Change title to Pine Trails',
+  把配色换成森林: 'Use forest',
   服务商: 'Provider',
+  'DeepSeek 视觉': 'DeepSeek Vision',
+  '语音控制仍在测试中，桌面单击需要确认。': 'Voice control is experimental. Desktop clicks require approval.',
+  '可能产生 API 费用。连接失败时不会切换到其他服务。':
+    'API charges may apply. A failed connection never switches to another provider.',
   兼容服务: 'Compatible service',
   服务地址: 'Base URL',
   主模型: 'Model ID',
@@ -120,6 +139,29 @@ const translations = {
   已断开: 'Disconnected',
   '正在连接实时模型…': 'Connecting to Realtime…',
   实时模型已连接: 'Realtime connected',
+  实时连接还未就绪: 'The live connection is not ready yet.',
+  实时连接未就绪: 'The live connection is not ready yet.',
+  实时画面不可用: 'Live screen capture is unavailable.',
+  '未配置 DeepSeek 视觉模型密钥': 'Enter a DeepSeek Vision API key in Controls.',
+  'DeepSeek 截图无效': 'Invalid screenshot for DeepSeek.',
+  'DeepSeek 45 秒内没有响应': 'DeepSeek did not respond within 45 seconds.',
+  'DeepSeek 连接失败或响应无效': 'DeepSeek is unreachable or sent an invalid response.',
+  'DeepSeek 没有完成响应，已停止': 'DeepSeek returned an incomplete response. Stopped.',
+  'Gemini Live 需要 GEMINI_API_KEY': 'Enter a Gemini Live API key in Controls.',
+  'Gemini Live 模型名称无效': 'Invalid Gemini Live model ID.',
+  'Gemini 屏幕帧无效': 'Invalid screen frame for Gemini.',
+  'Gemini Live 连接超时': 'Gemini Live connection timed out.',
+  'Gemini Live 连接失败，请检查网络、密钥和模型权限':
+    'Could not connect to Gemini Live. Check your network, API key and model access.',
+  'Gemini Live 连接已断开': 'Gemini Live disconnected.',
+  'Gemini Live 连接已关闭': 'Gemini Live connection closed.',
+  'Gemini Live 未接受请求，请检查模型和额度': 'Gemini Live rejected the request. Check the model and quota.',
+  'Gemini Live 返回了无效事件': 'Gemini Live returned an invalid event.',
+  'Gemini Live 返回了意外的工具调用': 'Gemini Live returned an unexpected tool call.',
+  'Gemini Live 连接拥塞，已停止收音': 'Gemini Live connection is congested. Microphone stopped.',
+  'Gemini Live 还未就绪': 'Gemini Live is not ready yet.',
+  'Gemini Live 响应超时': 'Gemini Live response timed out.',
+  仅标注模式下不能操作界面: 'Desktop actions are disabled in Guide only mode.',
   '本地模式支持换配色、改标题、收藏和标注。试试下方示例。':
     'Try changing the palette, editing the title or circling Favorite.',
   '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。':
@@ -143,6 +185,9 @@ const translations = {
 export function t(text) {
   if (!en || !text) return text
   if (Object.hasOwn(translations, text)) return translations[text]
+  const deepseek = /^DeepSeek 请求失败 \(HTTP (\d+)\)/.exec(text)
+  if (deepseek)
+    return 'DeepSeek request failed (HTTP ' + deepseek[1] + '). Check the API key, access and quota.'
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',

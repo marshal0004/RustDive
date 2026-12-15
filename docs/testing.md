@@ -5,7 +5,7 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Validation, cancellation, replay protection, provider isolation, OCR and Realtime events |
-| `npm run build:demo` | Rebuilds the standalone HTML under out/ |
+| `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
@@ -67,3 +67,16 @@ The released quote recording shows **8 actions in 17.70 seconds** from task star
 - `SKYDIVE_TEST_SWITCH=1 SKYDIVE_ALTERNATE_MODEL=gpt-6-luna npm run test:desktop` with DeepSeek configured as the primary model checks both consent notices and switching in the practice canvas. Switching alone does not make a request.
 - Set `SKYDIVE_TEST_EXECUTABLE` to the absolute path of the [extracted Linux binary](packaging.md) to run the desktop and X11 checks against that distribution. Use an empty temporary profile and a dedicated X11 display.
 - The release checks ran inside a container on an isolated Xvfb display. Electron's Chromium sandbox was disabled for those test processes. The distributed launcher does not set this flag. Launch on a desktop with a working sandbox.
+
+## Recording a real browser search
+
+The [recorder](../tools/demo-native.mjs) opens Chromium in a separate process on a private 1280 × 800 display. A local field guide uses the practice canvas artwork. Open Skydive sends the native Find shortcut, then types the query. A test script approves the two review prompts and verifies the browser actually scrolled to the last entry. The final check compares the OCR annotation with the displayed meeting time. The page has no search implementation. No remote model is required.
+
+Install the Chromium build for Playwright, Tesseract with English data, Xvfb, xauth, xcompmgr, xdotool, FFmpeg and appropriate fonts. Run only in a disposable environment.
+
+```sh
+npx playwright-core install chromium
+xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
+```
+
+For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both language versions use a normal-speed recording. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.

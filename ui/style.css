@@ -192,6 +192,22 @@ header {
 #more {
   color: var(--muted);
 }
+#connectLabel,
+#guideDesktop {
+  color: #2459bc;
+  font-weight: 550;
+}
+#connectLabel {
+  margin-left: 4px;
+  padding-left: 11px;
+  border-left: 1px solid var(--line);
+}
+footer .shortcuts {
+  gap: 20px;
+}
+#guideDesktop i {
+  width: 16px;
+}
 .practice {
   margin: auto auto 0;
   display: flex;
@@ -222,6 +238,18 @@ p {
   font-size: 13px;
   color: var(--muted);
 }
+.intro-actions {
+  gap: 18px;
+  flex: none;
+}
+#runDemo {
+  padding: 10px 17px 10px 14px;
+  font-size: 14px;
+  box-shadow: 0 2px 5px #205de81f;
+}
+#runDemo i {
+  width: 16px;
+}
 #stage {
   border-radius: 20px;
   background: white;
@@ -241,6 +269,10 @@ p {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+/* Size the tag before ink.mjs clamps it to the poster's edges. */
+#scene .annotation span {
+  width: max-content;
 }
 .poster {
   flex: 1;
@@ -840,6 +872,30 @@ kbd {
   }
   footer {
     margin: 15px 22px 12px;
+  }
+}
+@media (max-width: 830px) {
+  header {
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .right {
+    gap: 11px;
+  }
+  #model {
+    max-width: 112px;
+  }
+  .intro-actions {
+    flex-direction: column-reverse;
+    gap: 9px;
+  }
+  .intro p {
+    font-size: 12px;
+  }
+  #runDemo {
+    padding: 8px 11px 8px 8px;
+    font-size: 13px;
+    gap: 4px;
   }
 }
 @media (max-width: 650px) {

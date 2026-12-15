@@ -1,7 +1,7 @@
 import { action, delay, describe, needsReview, ocrTarget, visibleOnly } from './actions.mjs'
 import { Activity } from './activity.mjs'
 import { quickPlan } from './fast.mjs'
-import { planLocal } from './local.mjs'
+import { planLocal, withdrawn } from './local.mjs'
 
 export const defaults = Object.freeze({
   desktop: false,
@@ -110,7 +110,11 @@ export class Session {
   submit(text, { voice = false } = {}) {
     text = text.trim()
     if (!text || text.length > 2500) return this.stop('请输入 1 到 2500 个字符')
-    if (/^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text)) return this.stop()
+    if (
+      /^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text) ||
+      (this.config.mode === 'local' && withdrawn(text))
+    )
+      return this.stop()
     if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
     const prev = this.task
     this.interrupt()
@@ -212,7 +216,11 @@ export class Session {
         signal.throwIfAborted()
         task.clickInFlight = false
         task.history.push(a)
-        if ((!task.local && !task.pending.length) || task.pending[0]?.name === 'locate') {
+        // An explicit wait already settled the screen for the next observation.
+        if (
+          a.name !== 'wait' &&
+          ((!task.local && !task.pending.length) || task.pending[0]?.name === 'locate')
+        ) {
           const simple = ['move', 'type', 'mark', 'clear'].includes(a.name)
           await delay(cfg.speed === 'fast' && simple ? 72 : 160, signal)
         }

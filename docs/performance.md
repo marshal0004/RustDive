@@ -1,4 +1,43 @@
-# Where the time goes in Open Skydive 0.3.0
+# Open Skydive performance
+
+## 0.4.0 preview
+
+### One click, two windows
+
+A private 1440 × 900 Linux X11 display alternates buttons 1,079 pixels apart with fast pointer movement, two warm-ups and 12 measured clicks. The clock starts inside the approval handler and stops when the other window receives its trusted event. Every successful trial requires exactly one click on the expected button. Speech, network calls, recognition and human decision time are outside this measurement.
+
+| Build | Correct | Click p50 | Click p95 |
+| --- | ---: | ---: | ---: |
+| [0.3.0 source, 3ed71fa](benchmarks/x11-before-next.json) | 12/12 | 59.1 ms | 61.4 ms |
+| [0.4.0 preview source](benchmarks/x11-after-next.json) | 12/12 | 25.9 ms | 27.5 ms |
+| [0.4.0 preview Debian package](benchmarks/x11-deb-04.json) | 12/12 | 27.4 ms | 34.6 ms |
+
+The source comparison cuts median time by 56%. The second run preceded the package version bump, so its raw version field still reads 0.3.0. Fast single clicks on Linux use an 8 ms settling delay and a 16 ms button hold. The app still checks the final pointer position, display and takeover signal. OCR clicks, double clicks, drags, macOS and Windows keep their previous timing. The sample is too small to estimate rare misses.
+
+### Identical screen reads
+
+[Reproduce the OCR check](../tools/benchmark-ocr.mjs) with `node tools/benchmark-ocr.mjs` and Tesseract with English data on PATH. It alternates ordinary recognition with a fresh read and an immediate repeated read of the same in-memory [800 × 560 screen](../tests/note.jpg). Every result must match the first and include the target. [All 12 runs](benchmarks/ocr-next.json) use nearest-rank percentiles.
+
+| Read | p50 | p95 |
+| --- | ---: | ---: |
+| Two Tesseract passes | 279.101 ms | 328.932 ms |
+| Fresh read with digest | 278.676 ms | 326.508 ms |
+| Same image and language | 0.091 ms | 0.155 ms |
+
+Every desktop check takes a new screenshot. The reader keeps only one SHA-256 digest and its text boxes in memory for up to 3.5 seconds. A single changed byte, a language change or clearing memory forces new recognition. Capture time is excluded. These results do not predict reuse on moving pages or efficiency across a full task.
+
+### Live providers
+
+DeepSeek Vision and Gemini Live use independent credentials. One synthetic Save note image produced a correct proposal after 673 ms on DeepSeek and 891 ms on an established Gemini connection. The Gemini WebSocket setup took an additional 759 ms. These observations used different network paths and one trial each. No OS input was sent.
+
+Early spoken trials timed out or selected the title field. Gemini now waits for input transcription before asking for a plan, discards unrelated tool calls and keeps single-click review enabled. Optional text matching runs OCR and planning concurrently, then binds proposed clicks to unique labels. One synthetic English utterance using this route located the button correctly, 1,323 ms after local speech detection ended. Real microphones, accents and Chinese speech need more testing. Neither a voice accuracy rate nor a provider ranking can be inferred.
+
+For an HTTP proxy, export `HTTPS_PROXY` and optionally `NO_PROXY` in the launching shell before starting the app. The Gemini connection uses a dedicated HTTPS agent. Use Node 22.21+ or 24.5+ for that option when running adapters outside Electron. The app never runs a shell profile or changes the system proxy.
+
+---
+
+# Earlier checks in Open Skydive 0.3.0
+
 
 ## What we learned from Opensky
 

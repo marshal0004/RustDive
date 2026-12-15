@@ -217,3 +217,64 @@ test('takeover during a local click never replays it or sends it to the model on
   assert.equal(clicks, 1)
   assert.deepEqual(plans, [])
 })
+
+test('polite scrolling, find-in-page and tab shortcuts stay on device', async () => {
+  const { session, actions, plans } = harness()
+  const cases = [
+    ['could you scroll down please?', 380],
+    ['please scroll the page up a bit', -200],
+    ['能不能帮我向下滚一点？', 200],
+    ['请向下滚动', 380],
+    ['麻烦你把页面往上滚 250 像素', -250],
+    ['请帮我在本页查找', 'primary+f'],
+    ['find on page', 'primary+f'],
+    ['search this page', 'primary+f'],
+    ['新建一个标签页', 'primary+t'],
+    ['切换到下一个标签页', 'primary+tab'],
+    ['go to the previous tab', 'primary+shift+tab'],
+    ['滚动到页面底部', 'end'],
+    ['向上翻页', 'pageup'],
+    ['bold the selection', 'primary+b'],
+    ['加粗', 'primary+b'],
+  ]
+  for (const [prompt, expected] of cases) {
+    const pending = session.submit(prompt, { voice: true })
+    const key = typeof expected === 'string'
+    if (key) {
+      assert.equal(session.state.phase, 'review', prompt)
+      session.review(session.state.id, true)
+    }
+    await pending
+    assert.equal(session.state.phase, 'done', prompt)
+    assert.equal(session.state.report.route, 'local', prompt)
+    assert.deepEqual(session.state.report.requests, [])
+    assert.deepEqual(
+      actions.pop(),
+      key ? { name: 'key', key: expected } : { name: 'scroll', dy: expected },
+      prompt,
+    )
+  }
+  assert.deepEqual(actions, [])
+  assert.deepEqual(plans, [])
+  session.config.guide = true
+  await session.submit('请向下滚动')
+  assert.equal(session.state.phase, 'error')
+  assert.deepEqual(actions, [])
+  assert.deepEqual(plans, [])
+})
+
+test('polite wording does not swallow conditions, negation, questions, or multiple actions', () => {
+  for (const prompt of [
+    'could you scroll down if the menu is open?',
+    'please do not scroll down',
+    'please scroll down then undo',
+    'scroll down?',
+    '请向上滚动，先别动',
+    '请向下滚动，如果有菜单',
+    '查找？',
+    'find on page "a phrase"',
+    '打开计算器',
+    'zoom in',
+  ])
+    assert.equal(quickPlan(prompt, desktop), null, prompt)
+})

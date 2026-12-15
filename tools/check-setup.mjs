@@ -30,7 +30,23 @@ try {
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   await p.waitForSelector('body[data-ready=yes]')
+  // Keep the real pointer stationary. A simulated mouse can snap back to
+  // the OS pointer and correctly trigger takeover mid-command on macOS.
+  await p.bringToFront()
   const before = await boot()
+  await $('runDemo').press('Enter')
+  await p.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done')
+  assert.equal(await $('title').inputValue(), 'Golden Hour')
+  assert.equal(await $('ink').locator('ellipse').count(), 1)
+  await $('guideDesktop').click()
+  assert.equal(await $('mode').inputValue(), 'local')
+  assert.equal(await $('guide').isChecked(), true)
+  assert.equal(await $('target').inputValue(), 'desktop')
+  assert.equal((await boot()).settings.desktop, false)
+  await $('closeSettings').click()
+  await $('connection').click()
+  assert.equal(await $('modelHelp').evaluate((node) => node.open), true)
+  await $('closeSettings').click()
   assert.equal(before.connection.source, 'default')
   await $('config').click()
   await $('modelHelp').locator('summary').click()
@@ -71,6 +87,36 @@ try {
   assert.equal(afterClear.mode, 'local')
   assert.equal(before.model, afterClear.model)
   assert.equal(before.vision, afterClear.vision)
+  for (const [provider, model] of [
+    ['gemini', 'gemini-4-live'],
+    ['deepseek', 'deepseek-flash'],
+  ]) {
+    await $('modelHelp').locator('summary').click()
+    await $('provider').selectOption(provider)
+    assert.equal(await $('modelId').inputValue(), model)
+    assert.equal(await $('modelId').isEditable(), false)
+    assert.equal(await $('baseUrl').isVisible(), false)
+    await $('apiKey').fill(demo)
+    await $('saveConnection').click()
+    await p.waitForFunction((k) => document.getElementById('mode').value === k, provider)
+    const state = await boot()
+    assert.equal(state.mode, 'local')
+    assert.equal(state[provider].model, model)
+    assert(!JSON.stringify(state).includes(demo))
+    assert.equal(await $('apiKey').inputValue(), '')
+    assert((await $('notice').innerText()).includes(provider === 'gemini' ? 'Google' : 'api.deepseek.com'))
+    if (provider === 'gemini') {
+      assert(await $('fastClicks').isDisabled())
+    } else {
+      await $('apply').click()
+      await p.waitForFunction(() => document.getElementById('model').textContent === 'deepseek-flash')
+      assert.equal((await boot()).settings.modelSlot, 'deepseek')
+      await $('config').click()
+    }
+    await $('modelHelp').locator('summary').click()
+    await $('clearConnection').click()
+    await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
+  }
   assert.deepEqual(errors, [])
   console.log('Session-only setup, URL validation, model consent, secret isolation and restore passed')
 } finally {

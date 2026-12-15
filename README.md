@@ -1,56 +1,87 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
-    <img src="docs/media/wordmark.svg" width="420" alt="Open Skydive">
+    <img src="docs/media/wordmark.svg" width="390" alt="Open Skydive">
   </picture>
 </p>
 
-<p align="center"><strong>Tell your desktop what to do. Take over with a click.</strong><br>Select an area, point out a control or fill a form across windows. Review clicks and typing before they run.</p>
+<p align="center"><strong>Find, highlight and fill in what’s on your screen by voice or text.</strong><br>Everyday shortcuts run locally. Review clicks before they land and move the pointer to take over.</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.3.0"><img src="https://img.shields.io/badge/download-v0.3.0-3067ED?style=flat&amp;labelColor=1E232C" alt="Download v0.3.0"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-3067ED?style=flat&amp;labelColor=1E232C" alt="macOS, Windows, Linux"></a>
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive.html"><img src="https://img.shields.io/badge/offline-try%20the%20canvas-187967?style=flat&amp;labelColor=1E232C" alt="Offline practice canvas"></a>
+  <a href="docs/media/chromium-search.mp4"><img src="assets/chromium-search.gif" width="920" alt="Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time"></a>
+  <br><strong>Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time</strong>
+  <br><a href="docs/media/chromium-search.mp4">▶ Watch at 1× · 10 s</a> &nbsp;·&nbsp; Local commands · Two approvals · No model calls
 </p>
 
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a><br>
-  <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#first-run">Quick start</a> &nbsp;·&nbsp; <a href="#workflows">Demos</a> &nbsp;·&nbsp; <a href="#privacy">Models &amp; privacy</a> &nbsp;·&nbsp; <a href="docs/performance.md">Benchmarks</a> &nbsp;·&nbsp; <a href="#build">Build</a>
-</p>
+<a id="first-run"></a>
 
-<p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><img src="docs/media/workshop-en.gif" width="880" alt="Voice selects a time. A click pauses the first save and the workshop moves to a larger room."></a>
-  <br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><strong>▶ Change the booking · 26 s</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4">▶ Compare four quotes · 25 s</a>
-</p>
+## Try it in three steps
+
+1. **Run a local demo.** Download the [single-file canvas](docs/open-skydive.html) using GitHub’s download icon. Open it in a browser and click **Run demo**. Watch the poster switch to sunset, change its title to *Golden Hour* and circle Favorite. No account, key or desktop permission required.
+2. **Point something out.** In the desktop preview, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
+3. **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
+
+**Take over** by moving the pointer during execution or clicking outside the bar during review. Press **Esc twice within one second** to exit desktop control. Stopping cannot undo input already delivered.
+
+<a id="workflows"></a>
+
+## More desktop recordings
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><img src="docs/media/quotes-en.gif" width="440" alt="Compare quotes across windows"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><strong>▶ Compare quotes across windows · 25 s</strong></a><br>Check four suppliers against a two-day deadline and a $400 limit. The draft shows eight Cedar kits at $45 each plus $27 delivery.</td>
+    <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><img src="docs/media/workshop-en.gif" width="440" alt="Change a booking before saving"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><strong>▶ Change a booking before saving · 26 s</strong></a><br>A voice selects the morning workshop. Six more people join, so the operator interrupts the save and switches to the 30-seat evening session.</td>
+  </tr>
+</table>
+
+All three recordings use sample data and scripted approvals on an isolated Linux X11 desktop. The first runs Chromium in a separate process on a local page and checks the native Find result and annotation position. The quote task uses OCR and DeepSeek. The booking uses synthetic speech. Both previews in the table play at 2×. Click either for the full clip.
+
+[Browser recorder](tools/demo-native.mjs) · [Full quote desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [Verification](docs/testing.md)
 
 <a id="download"></a>
 
 ## Download
 
-Start with the offline canvas if you want to try a command before installing. Desktop packages include the runtime. Local text commands need no account or API key.
+The canvas above and this source tree preview **0.4.0**. The published **0.3.0** installers below support typed commands and predate Run demo and the two new provider options. [Run the preview from source](#build)
 
 | Platform | Get v0.3.0 | What to expect |
 | --- | --- | --- |
 | macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
 | Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and simulated input checked. Live installation and control remain untested. |
 | Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive_0.3.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
-| Browser | [Offline HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive.html) | Open locally. Type commands on a poster without sharing your desktop. |
 
 [SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/SHA256SUMS.txt) · [Verification, permissions and installation](docs/packaging.md) · [All releases](https://github.com/Valen-Team/open-skydive/releases)
 
 Mac and Windows desktop control is experimental. The extracted Mac app passed practice and session-only connection tests. Keep system protections on if a download is blocked.
 
-<a id="first-run"></a>
+<a id="local"></a>
 
-## Quick start
+## What got faster
 
-| Try this | Command |
-| --- | --- |
-| Change the practice poster | `Use sunset then change title to Cloud Nine` |
-| Point at a control | `Circle Favorite` |
-| Scroll a desktop page | `scroll down`, then `a little more` within 15 seconds |
+| Scenario | Change | Measurement |
+| --- | --- | --- |
+| Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
+| Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |
+| Common requests | `could you scroll down please?`, `find on page`, `next tab` | Local desktop shortcuts skip the model request. Keys still require approval. |
 
-**To stop**, move the mouse during execution or click outside the bar while a review is open. Press **Esc twice within one second** to leave desktop control. A stop cannot undo input already delivered.
+The timings come from isolated Linux X11 tests. The click measurement excludes speech, model time and human decisions. [Data and reproduction steps](docs/performance.md)
+
+<details>
+<summary><b>Local shortcuts, speech and pointer speed</b></summary>
+
+**Local shortcuts** is enabled by default for desktop control. In local mode or with a non-Realtime model selected, exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
+
+Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
+
+**Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. **Stop** cancels the task. Press the waveform separately to end listening.
+
+Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
+
+**Settings → Pointer speed** also affects local speech. **Fast** uses a 320 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+
+</details>
 
 <details>
 <summary><b>Try a desktop action with approval</b></summary>
@@ -67,49 +98,19 @@ After a pause, type a correction or choose **Resume**. Issue a fresh command aft
 
 </details>
 
-<a id="workflows"></a>
-
-## Two desktop demos
-
-**Change a booking before it saves.** In the [opening clip](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4), a synthetic voice selects the morning workshop. Six more people sign up. A click interrupts the pending save, then a typed instruction switches to the 30-seat room. The recorder checks that only the evening booking was written. Local speech, OCR and a final circle annotation all run offline.
-
-**Compare four quotes across windows.** Eight field kits must arrive within two business days for at most $400. The lowest unit price misses the deadline. DeepSeek Flash receives text and positions from local OCR, then fills a second window. The recorder independently checks the result before and after saving.
-
-[![Quote comparison and approval in two windows](docs/media/quotes-en.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4)
-
-**[Watch the 25-second comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4)** · [Full desktop view](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking view](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4)
-
-The winning draft is **Cedar at $387** including delivery (8 × $45 + $27). The app reported 8 actions, 17.70 seconds including approval waits and 10,303 tokens. Other runs can vary.
-
-Both clips use real input events in isolated X11 windows with sample data and scripted approvals. The edits add captions and enlarge the active window and review panel. The looping previews run at 2×. [How the runs were verified](docs/testing.md)
-
-<a id="local"></a>
-
-## Local shortcuts and speech
-
-**Local shortcuts** is enabled by default for desktop control. In local mode or with a non-Realtime model selected, exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
-
-Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
-
-**Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. **Stop** cancels the task. Press the waveform separately to end listening.
-
-Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
-
-**Settings → Pointer speed** also affects local speech. **Fast** uses a 320 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
-
-On the same Linux X11 test, median time from approving a click to the target receiving it fell from **352.3 ms to 58.8 ms**. Both versions hit 12 of 12 targets. This excludes speech and model time. In six synthetic voice samples, Fast ended recognition 150–300 ms earlier. Only two sentences transcribed exactly in either mode.
-
 <a id="privacy"></a>
 
 ## Connect a model and control what it receives
 
-1. From **Practice canvas**, open **Settings → Model connection**. Choose **OpenAI** or **Compatible service**. Enter the API key, model ID and, for a proxy, its HTTPS base URL. Local HTTP is allowed for loopback addresses. An optional second model shares the service and key.
+1. Choose **Connect model** in the desktop preview. **Gemini Live** and **DeepSeek Vision** each need only their own API key. You can also choose OpenAI or a compatible service with a model ID and base URL.
 2. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
 3. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
 
 | Mode | Data sent to the provider |
 | --- | --- |
 | Local commands | None. Optional OCR and local speech run on your computer. |
+| Gemini Live (experimental) | Sends task context and images to Google. With the mic enabled, local speech detection shares speech and brief surrounding audio. Desktop clicks require approval. Optional OCR checks the label locally. |
+| DeepSeek Vision (`deepseek-flash`) | Sends screenshots, instructions and recent actions to DeepSeek. Speech is transcribed locally. |
 | DeepSeek Flash (`deepseek-v4.1-flash`) | Instructions, recent history and text with positions from local OCR, or the canvas controls and text. Desktop use requires Tesseract. |
 | Other model IDs via Responses | Instructions, recent history and a screenshot per decision. |
 | OpenAI Realtime | Sends instructions and streams audio whenever the microphone is on, including silence. Screen images are sampled only during detected speech or an active task. Sampling pauses while awaiting approval. This mode connects directly to OpenAI. Live endpoint testing is pending. |

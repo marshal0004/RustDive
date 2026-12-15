@@ -90,8 +90,17 @@ export class Live {
     }
   }
 
+  wantsFrame() {
+    return !!(
+      this.ready &&
+      !this.closed &&
+      (this.pending || this.speaking) &&
+      this.socket.bufferedAmount <= 600000
+    )
+  }
+
   frame(url) {
-    if (!this.ready || this.socket.bufferedAmount > 600000 || (!this.pending && !this.speaking)) return
+    if (!this.wantsFrame()) return
     if (this.lastFrame === url) return
     const id = 'frame_' + randomUUID().replaceAll('-', '').slice(0, 20)
     if (this.frames.length === 3)

@@ -1,17 +1,17 @@
 // Deterministic commands for offline use. No eval, OS shell or arbitrary key codes.
 import { action } from './actions.mjs'
 
-const point = /(\d{1,4})\s*[,， ]\s*(\d{1,4})/g
+const point = /(-?\d+)\s*[,， ]\s*(-?\d+)/g
 const themes = [
   ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange/i],
   ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea/i],
-  ['forest', /森林|绿色|松绿|绿意|forest|green/i],
+  ['forest', /森林|松林|绿色|松绿|绿意|forest|green/i],
 ]
 
 const shortcuts = [
-  [/^(?:new tab|open a new tab|新建标签页)$/i, 'primary+t'],
-  [/^(?:next tab|下一个标签页)$/i, 'primary+tab'],
-  [/^(?:previous tab|上一个标签页)$/i, 'primary+shift+tab'],
+  [/^(?:new tab|open a new tab|(?:新建(?:一个)?|打开(?:一个)?新)标签页)$/i, 'primary+t'],
+  [/^(?:(?:go to (?:the )?)?next tab|(?:切换到)?下一个标签页)$/i, 'primary+tab'],
+  [/^(?:(?:go to (?:the )?)?previous tab|(?:切换到)?上一个标签页)$/i, 'primary+shift+tab'],
   [/^(?:reopen (?:closed )?tab|恢复标签页)$/i, 'primary+shift+t'],
   [/^(?:bold(?: the selection)?|加粗)$/i, 'primary+b'],
   [/^(?:italic|斜体)$/i, 'primary+i'],
@@ -19,12 +19,54 @@ const shortcuts = [
   [/^(?:select all|全选)$/i, 'primary+a'],
   [/^(?:undo|撤销)$/i, 'primary+z'],
   [/^(?:redo|重做)$/i, 'primary+shift+z'],
-  [/^(?:find|查找)$/i, 'primary+f'],
-  [/^(?:scroll to (?:the )?top|回到顶部)$/i, 'home'],
-  [/^(?:scroll to (?:the )?bottom|滚到底部)$/i, 'end'],
-  [/^(?:page up|上一页)$/i, 'pageup'],
-  [/^(?:page down|下一页)$/i, 'pagedown'],
+  [
+    /^(?:find(?: on (?:this |the )?page)?|search (?:this |the )?page|查找|(?:在)?(?:本页|网页|页面)内?查找)$/i,
+    'primary+f',
+  ],
+  [/^(?:scroll to (?:the )?top|(?:回到|滚到|滚动到)(?:页面)?顶部)$/i, 'home'],
+  [/^(?:scroll to (?:the )?bottom|(?:滚到|滚动到)(?:页面)?底部)$/i, 'end'],
+  [/^(?:page up|上一页|向上翻页)$/i, 'pageup'],
+  [/^(?:page down|下一页|向下翻页)$/i, 'pagedown'],
 ]
+// Only strip known request forms. Match the entire remaining command so
+// trailing conditions, changes of mind and multi-step requests cannot match.
+export function shortcut(text) {
+  const raw = text.trim()
+  if (
+    /[?？]$/.test(raw) &&
+    !/^(?:(?:could|can|would) you |please |能不能|可以|能否|请|麻烦|帮我)|(?:please|好吗|可以吗)[?？]$/i.test(
+      raw,
+    )
+  )
+    return null
+  const s = raw
+    .replace(/^(?:could|can|would) you (?:please )?|^please[ ,]+/i, '')
+    .replace(/^(?:能不能|可以|能否)?(?:请|麻烦你?)?(?:帮我)?\s*/, '')
+    .replace(/(?:,? please|好吗|可以吗|一下)?[。.!！?？]?$/i, '')
+    .trim()
+  const key = shortcuts.find(([pattern]) => pattern.test(s))
+  if (key) return { name: 'key', key: key[1] }
+  if (/^(?:清除标注|清空标注|clear marks)$/i.test(s)) return { name: 'clear' }
+  const dir =
+    /^(?:scroll (?:the page )?(up|down)|(?:把页面)?[向往]([上下])滚动?)(?:\s*(?:(-?\d+)(?:\s*(?:px|pixels?|像素))?|(一点点?|一小段|a (?:little|bit))))?$/i.exec(
+      s,
+    )
+  if (!dir) return null
+  const distance = Number(dir[3] ?? (dir[4] ? 200 : 380))
+  if (distance < 0) throw Error('滚动距离不能为负数')
+  return { name: 'scroll', dy: /^(up|上)$/i.test(dir[1] ?? dir[2]) ? -distance : distance }
+}
+
+function unquoted(text) {
+  return text.replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, '""')
+}
+
+export function withdrawn(text) {
+  return /(?:算了|等等|先别|不要|别点|别动|别滚|取消|停一下|先停|\b(?:never ?mind|do not|don['’]t|cancel|hold on|stop|actually no)\b)/i.test(
+    unquoted(text),
+  )
+}
+
 function unquote(value) {
   return value
     .replace(/^"([^"]*)"$/, '$1')
@@ -33,8 +75,10 @@ function unquote(value) {
 }
 function single(text, anchors) {
   const s = text.trim().replace(/[。！!]+$/, '')
-  const shortcut = shortcuts.find(([pattern]) => pattern.test(s))
-  if (shortcut) return [{ name: 'key', key: shortcut[1] }]
+  const fast = shortcut(s)
+  if (fast) return [fast]
+  if (withdrawn(s) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that)\b/i.test(unquoted(s)))
+    throw Error('指令包含撤回或条件，请明确要执行的操作')
   const points = [...s.matchAll(point)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
   const [p, end] = points
   const color = /红|red/i.test(s)
@@ -44,7 +88,7 @@ function single(text, anchors) {
       : /黄|橙|amber/i.test(s)
         ? 'amber'
         : 'blue'
-  if (/^(清除标注|清空标注|clear(?: marks)?)$/i.test(s)) return [{ name: 'clear' }]
+  if (/^clear$/i.test(s)) return [{ name: 'clear' }]
   if (/^(输入|type )/i.test(s))
     return [{ name: 'type', text: unquote(text.trim().replace(/^(输入|type )\s*/i, '')) }]
   if (/^(按下|按|key |press )/i.test(s)) {
@@ -54,17 +98,17 @@ function single(text, anchors) {
       .replace(/^(cmd|ctrl|command)\+/, 'primary+')
     return [{ name: 'key', key: { 回车: 'enter', 空格: 'space', 退格: 'backspace' }[key] || key }]
   }
-  if (/^(滚动|向[上下]滚|scroll)/i.test(s)) {
-    const mag = Number(s.match(/\d+/)?.[0] ?? 380)
-    return [{ name: 'scroll', dy: /上|up|-/i.test(s) ? -mag : mag }]
-  }
-  if (/^(等待|wait)/i.test(s)) return [{ name: 'wait', ms: Number(s.match(/\d+/)?.[0] ?? 600) }]
+  const wait = /^(?:等待|wait)(?:\s*(\d+)(?:\s*(?:ms|毫秒))?)?$/i.exec(s)
+  if (wait) return [{ name: 'wait', ms: Number(wait[1] ?? 600) }]
+  if (/^(滚动|[往向][上下]滚|scroll)/i.test(s)) throw Error('请指定向上或向下滚动')
   if (!anchors && (!p || /["“「]/.test(s))) {
     const found = s.match(
       /^(click |double[ -]?click |right[ -]?click |circle |mark |highlight |point to |圈出|标注|点击|单击|双击|右击)\s*(.+)$/i,
     )
     if (found) {
-      const label = unquote(found[2].trim())
+      const raw = found[2].trim()
+      const label = unquote(raw)
+      if (label === raw && /["“”「」]/.test(raw)) throw Error('请提供简短的控件文字')
       if (!label || label.length > 90) throw Error('请提供简短的控件文字')
       const gesture = /^double|双击/i.test(found[1])
         ? 'doubleClick'
@@ -80,10 +124,19 @@ function single(text, anchors) {
         { name: 'mark', x: 500, y: 500, shape: 'label', label: s.replace(/^(label |标签)\s*/i, ''), color },
       ]
   }
-  if (p && end && /^(拖|drag|箭头|画箭头|arrow)/i.test(s)) {
+  // Replacing each whole pair with a placeholder lets us check every
+  // character around the coordinates, even when shortcuts are disabled.
+  const shape = s.replace(point, '#')
+  if (
+    points.length === 2 &&
+    /^(?:拖动?|drag|箭头|画箭头|arrow)\s*(?:从|from )?\s*#\s*(?:到|至|to|->|\s)\s*#$/i.test(shape)
+  ) {
     return [{ name: /拖|drag/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
   }
-  if (p && /^(点|双击|右击|移|click|double|right|move)/i.test(s)) {
+  if (
+    points.length === 1 &&
+    /^(?:点击?|单击|双击|右击|移动?到?|click|double[ -]?click|right[ -]?click|move(?: to)?)\s*#$/i.test(shape)
+  ) {
     const name = /^移|^move/i.test(s)
       ? 'move'
       : /^双|^double/i.test(s)
@@ -93,6 +146,8 @@ function single(text, anchors) {
           : 'click'
     return [{ name, ...p }]
   }
+  if (p && /^(?:拖|drag|点|单击|双击|右击|移|click|double|right|move)/i.test(s))
+    throw Error('请明确给出坐标，不要添加其他条件')
   const mark = /圈|标注|标出|指出|哪里|怎么|circle|highlight|mark|where|show me/i.test(s)
   if (mark && p) {
     return [

@@ -147,3 +147,83 @@ test('multi-action model loops stop before a third identical batch', async () =>
   assert.match(session.state.text, /重复/)
   assert.equal(actions.length, 4)
 })
+
+test('offline fallback rejects withdrawn, conditional and malformed commands before dispatch or review', async () => {
+  for (const quick of [true, false])
+    for (const fastClicks of [true, false]) {
+      const { session, actions, states } = harness({}, { desktop: true, localOcr: true, quick, fastClicks })
+      for (const text of [
+        '向下滚动，等等，先别动',
+        '向下滚动，如果菜单已经打开',
+        'scroll down if the menu is open',
+        '点击 500,500，算了，先别点',
+        'click 500,500 if the menu is open',
+        'click 500,500 or 300,300',
+        '向下滚动；点击 500,500，只在菜单打开时',
+        '拖动 10,10 到 50,50，还是不要了',
+        'scroll down; click 200,400 now',
+        'click 500,500 then cancel',
+        'click -4,10',
+      ]) {
+        await session.submit(text)
+        assert.ok(['idle', 'error'].includes(session.state.phase), text)
+        assert.deepEqual(actions, [], text)
+        assert.equal(
+          states.some((s) => s.phase === 'review'),
+          false,
+          text,
+        )
+      }
+    }
+})
+
+test('withdrawal cancels older reviews and never treats quoted literals as commands', async () => {
+  const { session, actions } = harness({}, { desktop: true })
+  const pending = session.submit('click 100,100')
+  const stale = session.state.id
+  await session.submit('点击 500,500，算了，先别点')
+  session.review(stale, true)
+  await pending
+  assert.equal(session.state.phase, 'idle')
+  assert.deepEqual(actions, [])
+  for (const [prompt, literal] of [
+    ['输入“不要点击”', '不要点击'],
+    ['type "wait; then cancel if needed"', 'wait; then cancel if needed'],
+  ]) {
+    const task = session.submit(prompt)
+    assert.equal(session.state.phase, 'review')
+    session.review(session.state.id, true)
+    await task
+    assert.deepEqual(actions.pop(), { name: 'type', text: literal })
+  }
+})
+
+test('offline grammar keeps practice suggestions and complete multi-step commands', () => {
+  const anchors = { forest: { x: 10, y: 20 }, title: { x: 40, y: 50 } }
+  assert.deepEqual(planLocal('把配色换成松林', anchors)[0], { name: 'click', ...anchors.forest })
+  assert.equal(planLocal('换成松林，然后把标题改成 远山', anchors)[3].text, '远山')
+  assert.deepEqual(planLocal('move 10,20; wait 200; drag 10,20 to 30,40').slice(0, -1), [
+    { name: 'move', x: 10, y: 20 },
+    { name: 'wait', ms: 200 },
+    { name: 'drag', x: 10, y: 20, x2: 30, y2: 40 },
+  ])
+})
+
+test('an explicit model wait is not followed by another fixed observation delay', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let rounds = 0
+  const { session } = harness(
+    { plan: () => (++rounds === 1 ? [{ name: 'wait', ms: 100 }] : [done]) },
+    { mode: 'vision' },
+  )
+  const pending = session.submit('observe again')
+  await new Promise((resolve) => setImmediate(resolve))
+  t.mock.timers.tick(99)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(rounds, 1)
+  t.mock.timers.tick(1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(rounds, 2)
+  await pending
+  assert.equal(session.state.phase, 'done')
+})

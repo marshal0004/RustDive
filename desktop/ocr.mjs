@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { ocrTarget } from '../src/actions.mjs'
 
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
@@ -65,6 +66,36 @@ export function mergeBoxes(sparse, page) {
 export async function recognize(image, signal, language = 'eng') {
   const [sparse, page] = await Promise.all(['11', '3'].map((mode) => scan(image, signal, language, mode)))
   return mergeBoxes(sparse, page)
+}
+
+// Always capture a new, masked frame. Only the most recent frame's digest and
+// OCR output may survive for a few seconds. Never reuse a model plan or a click.
+export function createOcrReader(read = recognize, ttl = 3500) {
+  let generation = 0,
+    last,
+    timer
+  function clear() {
+    ++generation
+    last = null
+    clearTimeout(timer)
+  }
+  async function scan(image, signal, language = 'eng') {
+    signal.throwIfAborted()
+    const digest = createHash('sha256').update(image).digest('hex')
+    if (last?.digest === digest && last.language === language && performance.now() < last.until)
+      return last.boxes
+    clear()
+    const turn = generation
+    const boxes = await read(image, signal, language)
+    signal.throwIfAborted()
+    if (turn === generation) {
+      last = { digest, language, boxes, until: performance.now() + ttl }
+      timer = setTimeout(clear, ttl)
+      timer.unref()
+    }
+    return boxes
+  }
+  return { scan, clear }
 }
 
 function scan(image, signal, language, mode) {

@@ -8,6 +8,7 @@ import { openMic, endMic, endCapture, getFrame } from './media.mjs'
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const native = window.sky
+const practiceHint = $('hint').textContent
 let caps = {},
   cfg = { ...defaults },
   phase = 'idle',
@@ -65,6 +66,18 @@ async function call(op, data) {
 
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
+  const demo = cfg.mode === 'local' && !cfg.desktop && !cfg.guide
+  $('runDemo').hidden = !demo
+  $('runDemo').disabled = active || micOn
+  $('connectLabel').hidden = !native || cfg.mode !== 'local'
+  $('guideDesktop').hidden = !native || cfg.desktop
+  $('hint').textContent = t(
+    demo
+      ? practiceHint
+      : cfg.guide
+        ? '只标注已开启。试试“圈出收藏按钮”。'
+        : '在这里试用语音或文字指令，操作仅作用于这张海报。',
+  )
   $('stop').hidden = !active
   $('submit').hidden = active && !field.value.trim()
   $('submit').disabled = !field.value.trim() || (cfg.mode === 'live' && !liveReady)
@@ -77,11 +90,13 @@ function refresh() {
       ? '正在聆听…'
       : active
         ? '输入新的指令以调整…'
-        : native
-          ? '说出或输入你想做的事…'
-          : en
-            ? 'Type a command…'
-            : '输入你想做的事…',
+        : cfg.desktop && cfg.mode === 'local' && cfg.guide
+          ? '试试“圈出 500,500 中心”'
+          : native
+            ? '说出或输入你想做的事…'
+            : en
+              ? 'Type a command…'
+              : '输入你想做的事…',
   )
 }
 
@@ -124,12 +139,30 @@ function report(e) {
   render({ phase: 'error', text: e.message || String(e) })
 }
 
+function modeChoice(settings) {
+  if (settings.mode === 'live' && settings.liveProvider === 'gemini') return 'gemini'
+  if (settings.mode === 'vision' && ['alternate', 'deepseek'].includes(settings.modelSlot))
+    return settings.modelSlot
+  return settings.mode
+}
+
+function visionProfile(choice) {
+  if (choice === 'vision') return caps
+  if (choice === 'alternate' || choice === 'deepseek') return caps[choice]
+}
+
 function configure(settings) {
   cfg = settings
   document.body.classList.toggle('desktop', cfg.desktop)
-  const selected = cfg.modelSlot === 'alternate' ? caps.alternate : caps
+  const choice = modeChoice(cfg)
   $('model').textContent =
-    cfg.mode === 'vision' ? selected.model : cfg.mode === 'live' ? 'Realtime' : t('本地模式')
+    cfg.mode === 'vision'
+      ? visionProfile(choice).model
+      : choice === 'gemini'
+        ? caps.gemini.model
+        : choice === 'live'
+          ? 'OpenAI Realtime'
+          : t('本地模式')
   $('model').title = $('model').textContent
   $('scope').textContent =
     (cfg.region ? t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : t('主屏幕')) +
@@ -150,23 +183,30 @@ function configure(settings) {
 function notice() {
   const desktop = $('target').value === 'desktop'
   const mode = $('mode').value
-  const model = mode === 'alternate' ? caps.alternate : mode === 'vision' ? caps : null
+  const model = visionProfile(mode)
+  const realtime = mode === 'live' || mode === 'gemini'
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
-  $('quickBox').hidden = !desktop || mode === 'live'
-  $('ocrBox').hidden = !desktop || mode !== 'local'
+  $('quickBox').hidden = !desktop || realtime
+  $('voiceBox').hidden = !native || cfg.desktop || realtime
+  $('voiceNote').hidden = $('voiceBox').hidden || caps.voice
+  $('ocrBox').hidden = !desktop || (mode !== 'local' && mode !== 'gemini')
   $('regionBox').hidden = !desktop
   $('fullScreen').hidden = !region
   $('regionLabel').textContent = region ? region.width + ' × ' + region.height : t('整个主屏')
   $('preferences').hidden = mode === 'local'
-  $('fastBox').hidden = !desktop || $('guide').checked
+  $('fastClicks').disabled = mode === 'gemini'
+  $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   const parts = []
-  if (desktop)
+  if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
+  else if (desktop)
     parts.push(
       en
         ? 'Move the mouse to take over. Press Esc twice in one second to exit desktop control.'
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
   if (model) {
+    const endpoint = mode === 'deepseek' ? model.endpoint : caps.endpoint
+    const recipient = mode === 'deepseek' ? 'DeepSeek (' + endpoint + ')' : endpoint
     if (model.textOnly) {
       const data = desktop
         ? en
@@ -177,8 +217,8 @@ function notice() {
           : '练习画布的控件与文字'
       parts.push(
         en
-          ? 'Sends ' + data + ', instructions and recent actions to ' + caps.endpoint + '. No images.'
-          : '将' + data + '、指令和近期操作发给 ' + caps.endpoint + '。不发送图片。',
+          ? 'Sends ' + data + ', instructions and recent actions to ' + endpoint + '. No images.'
+          : '将' + data + '、指令和近期操作发给 ' + endpoint + '。不发送图片。',
       )
     } else {
       parts.push(
@@ -186,17 +226,28 @@ function notice() {
           ? 'Each step sends a screenshot of ' +
               area +
               ', instructions and recent actions to ' +
-              caps.endpoint +
+              recipient +
               '. Speech is transcribed locally.'
-          : '每轮会向 ' + caps.endpoint + ' 发送' + area + '的截图、指令和近期操作。语音在本机转写。',
+          : '每轮会向 ' + recipient + ' 发送' + area + '的截图、指令和近期操作。语音在本机转写。',
       )
     }
-    if (caps.endpoint?.startsWith('http:'))
+    if (endpoint?.startsWith('http:'))
       parts.push(
         en
           ? 'Unencrypted HTTP. Only test non-sensitive data on a trusted network.'
           : '当前使用明文 HTTP，仅在可信网络测试非敏感内容。',
       )
+  } else if (mode === 'gemini') {
+    parts.push(
+      en
+        ? 'Google Gemini Live receives instructions, recent actions and images of ' +
+            area +
+            ' during speech or tasks. With the mic on, local speech detection triggers audio sharing, including brief surrounding sounds.'
+        : '讲话或执行任务时，会向 Google Gemini Live 发送指令、近期操作和' +
+            area +
+            '画面。开麦后，本机检测到讲话才发送音频，包含讲话前后的短暂环境声。',
+    )
+    if (desktop && !$('guide').checked) parts.push(t('语音控制仍在测试中，桌面单击需要确认。'))
   } else if (mode === 'live') {
     parts.push(
       en
@@ -220,13 +271,21 @@ function notice() {
         : '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。',
     )
   }
+  if (mode === 'gemini' || mode === 'deepseek')
+    parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
   if (!$('fastBox').hidden && $('fastClicks').checked)
     parts.push(
       en
         ? 'Unreviewed clicks may submit or delete data. OCR clicks still require approval.'
         : '免确认点击可能意外提交或删除数据。按 OCR 文字点击仍需确认。',
     )
-  if (!$('ocrBox').hidden && $('localOcr').checked)
+  if (desktop && mode === 'gemini' && $('localOcr').checked)
+    parts.push(
+      en
+        ? 'Local OCR requires Tesseract. Clicks must match one visible label, checked again before execution.'
+        : '需安装 Tesseract。点击只允许匹配唯一可见的文字，执行前再次核对。',
+    )
+  else if (!$('ocrBox').hidden && $('localOcr').checked)
     parts.push(
       en
         ? 'Tesseract reads a local screen capture to find one exact text match. Try “circle Save note”.'
@@ -246,7 +305,7 @@ function notice() {
     )
   $('notice').textContent = parts.join(' ')
   $('apply').textContent =
-    model && !model.textOnly
+    (model && !model.textOnly) || realtime
       ? desktop
         ? en
           ? 'Allow screenshots & control'
@@ -255,6 +314,7 @@ function notice() {
           ? 'Allow canvas screenshots'
           : '允许画布截图'
       : t(desktop ? '开启主屏控制' : mode === 'local' ? '应用' : '同意并启用')
+  if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 
 function showSettings(desktop = cfg.desktop) {
@@ -265,15 +325,13 @@ function showSettings(desktop = cfg.desktop) {
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
   region = cfg.region ?? null
-  $('mode').value = cfg.mode === 'vision' && cfg.modelSlot === 'alternate' ? 'alternate' : cfg.mode
+  $('mode').value = modeChoice(cfg)
   $('speed').value = cfg.speed
   $('instructions').value = cfg.instructions
   $('guide').checked = cfg.guide
   $('localOcr').checked = !!cfg.localOcr
   $('quick').checked = cfg.quick !== false
   $('modelHelp').hidden = !native || cfg.desktop
-  $('voiceBox').hidden = !native || cfg.desktop
-  $('voiceNote').hidden = !native || cfg.desktop || caps.voice
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   notice()
@@ -397,7 +455,6 @@ if (native) {
   $('computer').hidden = true
   $('mic').hidden = true
   $('target').disabled = true
-  $('hint').textContent = t('在这里试用文字指令，操作仅作用于这张海报。')
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.repeat) {
       closeSettings()
@@ -414,6 +471,12 @@ function refreshModels() {
   const label = (profile) => (profile.textOnly ? 'OCR · ' : en ? 'Vision · ' : '视觉 · ') + profile.model
   primary.textContent = caps.vision ? label(caps) : t('视觉模型')
   if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
+  for (const provider of ['deepseek', 'gemini']) {
+    const option = $('mode').querySelector('[value=' + provider + ']')
+    option.hidden = option.disabled = !caps[provider]
+    if (caps[provider])
+      option.textContent = provider === 'deepseek' ? label(caps.deepseek) : 'Live · ' + caps.gemini.model
+  }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
   $('modelStatus').textContent =
@@ -433,7 +496,7 @@ function refreshModels() {
             ? en
               ? 'This session'
               : '仅本次'
-            : caps.vision
+            : caps.vision || caps.live || caps.deepseek || caps.gemini
               ? en
                 ? 'From environment'
                 : '来自环境配置'
@@ -470,10 +533,15 @@ refreshModels()
 if (native) {
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
-    const proxy = $('provider').value === 'proxy'
-    $('baseLabel').hidden = $('baseUrl').hidden = !proxy
+    const provider = $('provider').value
+    const proxy = provider === 'proxy'
+    const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
+    $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !proxy
     $('baseUrl').required = proxy
-    $('modelId').value = proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini'
+    if (!proxy) $('baseUrl').value = ''
+    $('modelId').value = fixedModel || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
+    $('modelId').readOnly = !!fixedModel
+    $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled = !!fixedModel
     $('secondModel').value = $('apiKey').value = ''
   }
   $('providerForm').oninput = () => {
@@ -517,7 +585,9 @@ if (native) {
       configure(caps.settings)
       showSettings(desktop)
       region = selection
-      $('mode').value = op === 'clearConnection' ? 'local' : 'vision'
+      // A saved connection exposes one provider only. Keep the session local until explicit consent.
+      $('mode').value =
+        op === 'clearConnection' ? 'local' : caps.gemini ? 'gemini' : caps.deepseek ? 'deepseek' : 'vision'
       notice()
       $('mode').focus()
     } catch (e) {
@@ -567,17 +637,19 @@ field.oninput = refresh
 $('apply').onclick = async () => {
   $('apply').disabled = true
   try {
+    const choice = $('mode').value
     await call('configure', {
       region,
       localOcr: $('localOcr').checked,
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
-      mode: $('mode').value === 'alternate' ? 'vision' : $('mode').value,
-      modelSlot: $('mode').value === 'alternate' ? 'alternate' : 'primary',
+      mode: visionProfile(choice) ? 'vision' : choice === 'gemini' ? 'live' : choice,
+      modelSlot: choice === 'alternate' || choice === 'deepseek' ? choice : 'primary',
+      liveProvider: choice === 'gemini' ? 'gemini' : 'openai',
       speed: $('speed').value,
       instructions: $('instructions').value,
       guide: $('guide').checked,
-      fastClicks: $('fastClicks').checked,
+      fastClicks: choice !== 'gemini' && $('fastClicks').checked,
     })
   } catch (e) {
     closeSettings()
@@ -587,7 +659,37 @@ $('apply').onclick = async () => {
   }
 }
 for (const id of ['mode', 'target', 'guide', 'fastClicks', 'localOcr', 'quick']) $(id).onchange = notice
-for (const id of ['config', 'more', 'connection']) $(id).onclick = () => showSettings()
+for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
+$('connection').onclick = () => {
+  if (!native || cfg.desktop) return showSettings()
+  if (!settingsOpen) showSettings()
+  $('modelHelp').open = true
+  const control = $('unlockConnection').hidden ? $('provider') : $('unlockConnection')
+  control.focus()
+  $('modelHelp').scrollIntoView({ block: 'nearest' })
+}
+$('guideDesktop').onclick = () => {
+  if (!native || cfg.desktop) return
+  if (!settingsOpen) showSettings(true)
+  $('target').value = 'desktop'
+  $('mode').value = 'local'
+  $('guide').checked = true
+  $('localOcr').checked = $('fastClicks').checked = false
+  $('modelHelp').open = false
+  notice()
+  $('guide').focus()
+  $('apply').scrollIntoView({ block: 'nearest' })
+}
+$('runDemo').onclick = () => {
+  if ($('runDemo').hidden || $('runDemo').disabled || cfg.desktop || cfg.mode !== 'local') return
+  closeSettings()
+  const sunset = document.querySelector('.poster').dataset.theme !== 'dusk'
+  const theme = t(sunset ? '把配色换成日落' : '把配色换成森林')
+  const title = t(sunset ? '把标题改成 Golden Hour' : '把标题改成 Pine Trails')
+  const prompt = [theme, title, t('圈出收藏按钮')].join(en ? ' then ' : '，然后')
+  // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
+  call('submit', prompt).catch(report)
+}
 $('computer').onclick = () => showSettings(true)
 $('crop').onclick = async () => {
   $('crop').disabled = true
