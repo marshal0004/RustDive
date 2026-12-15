@@ -25,21 +25,23 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 
 Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
-## Reproduce the two v0.2.0 recordings
+## Reproduce the two v0.3.0 desktop workflows
 
 The recorder opens a private workspace with two editable test windows. It enters prompts, handles the approval UI and creates a physical takeover event with xdotool. The app sends the pointer and keyboard events to the form. The script reads the resulting local storage in a fresh profile. The fixtures do not submit anything to an external service.
+
+The [full workshop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) and [full quote comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) preserve the desktop view. The 1600 × 900 edits use crops from these captures, explanatory text and transition tones. The comparison ends with a short hold on the verified draft. Only the animated README previews run at 2×.
 
 Use an empty 1440 × 900 Xvfb display with a compositor, xdotool, Tesseract with English data, an English locale and FFmpeg with x11grab, libx264 and Flite. Install the speech model with `npm run voice:install`. Run from the repository root.
 
 ```sh
 mkdir -p out
 ffmpeg -f lavfi -i 'flite=text=Click morning slot:voice=rms' \
-  -af 'adelay=500,apad=pad_dur=3' -ar 16000 -ac 1 out/agenda.wav
+  -af 'adelay=500,apad=pad_dur=3,atempo=0.94' -ar 16000 -ac 1 out/agenda.wav
 xvfb-run -a -s "-screen 0 1440x900x24" sh -c \
   'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY npm run demo:workflow -- agenda'
 ```
 
-The **agenda** test connects this synthetic WAV to Electron's fake microphone. It checks that the morning slot is selected, takes over while Save is awaiting approval, verifies that the first draft was never written, then checks the saved evening slot and title. To include the speech track in the silent screen recording, align the WAV to the microphone event.
+The **agenda** test connects this synthetic WAV to Electron's fake microphone. It checks that the morning slot is selected, takes over while Save is awaiting approval, verifies that the first draft was never written, then checks the saved evening slot and title. The attendance counter rises from 10 to 18 just before takeover. The last local shortcut circles the evening button by its normalized coordinates. The test verifies the circle center against the button bounds. The synthetic audio is a controlled example. Some voices and speaking rates failed to match the button in our other attempts. Set `SKYDIVE_TEST_WAV` to use a different test WAV, and use that same file for the mix. To include the speech track in the silent screen recording, align the WAV to the microphone event.
 
 ```sh
 delay=$(node -p "require('./out/workflows/agenda-run.json').events.find(e => e.event==='microphone').ms")
@@ -57,7 +59,7 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c \
 
 The verifier reads every quote from the source table independently of OCR. It computes eight units plus one shipping fee, excludes totals above USD 400 and lead times over two days, and chooses the cheapest remaining offer. Before approving the save it checks the vendor, total, calculation terms and lead time. It checks the saved record again after the run. These fixture-specific assertions are part of the recorder. In ordinary use, review the form yourself. OCR, speech recognition and provider responses can vary. A raw recording may exist even when a check fails. Require a successful exit and a fresh `*-run.json` with a verified event.
 
-The released quote recording shows **8 actions in 19.92 seconds** from task start through final observation, including scripted approval time. Eight responses reported 11,489 input and 219 output tokens. The video also shows the prompt and final report. These are measurements from one successful run. During development an earlier run selected an incorrect vendor. The recorder now checks the draft before approving Save. The agenda recording uses no model API.
+The released quote recording shows **8 actions in 17.70 seconds** from task start through final observation, including scripted approval time. The app reported 10,303 tokens across the workflow. The video also shows the prompt and final report. These are measurements from one successful run. During development an earlier run selected an incorrect vendor. The recorder now checks the draft before approving Save. The agenda recording uses no model API.
 
 ## Additional regression checks
 

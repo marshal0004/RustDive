@@ -1,39 +1,89 @@
-<div align="center">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
+    <img src="docs/media/wordmark.svg" width="420" alt="Open Skydive">
+  </picture>
+</p>
 
-# Open Skydive
+<p align="center"><strong>Tell your desktop what to do. Take over with a click.</strong><br>Select an area, point out a control or fill a form across windows. Review clicks and typing before they run.</p>
 
-**Give a command by voice or text, check the target on screen and take over at any time.**
+<p align="center">
+  <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.3.0"><img src="https://img.shields.io/badge/download-v0.3.0-3067ED?style=flat&amp;labelColor=1E232C" alt="Download v0.3.0"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-3067ED?style=flat&amp;labelColor=1E232C" alt="macOS, Windows, Linux"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive.html"><img src="https://img.shields.io/badge/offline-try%20the%20canvas-187967?style=flat&amp;labelColor=1E232C" alt="Offline practice canvas"></a>
+</p>
 
-[**Downloads**](https://github.com/Valen-Team/open-skydive/releases/latest) · [**Compare quotes ↗**](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/quotes.mp4) · [**Change an agenda ↗**](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/agenda.mp4) · [**简体中文**](README.zh-CN.md)
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a><br>
+  <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#first-run">Quick start</a> &nbsp;·&nbsp; <a href="#workflows">Demos</a> &nbsp;·&nbsp; <a href="#privacy">Models &amp; privacy</a> &nbsp;·&nbsp; <a href="docs/performance.md">Benchmarks</a> &nbsp;·&nbsp; <a href="#build">Build</a>
+</p>
 
-</div>
+<p align="center">
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><img src="docs/media/workshop-en.gif" width="880" alt="Voice selects a time. A click pauses the first save and the workshop moves to a larger room."></a>
+  <br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><strong>▶ Change the booking · 26 s</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4">▶ Compare four quotes · 25 s</a>
+</p>
 
-## Install
+<a id="download"></a>
 
-This guide covers **0.3.0**. Open [GitHub Releases](https://github.com/Valen-Team/open-skydive/releases) and check the version and **Assets** list. Choose one download for your computer. The desktop packages include Electron. You can start with text, without an account, API key, microphone or speech download.
+## Download
 
-| Computer | Download and open | Before you start |
+Start with the offline canvas if you want to try a command before installing. Desktop packages include the runtime. Local text commands need no account or API key.
+
+| Platform | Get v0.3.0 | What to expect |
 | --- | --- | --- |
-| macOS · Apple silicon (arm64) | Open the `.dmg` and drag **Open Skydive** to **Applications**, or run the `.pkg` installer. | The app has an ad hoc signature only. There is no Developer ID signature or notarization. macOS may block installation or launch. |
-| Windows · x64 | Run the `.exe` installer under your own account. Open **Open Skydive** from the Start menu. | The installer is unsigned. The Win32 driver has automated tests with simulated input. Installation and desktop control have **not been tested on live Windows**. |
-| Debian or Ubuntu · x64 | Open the `_amd64.deb` file with your package installer. Launch **Open Skydive** from the applications menu. | Use an X11 session for desktop control. On Wayland, use the practice canvas. |
-| Linux · x64 portable | Extract `open-skydive-linux-x64.tar.gz`, keep the files together and run `./open-skydive` inside the folder as your regular desktop user. | Requires glibc, Electron system libraries and working Chromium sandbox support. [Portable setup](docs/packaging.md) |
-| Browser | Open `open-skydive.html` locally. | The offline canvas accepts typed commands and changes only the poster. |
+| macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
+| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and simulated input checked. Live installation and control remain untested. |
+| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive_0.3.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
+| Browser | [Offline HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive.html) | Open locally. Type commands on a poster without sharing your desktop. |
 
-**Check your download.** Compare the file's SHA-256 digest with the matching `.sha256` from the same release. This catches a mismatched or damaged file. It does not verify the publisher. If your system blocks the app or you are unsure of the source, keep security protections enabled and try the [offline canvas from v0.3.0](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/open-skydive.html).
+[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/SHA256SUMS.txt) · [Verification, permissions and installation](docs/packaging.md) · [All releases](https://github.com/Valen-Team/open-skydive/releases)
 
-## Try it safely
+Mac and Windows desktop control is experimental. The extracted Mac app passed practice and session-only connection tests. Keep system protections on if a download is blocked.
 
-1. **Change the poster.** In **Practice canvas**, type `Use sunset then change title to Cloud Nine`, then `Circle Favorite`. The poster is the only target.
-2. **Mark a real window.** Open a test document. Choose **Control desktop → Select area** and drag around part of your primary display. Keep **Local commands**, turn on **Guide only** and enable desktop control. Try `mark 500,500`. Each axis runs from 0 to 1000 within your selection.
-3. **Find a label.** To try `circle "Save note"`, make that label visible and enable **Find labels with local OCR**. This needs Tesseract on your PATH with English language data. For Chinese, also install Simplified Chinese data and set `SKYDIVE_OCR_LANG=eng+chi_sim` before launch.
-4. **Approve an action.** Turn off **Guide only** and try `click "Save note"` in your test document. Verify the highlighted target before pressing **Approve**. Local commands can also run a sequence such as `click "Enter title" then type "Practical Color Theory"`.
+<a id="first-run"></a>
 
-**Take over.** Move the mouse during execution to pause. While a review is open, click outside the control bar. Type a correction or choose **Resume**. If a click was interrupted, issue a fresh command. Press **Esc twice within one second** to exit desktop control. Stopping cannot undo input already delivered.
+## Quick start
+
+| Try this | Command |
+| --- | --- |
+| Change the practice poster | `Use sunset then change title to Cloud Nine` |
+| Point at a control | `Circle Favorite` |
+| Scroll a desktop page | `scroll down`, then `a little more` within 15 seconds |
+
+**To stop**, move the mouse during execution or click outside the bar while a review is open. Press **Esc twice within one second** to leave desktop control. A stop cannot undo input already delivered.
+
+<details>
+<summary><b>Try a desktop action with approval</b></summary>
+
+1. **Mark a real window.** Open a test document. Choose **Control desktop → Select area** and drag around part of your primary display. Keep **Local commands**, turn on **Guide only** and enable desktop control. Try `mark 500,500`. Each axis runs from 0 to 1000 within your selection.
+2. **Find a label.** To try `circle "Save note"`, make that label visible and enable **Find labels with local OCR**. This needs Tesseract on your PATH with English language data. For Chinese, also install Simplified Chinese data and set `SKYDIVE_OCR_LANG=eng+chi_sim` before launch.
+3. **Approve an action.** Turn off **Guide only** and try `click "Save note"` in your test document. Verify the highlighted target before pressing **Approve**. Local commands can also run a sequence such as `click "Enter title" then type "Practical Color Theory"`.
 
 **Check keyboard focus.** The selection limits desktop images, OCR and pointer targets. Keyboard input still goes to the focused window, which can be outside the selection. Without a selection, capture covers the primary display. On macOS, grant Accessibility for input, Screen Recording for capture and microphone access for speech only when needed.
 
 Typing, keyboard shortcuts, drags, double-clicks, right-clicks and OCR clicks always require desktop approval. Leave **Skip review for ordinary clicks** off to review ordinary clicks too. For OCR clicks the app checks for a unique match again after moving the pointer. A missing, duplicated or displaced label can cancel the click. These checks can still miss a screen change.
+
+After a pause, type a correction or choose **Resume**. Issue a fresh command after an interrupted click.
+
+</details>
+
+<a id="workflows"></a>
+
+## Two desktop demos
+
+**Change a booking before it saves.** In the [opening clip](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4), a synthetic voice selects the morning workshop. Six more people sign up. A click interrupts the pending save, then a typed instruction switches to the 30-seat room. The recorder checks that only the evening booking was written. Local speech, OCR and a final circle annotation all run offline.
+
+**Compare four quotes across windows.** Eight field kits must arrive within two business days for at most $400. The lowest unit price misses the deadline. DeepSeek Flash receives text and positions from local OCR, then fills a second window. The recorder independently checks the result before and after saving.
+
+[![Quote comparison and approval in two windows](docs/media/quotes-en.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4)
+
+**[Watch the 25-second comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4)** · [Full desktop view](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking view](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4)
+
+The winning draft is **Cedar at $387** including delivery (8 × $45 + $27). The app reported 8 actions, 17.70 seconds including approval waits and 10,303 tokens. Other runs can vary.
+
+Both clips use real input events in isolated X11 windows with sample data and scripted approvals. The edits add captions and enlarge the active window and review panel. The looping previews run at 2×. [How the runs were verified](docs/testing.md)
+
+<a id="local"></a>
 
 ## Local shortcuts and speech
 
@@ -46,6 +96,10 @@ Try placing the pointer over a scrollable page inside the selection. Submit `scr
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 
 **Settings → Pointer speed** also affects local speech. **Fast** uses a 320 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+
+On the same Linux X11 test, median time from approving a click to the target receiving it fell from **352.3 ms to 58.8 ms**. Both versions hit 12 of 12 targets. This excludes speech and model time. In six synthetic voice samples, Fast ended recognition 150–300 ms earlier. Only two sentences transcribed exactly in either mode.
+
+<a id="privacy"></a>
 
 ## Connect a model and control what it receives
 
@@ -64,21 +118,7 @@ OCR text can contain sensitive information. Use a trusted provider and test data
 
 Expand the task summary for elapsed time, action counts and provider-reported token usage where available. The [in-memory report](src/activity.mjs) is separate from recent conversation history. **Forget history** clears that history. **Clear connection** removes the app's saved connection and restores the launch configuration, which may include environment credentials.
 
-## Watch two desktop workflows from v0.2.0
-
-[![Open Skydive reads four quotes, fills in a decision log in another window and saves a draft](docs/media/quotes.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/quotes.mp4)
-
-**[Compare four suppliers and save a draft · MP4](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/quotes.mp4)**
-
-Which supplier can deliver eight kits within two business days for at most USD 400 including shipping? The cheapest offer misses the deadline. Local OCR reads the table. DeepSeek Flash uses the text and positions to fill a decision log in a second window. The draft selects **Cedar at USD 387** (8 × 45 + 27 shipping). This run took 19.92 seconds including approval time, with 8 actions, 8 model requests and 11,708 provider-reported tokens.
-
-[![A spoken command selects the morning slot. A takeover interrupts the first save and a new instruction moves the workshop to the evening.](docs/media/agenda.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/agenda.mp4)
-
-**[Interrupt a save and change the time · MP4](https://github.com/Valen-Team/open-skydive/releases/download/v0.2.0/agenda.mp4)**
-
-Local speech recognition hears a synthetic voice say “Click morning slot”. A typed command adds the title. While **Save agenda** awaits approval, a mouse click interrupts the task. A new command selects the evening slot and saves *Practical Color Theory*. This run uses local commands and OCR throughout.
-
-Both recordings use synthetic data and real mouse and keyboard events on an isolated Linux X11 display. The [recording script](tools/demo-workflow.mjs) enters the prompts, approves actions, triggers the takeover and checks the saved drafts. It verifies that the interrupted save wrote nothing. These are successful runs. OCR can miss cells and models can miscalculate totals. [Reproduce the checks](docs/testing.md)
+<a id="build"></a>
 
 ## Run from source and build
 
@@ -96,6 +136,9 @@ Use `npm run demo` for the browser canvas or `npm run build:demo` for the standa
 
 Run `npm test` for unit tests and `npm run test:desktop` on a graphical desktop. For browser tests, run `npx playwright-core install chromium` before `npm run test:ui`. Use a **private Xvfb display** for `npm run test:x11` and `npm run benchmark:x11` because they issue real input. [Testing details](docs/testing.md) · [Speech and desktop benchmarks](docs/performance.md)
 
+<details>
+<summary><b>Build an installer</b></summary>
+
 The [installer builder](tools/build-installers.mjs) takes a target and an official Electron ZIP matching [package.json](package.json). Run the appropriate command from the checkout with the ZIP in the current directory. It checks the pinned checksum and writes installers and SHA-256 files to `out/`.
 
 | Build host | Command |
@@ -109,19 +152,8 @@ Cross-builds need the target's Koffi and Sherpa ONNX packages at the versions in
 
 The [session controller](src/session.mjs) rejects stale approvals and limits model tasks to 12 planning rounds and 36 actions. The [action protocol](src/actions.mjs) validates model output. Linux X11 has been tested on an isolated display. Treat macOS and Windows desktop control as experimental until verified on real systems.
 
-<details>
-<summary><b>Earlier recordings and measurements</b></summary>
-
-[Voice and canvas](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4) · [Desktop control](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/desktop-live.mp4) · [OCR guide](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/ocr-guide.mp4) · [v0.1.0 timing method and trials](docs/benchmark.md)
-
-[![Open Skydive changing a mountain poster by voice, editing its title and circling Favorite](docs/media/canvas.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4)
-
-[![An X11 pointer focuses a note, enters text, marks Save and yields to human movement](docs/media/desktop.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/desktop-live.mp4)
-
-[![OCR locates Save note](docs/media/guide.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/ocr-guide.mp4)
-
-![Guide mode circling the Save note button in a separate window](docs/media/vision.jpg)
-
 </details>
+
+[Earlier demos](https://github.com/Valen-Team/open-skydive/releases/tag/v0.2.0) · [Original benchmark](docs/benchmark.md)
 
 Open Skydive is an independent implementation inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI. We used [REA](https://github.com/morluto/rea) to inspect public artifacts. [Evidence and limits](docs/observations.md)

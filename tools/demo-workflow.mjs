@@ -216,7 +216,7 @@ try {
   await $('#computer').click()
   if (live) await $('#mode').selectOption('vision')
   else await $('#localOcr').check()
-  await $('#speed').selectOption('fast')
+  await $('#speed').selectOption(live ? 'fast' : 'normal')
   const ready = desktop.waitForEvent('window', {
     predicate: (w) => w !== page && w !== l.page && w !== r.page && w !== backdrop,
   })
@@ -302,7 +302,13 @@ try {
     await approve(/Practical Color Theory/)
     await verify('review')
     assert.match(await $('#why').innerText(), /Save agenda/)
-    await caption('TAKE OVER', 'The room changed. Cancel the pending save, then switch to the evening slot.')
+    await l.page.evaluate(() => {
+      const count = document.getElementById('attendance')
+      count.textContent = '18 now registered · Only the evening room fits'
+      count.parentElement.style.background = '#b1392d'
+    })
+    log('attendance', 18)
+    await caption('TAKE OVER', '18 people now need seats. Stop the save and switch to the larger room.')
     await pause(1250)
     // Physical input on the fixture preempts the unapproved Save agenda action.
     run('mousemove', '--sync', '749', '545', 'mousedown', '1', 'sleep', '0.12', 'mouseup', '1')
@@ -320,7 +326,18 @@ try {
     await caption('VERIFIED', 'Evening · Practical Color Theory · Agenda saved locally')
     log('verified', saved)
     report = await $('#runSummary').innerText()
-    await pause(3400)
+    await pause(1350)
+    await caption('LOCAL SHORTCUT', 'Circle the new time on the screen.')
+    await submit('circle 414,395', 700)
+    await verify('done')
+    assert.match(await $('#runSummary').innerText(), /Local.*1 action/)
+    const ink = desktop.windows().find((w) => w.url().includes('overlay.html'))
+    const target = await r.page.locator('#evening').boundingBox()
+    const ring = await ink.locator('ellipse,rect').first().boundingBox({ timeout: 3500 })
+    assert.ok(Math.abs(ring.x + ring.width / 2 - (target.x + target.width / 2 + 10)) < target.width / 2)
+    assert.ok(Math.abs(ring.y + ring.height / 2 - (target.y + target.height / 2)) < target.height / 2)
+    log('highlight', await $('#runSummary').innerText())
+    await pause(2600)
   }
   await stopRecord()
   await writeFile(join(output, mode + '-run.json'), JSON.stringify({ report, events }, null, 2) + '\n')
