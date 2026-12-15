@@ -34,6 +34,23 @@ const translations = {
   把配色换成森林: 'Use forest',
   服务商: 'Provider',
   'DeepSeek 视觉': 'DeepSeek Vision',
+  'Ollama（本地免密）': 'Ollama (Local · No key)',
+  'LM Studio（本地免密）': 'LM Studio (Local · No key)',
+  '兼容视觉模型': 'Compatible Vision',
+  '可选（本机无需密钥）': 'Optional (no key needed locally)',
+  '仅向本机模型服务发送固定短文本，无需密钥。': 'Sends a short text probe to your local server with no API key.',
+  '环境与权限自检': 'System & permission check',
+  '重新检查': 'Re-check',
+  '正在检查环境…': 'Checking environment…',
+  '打开系统设置': 'Open Settings',
+  '未配置 Anthropic API 密钥': 'Enter an Anthropic API key in Controls.',
+  'Anthropic 截图无效': 'Invalid screenshot for Anthropic.',
+  'Anthropic 45 秒内没有响应': 'Anthropic did not respond within 45 seconds.',
+  'Anthropic 连接失败或响应无效': 'Anthropic is unreachable or sent an invalid response.',
+  'Anthropic 没有完成响应，已停止': 'Anthropic returned an incomplete response. Stopped.',
+  '未配置兼容视觉模型地址': 'Configure a compatible vision model endpoint in Controls.',
+  '远程视觉模型需要 API 密钥': 'A remote vision model requires an API key.',
+  '视觉模型截图无效': 'Invalid screenshot for vision model.',
   '语音控制仍在测试中，桌面单击需要确认。': 'Voice control is experimental. Desktop clicks require approval.',
   '可能产生 API 费用。连接失败时不会切换到其他服务。':
     'API charges may apply. A failed connection never switches to another provider.',
@@ -232,6 +249,9 @@ export function t(text) {
     return 'DeepSeek request failed (HTTP ' + deepseek[1] + '). Check the API key, access and quota.'
   const valen = /^Valen-Decision 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (valen) return 'Valen-Decision request failed (HTTP ' + valen[1] + '). Try again later or check the endpoint.'
+  const anthropic = /^Anthropic 请求失败 \(HTTP (\d+)\)/.exec(text)
+  if (anthropic)
+    return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',

@@ -73,6 +73,8 @@
           <option value="local">本地指令</option>
           <option value="valen" disabled hidden>Valen-Decision</option>
           <option value="vision">视觉模型</option>
+          <option value="anthropic" disabled hidden>Anthropic Claude</option>
+          <option value="chat" disabled hidden>兼容视觉模型</option>
           <option value="deepseek" disabled hidden>DeepSeek 视觉</option>
           <option value="live">OpenAI Realtime</option>
           <option value="gemini" disabled hidden>Gemini Live</option>
@@ -84,8 +86,12 @@
           <label for="provider">服务商</label>
           <select id="provider">
             <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
             <option value="deepseek">DeepSeek 视觉</option>
             <option value="gemini">Google · Gemini Live</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="ollama">Ollama（本地免密）</option>
+            <option value="lmstudio">LM Studio（本地免密）</option>
             <option value="proxy">兼容服务</option>
           </select>
           <label id="baseLabel" for="baseUrl" hidden>服务地址</label>
@@ -119,6 +125,11 @@
       <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
       <label id="preferences" for="instructions">自定义模型指令
         <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
+      <details id="doctorBox" hidden>
+        <summary>环境与权限自检</summary>
+        <div id="doctorList"></div>
+        <button id="refreshDoctor" type="button" class="outline">重新检查</button>
+      </details>
       <div class="disclosure" id="notice" aria-live="polite"></div>
       <div class="between">
         <button id="forget"><i data-icon="reset"></i>重置记忆</button>

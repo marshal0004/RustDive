@@ -1,6 +1,8 @@
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
+import { DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
+import { isLoopbackUrl } from './chat-vision.mjs'
 
 function endpoint(base, suffix) {
   const url = new URL(String(base).trim())
@@ -36,6 +38,16 @@ export function loadConfig(file, env = process.env) {
   const valenEnabled = opts.VALEN_DISABLED !== '1'
   const valenUrl = valenEnabled ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions') : null
   const valenModel = opts.VALEN_MODEL?.trim() || DEFAULT_VALEN_MODEL
+  const anthropicKey = opts.ANTHROPIC_API_KEY?.trim() || ''
+  const anthropicModel = opts.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL
+  const customChat = Boolean(opts.CHAT_BASE_URL?.trim())
+  const openrouterKey = opts.OPENROUTER_API_KEY?.trim() || ''
+  const chatBase = customChat ? opts.CHAT_BASE_URL.trim() : openrouterKey ? 'https://openrouter.ai/api/v1' : ''
+  const chatUrl = chatBase ? endpoint(chatBase, 'chat/completions') : null
+  const chatKey = customChat ? opts.CHAT_API_KEY?.trim() || '' : openrouterKey
+  const chatModel = customChat
+    ? opts.CHAT_MODEL?.trim() || 'qwen2.5vl'
+    : opts.OPENROUTER_MODEL?.trim() || 'anthropic/claude-sonnet-4.5'
   return {
     responses,
     ...profile(model),
@@ -47,6 +59,11 @@ export function loadConfig(file, env = process.env) {
     geminiKey: opts.GEMINI_API_KEY?.trim(),
     geminiLiveModel: 'gemini-4-live',
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
+    anthropicKey,
+    anthropicModel,
+    chatUrl,
+    chatKey,
+    chatModel,
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
@@ -65,6 +82,19 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       valenUrl: config.valenUrl,
       valenKey: config.valenKey || '',
+    }
+  if (slot === 'anthropic' && config.anthropicKey)
+    return {
+      model: config.anthropicModel || DEFAULT_ANTHROPIC_MODEL,
+      textOnly: false,
+      anthropicKey: config.anthropicKey,
+    }
+  if (slot === 'chat' && config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl)))
+    return {
+      model: config.chatModel,
+      textOnly: false,
+      chatUrl: config.chatUrl,
+      chatKey: config.chatKey || '',
     }
   if (slot === 'deepseek' && config.deepseekKey)
     return {
@@ -86,6 +116,17 @@ export function modelMenu(config) {
     ...(config.valenUrl && {
       valen: { ...describe(selectModel(config, 'valen')), endpoint: config.valenUrl.origin },
     }),
+    ...(config.anthropicKey && {
+      anthropic: { ...describe(selectModel(config, 'anthropic')), endpoint: 'https://api.anthropic.com' },
+    }),
+    ...(config.chatUrl &&
+      (config.chatKey || isLoopbackUrl(config.chatUrl)) && {
+        chat: {
+          ...describe(selectModel(config, 'chat')),
+          endpoint: config.chatUrl.origin,
+          local: isLoopbackUrl(config.chatUrl),
+        },
+      }),
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
     }),

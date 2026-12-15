@@ -20,10 +20,13 @@ import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
 import { planValen } from './valen-decision.mjs'
+import { planAnthropic } from './anthropic.mjs'
+import { isLoopbackUrl, planChatVision } from './chat-vision.mjs'
+import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 
-const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } =
+const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, shell, systemPreferences } =
   electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
@@ -177,9 +180,13 @@ const host = {
     const plan =
       task.config.modelSlot === 'valen'
         ? planValen
-        : task.config.modelSlot === 'deepseek'
-          ? planDeepSeek
-          : infer
+        : task.config.modelSlot === 'anthropic'
+          ? planAnthropic
+          : task.config.modelSlot === 'chat'
+            ? planChatVision
+            : task.config.modelSlot === 'deepseek'
+              ? planDeepSeek
+              : infer
     const actions = await plan(provider, { ...task, controls: control ? undefined : geometry }, frame, signal)
     timing('inference', inference)
     return actions
@@ -404,12 +411,14 @@ async function configure(options, notify = true) {
   const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
   if (
     options.mode === 'vision' &&
-    modelSlot !== 'deepseek' &&
-    modelSlot !== 'valen' &&
+    !['deepseek', 'valen', 'anthropic', 'chat'].includes(modelSlot) &&
     !selectModel(config, modelSlot).token
   )
     throw Error('所选模型未配置，请检查设置')
   if (modelSlot === 'deepseek' && !config.deepseekKey) throw Error('未配置 DeepSeek 视觉模型密钥')
+  if (modelSlot === 'anthropic' && !config.anthropicKey) throw Error('未配置 Anthropic API 密钥')
+  if (modelSlot === 'chat' && (!config.chatUrl || (!config.chatKey && !isLoopbackUrl(config.chatUrl))))
+    throw Error('所选模型未配置，请检查设置')
   if (modelSlot === 'valen' && !config.valenUrl) throw Error('未配置 Valen-Decision 接口地址')
   const liveProvider = options.mode === 'live' ? (options.liveProvider ?? 'openai') : 'openai'
   if (options.mode === 'live') {
@@ -598,6 +607,13 @@ function register() {
       switch (op) {
         case 'boot':
           return capabilities()
+        case 'doctor':
+          return await runDoctor({ systemPreferences, config })
+        case 'openSettings':
+          if (process.platform === 'darwin' && typeof data === 'string' && Object.values(MAC_SETTINGS_URLS).includes(data)) {
+            await shell.openExternal(data)
+          }
+          break
         case 'reloadLanguage':
           if (control || selecting) return
           dispose()
