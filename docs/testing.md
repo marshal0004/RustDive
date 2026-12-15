@@ -12,6 +12,7 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
 | `SKYDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
+| `npm run test:dual-brain` | Electron practice canvas with local Planner and Valen fixtures. Exercises partial completion, early completion, timeout, takeover and opt-in. Set `SKYDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
 | `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |

@@ -24,6 +24,7 @@ export const defaults = Object.freeze({
   guide: false,
   fastClicks: false,
   countdown: true,
+  verifyGoal: false,
   quick: true,
   localOcr: false,
   region: null,
@@ -103,6 +104,7 @@ async function modelPlan(host, task, config, memory, signal) {
       config,
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
+      canVerifyGoal: () => before != null && frame != null && frame !== before,
       observe: ({ hash }) => {
         frame = hash
       },

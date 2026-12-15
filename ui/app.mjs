@@ -227,6 +227,7 @@ function notice() {
   $('preferences').hidden = mode === 'local'
   $('fastClicks').disabled = mode === 'gemini'
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
+  $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   const parts = []
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
   else if (desktop)
@@ -269,7 +270,16 @@ function notice() {
           : '每轮会向 ' + recipient + ' 发送' + area + '的截图、指令和近期操作。语音在本机转写。',
       )
     }
-    if (endpoint?.startsWith('http:'))
+    const verifier = !$('verifyGoalBox').hidden && $('verifyGoal').checked ? caps.goalVerifier.endpoint : null
+    if (verifier)
+      parts.push(
+        en
+          ? 'After actions, Valen (' + verifier + ') receives your goal and current ' +
+            (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
+          : '操作后会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
+            '发给 Valen（' + verifier + '）核对是否完成。',
+      )
+    if (endpoint?.startsWith('http:') || verifier?.startsWith('http:'))
       parts.push(
         en
           ? 'Unencrypted HTTP. Only test non-sensitive data on a trusted network.'
@@ -380,6 +390,7 @@ function showSettings(desktop = cfg.desktop) {
   $('modelHelp').hidden = !native || cfg.desktop
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
+  $('verifyGoal').checked = cfg.verifyGoal === true
   notice()
 }
 function closeSettings() {
@@ -924,6 +935,7 @@ $('apply').onclick = async () => {
       instructions: $('instructions').value,
       guide: $('guide').checked,
       fastClicks: choice !== 'gemini' && $('fastClicks').checked,
+      verifyGoal: !$('verifyGoalBox').hidden && $('verifyGoal').checked,
     })
   } catch (e) {
     closeSettings()
@@ -932,7 +944,7 @@ $('apply').onclick = async () => {
     $('apply').disabled = false
   }
 }
-for (const id of ['mode', 'target', 'guide', 'fastClicks', 'localOcr', 'quick']) $(id).onchange = notice
+for (const id of ['mode', 'target', 'guide', 'fastClicks', 'verifyGoal', 'localOcr', 'quick']) $(id).onchange = notice
 for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()

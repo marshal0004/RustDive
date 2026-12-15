@@ -14,12 +14,12 @@ import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
-import { textPlan } from './text-model.mjs'
+import { practiceControlNames, screenRows, textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
-import { planValen } from './valen-decision.mjs'
+import { planValen, planWithValenCheck } from './valen-decision.mjs'
 import { planAnthropic } from './anthropic.mjs'
 import { isLoopbackUrl, planChatVision } from './chat-vision.mjs'
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
@@ -30,6 +30,7 @@ const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, scre
   electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
+const goalVerifier = base.valenUrl ? selectModel(base, 'valen') : null
 let config = base,
   setup,
   installing = false
@@ -155,9 +156,18 @@ const host = {
       if (!control) task.observe?.({ hash: digest(JSON.stringify(controls)) })
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
-      const plan = await textPlan(provider, { ...task, controls }, labels, signal)
+      const plan = (requestSignal) => textPlan(provider, { ...task, controls }, labels, requestSignal)
+      let actions
+      if (task.config.verifyGoal && goalVerifier) {
+        const visibleState = controls
+          ? { theme: practiceControlNames[controls.selected], title: controls.currentTitle, favorite: controls.favorite }
+          : labels?.length
+            ? { ocrRows: screenRows(labels).map((row) => row.map(([, text]) => text)) }
+            : null
+        actions = await planWithValenCheck({ provider: goalVerifier, task, visibleState, plan, signal })
+      } else actions = await plan(signal)
       timing('inference', start)
-      return plan
+      return actions
     }
     const frame = await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr)
     timing('capture', started)
@@ -441,13 +451,14 @@ async function configure(options, notify = true) {
   }
   const wasDesktop = !!control
   dispose()
+  const textOnly = options.mode === 'vision' && selectModel(config, modelSlot).textOnly
   const settings = {
     region,
     quick: options.quick !== false,
     localOcr:
       options.desktop === true &&
-      (((options.mode === 'local' || liveProvider === 'gemini') && options.localOcr === true) ||
-        (options.mode === 'vision' && selectModel(config, modelSlot).textOnly)),
+      (((options.mode === 'local' || liveProvider === 'gemini') && options.localOcr === true) || textOnly),
+    verifyGoal: options.verifyGoal === true && !!goalVerifier && textOnly && !options.guide,
     mode: options.mode,
     modelSlot,
     liveProvider,
@@ -586,6 +597,7 @@ function capabilities() {
     mode: session.config.mode,
     settings: session.config,
     ...modelMenu(config),
+    goalVerifier: goalVerifier ? { endpoint: goalVerifier.valenUrl.origin } : null,
     live: !!config.realtimeKey,
     voice: !!modelFiles(config.voicePath),
     hotkey: shortcut,
