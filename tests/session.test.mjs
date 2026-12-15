@@ -45,8 +45,58 @@ test('coordinates, control characters and tool names form a closed protocol', ()
 test('local commands work in English and Chinese', () => {
   assert.deepEqual(planLocal('点击 30,40')[0], click)
   assert.deepEqual(planLocal('click 30,40 then 输入 Sky')[1], { name: 'type', text: 'Sky' })
+  assert.deepEqual(planLocal('画绿色箭头 200,450 720,280')[0], {
+    name: 'arrow',
+    x: 200,
+    y: 450,
+    x2: 720,
+    y2: 280,
+    color: 'green',
+  })
+  assert.deepEqual(planLocal('圈出 500,500 白色 标题')[0].color, 'white')
+  assert.deepEqual(planLocal('圈出 500,500 黑色 标题')[0].color, 'black')
+  const anchors = {
+    forest: { x: 240, y: 880, width: 60, height: 32 },
+    title: { x: 300, y: 350 },
+  }
+  assert.deepEqual(planLocal('把配色换成松林', anchors)[0], {
+    name: 'click',
+    x: 240,
+    y: 880,
+  })
+  assert.deepEqual(
+    planLocal('把标题改成 12,34', anchors).map((a) => a.name),
+    ['click', 'key', 'type', 'done'],
+  )
+  assert.equal(planLocal('把标题改成 12,34', anchors)[2].text, '12,34')
+  assert.throws(() => planLocal('未知动作 绿色 200,450', anchors))
   assert.throws(() => planLocal('press', {}))
 })
+test('colored arrows keep both endpoints, quoted titles and the whole-command guard', () => {
+  const anchors = { forest: { x: 200, y: 800 }, title: { x: 300, y: 200 } }
+  for (const [text, color] of [
+    ['用绿色画箭头 从10，20到30，40', 'green'],
+    ['draw a white arrow from 10,20 to 30,40', 'white'],
+    ['black arrow 10,20 30,40', 'black'],
+  ]) {
+    assert.deepEqual(planLocal(text, anchors)[0], { name: 'arrow', x: 10, y: 20, x2: 30, y2: 40, color })
+  }
+  assert.equal(planLocal('把标题改成“箭头 10,20 30,40”', anchors)[2].text, '箭头 10,20 30,40')
+  assert.equal(planLocal('mark 500,500 Whiteboard')[0].color, 'blue')
+  assert.equal(planLocal('圈出 500,500 空白处')[0].color, 'blue')
+  for (const text of [
+    '不要画箭头 10,20 30,40，然后点击 500,500',
+    'narrow 10,20 30,40 then click 500,500',
+    'draw a green arrow 10,20 30,40 50,60',
+    '画绿色箭头 10,20 30,40 还有别的',
+    '画绿色箭头 10,20 30,40 如果可以',
+    'draw red arrow 10,20 1010,40',
+  ]) {
+    assert.throws(() => planLocal(text))
+    assert.throws(() => planLocal(text, anchors))
+  }
+})
+
 test('old inference cannot act after steering even if it ignores abort', async () => {
   const slow = Promise.withResolvers()
   const { session, actions } = harness(
