@@ -326,6 +326,7 @@ export class Session {
     try {
       while (true) {
         signal.throwIfAborted()
+        let signature
         if (!task.pending.length) {
           if (++task.rounds > 12) throw Error('达到 12 轮上限，请确认进度后再继续')
           this.update('thinking', task.goal)
@@ -344,14 +345,12 @@ export class Session {
           if (!task.local) {
             // Guard multi-step loops too (click, select all, type, repeat).
             const batch = task.pending.map((a) => [describe(a), a[ocrTarget]])
-            const signature = JSON.stringify(batch)
+            signature = JSON.stringify(batch)
             if (
               task.previousBatch === signature &&
               (task.repeatedBatch || task.pending.some((a) => a.name === 'type'))
             )
               throw Error('检测到连续重复的动作，请接管或换个说法')
-            task.repeatedBatch = task.previousBatch === signature
-            task.previousBatch = signature
           }
           if (
             cfg.guide &&
@@ -385,6 +384,11 @@ export class Session {
         }
         this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()
+        // A takeover can discard an unapproved plan. Count the batch only at its first dispatch.
+        if (signature !== undefined) {
+          task.repeatedBatch = task.previousBatch === signature
+          task.previousBatch = signature
+        }
         // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
         task.inputInFlight = isInput(a) ? a.name : null
         task.pending.shift()
