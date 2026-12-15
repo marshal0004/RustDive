@@ -4,9 +4,9 @@
 
 **Talk to your desktop. Point things out. Take over mid-action.**
 
-[**Try the interactive canvas ↗**](https://valen-team.github.io/open-skydive/?lang=en) · [**下载与演示**](https://github.com/Valen-Team/open-skydive/releases/tag/v0.1.0) · [**简体中文**](README.zh-CN.md)
+[**Watch the recording ↗**](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4) · [**Downloads**](https://github.com/Valen-Team/open-skydive/releases/tag/v0.1.0) · [**简体中文**](README.zh-CN.md)
 
-[![Open Skydive changing a mountain poster by voice, editing its title and circling Favorite](docs/media/canvas.gif)](https://valen-team.github.io/open-skydive/?lang=en)
+[![Open Skydive changing a mountain poster by voice, editing its title and circling Favorite](docs/media/canvas.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4)
 
 <sub>Recorded in the desktop app. A synthetic voice says “Change the color to sunset”. Local speech recognition handles the audio, then two typed commands edit the title and mark the button.</sub>
 
@@ -14,7 +14,7 @@
 
 ## Take a flight
 
-Open the [playground](https://valen-team.github.io/open-skydive/?lang=en) and type **Use sunset then change title to Cloud Nine**. Try **Circle Favorite**. Everything runs in the browser on an editable poster. No account, API key, microphone or desktop access is required.
+Download the [offline canvas](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.html) and open it in your browser. Type **Use sunset then change title to Cloud Nine**. Try **Circle Favorite**. Everything runs in the browser on an editable poster. No account, API key, microphone or desktop access is required.
 
 The desktop app adds voice, real mouse and keyboard control, and a transparent drawing layer. Move the mouse to interrupt. Type a correction to redirect the task. Press **Esc twice within one second** to leave desktop control.
 

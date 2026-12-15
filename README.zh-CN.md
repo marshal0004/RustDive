@@ -4,9 +4,9 @@
 
 **用语音和文字操作电脑，随时改口、标注或接管。**
 
-[**在线体验 ↗**](https://valen-team.github.io/open-skydive/?lang=zh) · [**下载第一版**](https://github.com/Valen-Team/open-skydive/releases/tag/v0.1.0) · [**English**](README.md)
+[**观看录屏 ↗**](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4) · [**下载第一版**](https://github.com/Valen-Team/open-skydive/releases/tag/v0.1.0) · [**English**](README.md)
 
-[![语音换色、文字改标题、圈出收藏按钮](docs/media/canvas.gif)](https://valen-team.github.io/open-skydive/?lang=zh)
+[![语音换色、文字改标题、圈出收藏按钮](docs/media/canvas.gif)](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4)
 
 <sub>桌面版实录。合成语音通过本地识别切换日落配色，随后用文字改标题、圈出收藏按钮。</sub>
 
@@ -14,7 +14,7 @@
 
 ## 先玩 30 秒
 
-打开[练习画布](https://valen-team.github.io/open-skydive/?lang=zh)，输入 **换成日落，然后把标题改成 远山**，再试 **圈出收藏按钮**。练习只作用于海报，不需要注册、配置密钥或共享屏幕。
+下载[离线练习画布](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.html)，用浏览器打开，输入 **换成日落，然后把标题改成 远山**，再试 **圈出收藏按钮**。练习只作用于海报，不需要注册、配置密钥或共享屏幕。
 
 [带声音的演示 ↗](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.mp4) · [桌面操作录屏 ↗](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/desktop-live.mp4) · [单文件离线版 ↗](https://github.com/Valen-Team/open-skydive/releases/download/v0.1.0/open-skydive.html)
 
