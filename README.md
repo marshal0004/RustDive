@@ -189,3 +189,24 @@ Open Skydive is one of the open-source projects of [Valen Team](https://github.c
 - [Roller](https://github.com/Valen-Team/Roller) ([arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [Docs](https://valen-team.github.io/roller/)): reproducible agent trajectory collection, benchmark grading and SFT export across models and Harnesses.
 
 Open Skydive is an independent implementation inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI. We used [REA](https://github.com/morluto/rea) to inspect public artifacts. [Evidence and limits](docs/observations.md)
+
+## Community
+
+### Join the WeChat group
+
+Scan the code to join the **Open Skydive WeChat group**. Share a desktop task you completed by voice, trade tips or tell us what you’d like to see next.
+
+<p align="center">
+  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group.png" width="288" alt="Scan with WeChat to join the Open Skydive group"></a>
+  <br><sub>Scan before December 22, 2026. If the code has expired, please let us know in <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a>.</sub>
+</p>
+
+### Contributors
+
+Thanks to everyone who writes code, improves the docs and tests desktop workflows. [View all contributors](https://github.com/Valen-Team/open-skydive/graphs/contributors)
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
+  </tr>
+</table>

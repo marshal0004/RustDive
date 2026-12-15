@@ -189,3 +189,24 @@ Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源�
 - [Roller](https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md)（[arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [文档](https://valen-team.github.io/zh-Hans/roller/)）：面向多模型、多 Harness 的可复现 Agent 轨迹采集、Benchmark 评分与 SFT 导出框架。
 
 本项目参考 [OpenAI Skydive 的公开行为](https://openai.com/index/meet-skydive/)，使用 [REA](https://github.com/morluto/rea) 检查公开文件后独立实现，与 OpenAI 无隶属关系。[分析证据与实现边界](docs/observations.md)
+
+## 社区交流
+
+### 加入微信群
+
+欢迎扫码加入 **Open Skydive 交流群**！分享你用语音完成的桌面操作、交流使用技巧，或告诉我们你希望下一个版本支持什么。
+
+<p align="center">
+  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group.png" width="288" alt="用微信扫码加入 Open Skydive 交流群"></a>
+  <br><sub>请在 2026 年 12 月 22 日前扫码。若已过期，欢迎在 <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a> 留言提醒我们更新。</sub>
+</p>
+
+### 贡献者
+
+感谢每一位为 Open Skydive 编写代码、完善文档和测试桌面操作的朋友！[查看全部贡献者](https://github.com/Valen-Team/open-skydive/graphs/contributors)
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
+  </tr>
+</table>
