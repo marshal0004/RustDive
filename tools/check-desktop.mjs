@@ -17,8 +17,8 @@ const wav = process.env.SKYDIVE_TEST_WAV
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
-  executablePath: createRequire(import.meta.url)('electron'),
-  args: [...flags, '.'],
+  executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
+  args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   timeout: 30000,
 })
 const screenshots = process.env.SKYDIVE_SCREENSHOTS
@@ -71,6 +71,21 @@ try {
     await take('voice-result')
     console.log('Audio fixture → microphone worklet → local ASR → theme passed')
     await $('#reset').click()
+  }
+  if (process.env.SKYDIVE_TEST_SWITCH === '1') {
+    // Inspect consent and switch twice without making any model request.
+    await $('#config').click()
+    await $('#mode').selectOption('alternate')
+    assert.match(await $('#notice').innerText(), /screenshot|截图/)
+    await $('#apply').click()
+    assert.equal(await $('#model').innerText(), process.env.SKYDIVE_ALTERNATE_MODEL)
+    await $('#config').click()
+    assert.equal(await $('#mode').inputValue(), 'alternate')
+    await $('#mode').selectOption('vision')
+    assert.match(await $('#notice').innerText(), /No images|不发送图片/)
+    await $('#apply').click()
+    assert.equal(await $('#model').innerText(), 'deepseek-v4.1-flash')
+    console.log('Model switching and per-mode screen consent passed')
   }
   if (process.env.SKYDIVE_TEST_MODEL === '1') {
     await $('#config').click()

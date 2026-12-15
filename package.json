@@ -2,7 +2,7 @@
   "name": "open-skydive",
   "productName": "Open Skydive",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Steer a desktop with speech, text and live annotations.",
   "type": "module",
   "main": "desktop/main.mjs",
@@ -17,6 +17,8 @@
     "test:desktop": "node tools/check-desktop.mjs",
     "voice:install": "node tools/voice-install.mjs",
     "build:demo": "node tools/build-demo.mjs",
+    "package:linux": "node tools/package-desktop.mjs",
+    "demo:workflow": "node tools/demo-workflow.mjs",
     "test:x11": "node tools/check-x11.mjs"
   },
   "dependencies": {

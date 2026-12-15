@@ -136,3 +136,14 @@ test('interruption rejects a pending wait without dispatching the next click', a
   c.abort()
   assert.throws(() => delay(10, c.signal))
 })
+
+test('multi-action model loops stop before a third identical batch', async () => {
+  const { session, actions } = harness(
+    { plan: () => [click, { name: 'type', text: 'sample' }] },
+    { mode: 'vision' },
+  )
+  await session.submit('fill a field')
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /重复/)
+  assert.equal(actions.length, 4)
+})

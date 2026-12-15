@@ -2,10 +2,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import electron from 'electron'
+import { viewport } from '../src/viewport.mjs'
 import { Session, defaults } from '../src/session.mjs'
+import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
-import { loadConfig } from './config.mjs'
-import { recognize } from './ocr.mjs'
+import { loadConfig, modelMenu, selectModel } from './config.mjs'
+import { recognize, resolveLabel } from './ocr.mjs'
 import { textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
@@ -26,6 +28,7 @@ const prefs = (file) => ({
   backgroundThrottling: false,
   spellcheck: false,
 })
+let selecting = null
 let win,
   overlay,
   control,
@@ -70,7 +73,12 @@ function request(op, value, signal) {
 async function image(signal) {
   if (control) {
     control.assertDisplay()
-    const frame = await request('frame', null, signal)
+    if (session.config.mode !== 'live') return snapshot(electron, control, win, session.config.region, signal)
+    const frame = await request(
+      'frame',
+      { display: control.display.bounds, region: session.config.region, panel: win.getBounds() },
+      signal,
+    )
     if (typeof frame !== 'string' || !frame.startsWith('data:image/jpeg;base64,') || frame.length > 4000000) {
       throw Error('屏幕帧无效，已取消操作')
     }
@@ -90,15 +98,20 @@ function timing(stage, start) {
 
 const host = {
   anchors: () => (control ? null : geometry),
+  async locate(command, signal) {
+    const labels = await recognize(await image(signal), signal, config.ocrLang)
+    return resolveLabel(command, labels)
+  },
   async plan(task, signal) {
     const started = performance.now()
-    if (task.config.mode === 'vision' && config.textOnly) {
+    const provider = selectModel(config, task.config.modelSlot)
+    if (task.config.mode === 'vision' && provider.textOnly) {
       const labels = control ? await recognize(await image(signal), signal, config.ocrLang) : null
       signal.throwIfAborted()
       const controls = control ? undefined : await request('controls', null, signal)
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
-      const plan = await textPlan(config, { ...task, controls }, labels, signal)
+      const plan = await textPlan(provider, { ...task, controls }, labels, signal)
       timing('inference', start)
       return plan
     }
@@ -110,7 +123,12 @@ const host = {
       return live.next(task, frame, signal)
     }
     const inference = performance.now()
-    const actions = await infer(config, { ...task, controls: control ? undefined : geometry }, frame, signal)
+    const actions = await infer(
+      provider,
+      { ...task, controls: control ? undefined : geometry },
+      frame,
+      signal,
+    )
     timing('inference', inference)
     return actions
   },
@@ -199,6 +217,65 @@ function fault(reason) {
   send('error', reason)
 }
 
+async function chooseRegion(language) {
+  if (selecting) return
+  stopMic()
+  session.takeOver()
+  const display = screen.getPrimaryDisplay()
+  const picker = (selecting = new BrowserWindow({
+    ...display.bounds,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    show: false,
+    resizable: false,
+    skipTaskbar: true,
+    enableLargerThanScreen: true,
+    webPreferences: prefs('picker.cjs'),
+  }))
+  restrict(picker)
+  picker.setAlwaysOnTop(true, 'screen-saver')
+  const lang = language === 'zh' ? 'zh' : 'en'
+  const result = Promise.withResolvers()
+  function onSelect(event, region) {
+    if (event.sender !== picker.webContents || event.senderFrame !== picker.webContents.mainFrame) return
+    if (region && screen.getPrimaryDisplay().id === display.id) {
+      try {
+        viewport(display.bounds, region)
+        result.resolve({
+          ...region,
+          displayId: display.id,
+          scale: display.scaleFactor,
+          screenWidth: display.bounds.width,
+          screenHeight: display.bounds.height,
+        })
+      } catch {
+        result.resolve(null)
+      }
+    }
+    picker.destroy()
+  }
+  ipcMain.on('selection', onSelect)
+  picker.once('closed', () => {
+    ipcMain.off('selection', onSelect)
+    selecting = null
+    result.resolve(null)
+    if (!win.isDestroyed()) win.show()
+  })
+  picker.webContents.on('render-process-gone', () => picker.destroy())
+  try {
+    await picker.loadFile(join(root, 'ui/select.html'), { query: { lang } })
+    if (!picker.isDestroyed()) {
+      win.hide()
+      picker.show()
+      picker.focus()
+    }
+    return await result.promise
+  } finally {
+    if (!picker.isDestroyed()) picker.destroy()
+  }
+}
+
 function makePanel() {
   const { bounds, workArea } = screen.getPrimaryDisplay()
   const width = Math.min(510, workArea.width)
@@ -213,7 +290,7 @@ function makePanel() {
     height: 144,
   })
   overlay = new BrowserWindow({
-    ...bounds,
+    ...control.area,
     frame: false,
     transparent: true,
     focusable: false,
@@ -264,12 +341,29 @@ function connectRealtime() {
 
 async function configure(options) {
   if (!['local', 'vision', 'live'].includes(options.mode)) throw Error('未知的后端')
-  if (options.mode === 'vision' && !config.token) throw Error('视觉模型没有配置密钥')
+  const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
+  if (options.mode === 'vision' && !selectModel(config, modelSlot).token)
+    throw Error('所选模型未配置，请检查设置')
   if (options.mode === 'live' && !config.realtimeKey) throw Error('实时模式需要 OpenAI 密钥')
+  const region = options.desktop === true ? (options.region ?? null) : null
+  if (region) {
+    const d = screen.getPrimaryDisplay()
+    if (
+      d.id !== region.displayId ||
+      d.scaleFactor !== region.scale ||
+      d.bounds.width !== region.screenWidth ||
+      d.bounds.height !== region.screenHeight
+    )
+      throw Error('请重新框选屏幕区域')
+    viewport(d.bounds, region)
+  }
   const wasDesktop = !!control
   dispose()
   const settings = {
+    region,
+    localOcr: options.mode === 'local' && options.desktop === true && options.localOcr === true,
     mode: options.mode,
+    modelSlot,
     desktop: options.desktop === true,
     speed: ['slow', 'normal', 'fast'].includes(options.speed) ? options.speed : 'normal',
     instructions: String(options.instructions ?? '').slice(0, 1200),
@@ -279,8 +373,12 @@ async function configure(options) {
   try {
     if (settings.desktop) {
       control = new Control(electron, win, {
+        region,
         overlay: mark,
-        escape: () => session.escape(),
+        locate: host.locate,
+        escape: () => {
+          if (!selecting) session.escape()
+        },
         user: ({ changedFocus }) => {
           if (session.state.phase !== 'review' || changedFocus) session.takeOver()
         },
@@ -333,6 +431,9 @@ async function startMic() {
   return live ? 24000 : 16000
 }
 
+function needsFrame() {
+  return session.config.mode === 'live' && (session.controller || (live && mic))
+}
 function permissionHandlers() {
   const profile = win.webContents.session
   profile.setPermissionCheckHandler(
@@ -345,20 +446,13 @@ function permissionHandlers() {
     const video =
       permission === 'display-capture' &&
       control &&
-      session.config.mode !== 'local' &&
-      (session.controller || (live && mic)) &&
+      needsFrame() &&
       details.mediaTypes?.every((t) => t === 'video')
     callback(wc === win.webContents && !!(audio || video))
   })
   profile.setDisplayMediaRequestHandler(async (req, cb) => {
     const active = control
-    if (
-      !active ||
-      req.frame !== win.webContents.mainFrame ||
-      session.config.mode === 'local' ||
-      !(session.controller || (live && mic))
-    )
-      return cb({})
+    if (!active || req.frame !== win.webContents.mainFrame || !needsFrame()) return cb({})
     try {
       const list = await desktopCapturer.getSources({
         types: ['screen'],
@@ -367,7 +461,7 @@ function permissionHandlers() {
       const source =
         list.find((s) => s.display_id === String(active.display.id)) ||
         (list.length === 1 && screen.getAllDisplays().length === 1 ? list[0] : null)
-      cb(source && active === control ? { video: source } : {})
+      cb(source && active === control && needsFrame() ? { video: source } : {})
     } catch {
       cb({})
     }
@@ -395,15 +489,17 @@ function register() {
         case 'boot':
           return {
             mode: session.config.mode,
-            vision: !!config.token,
+            settings: session.config,
+            ...modelMenu(config),
             live: !!config.realtimeKey,
             voice: !!modelFiles(config.voicePath),
-            textOnly: config.textOnly,
-            model: config.model,
-            endpoint: config.responses.origin,
             hotkey: shortcut,
             platform: process.platform,
           }
+        case 'panelBounds':
+          return control && needsFrame() ? win.getBounds() : null
+        case 'selectRegion':
+          return await chooseRegion(data)
         case 'layout':
           if (control && Number.isFinite(data)) {
             const area = screen.getPrimaryDisplay().workArea
@@ -529,10 +625,14 @@ app.whenReady().then(async () => {
       app.quit()
   })
   win.webContents.on('render-process-gone', () => app.quit())
-  win.on('close', dispose)
+  win.on('close', () => {
+    selecting?.destroy()
+    dispose()
+  })
   app.on('activate', () => win.show())
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(event, () => {
+      selecting?.destroy()
       if (control) closeSession()
     })
   }

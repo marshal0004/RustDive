@@ -75,6 +75,7 @@ export class Live {
       const pending = this.pending
       this.pending = null
       pending.clean()
+      pending.record?.(e.response.usage)
       try {
         if (e.response.status !== 'completed') throw Error('实时响应中断')
         const text = e.response.output
@@ -133,7 +134,7 @@ export class Live {
         reject(signal.reason)
       }
       signal.addEventListener('abort', cancel, { once: true })
-      this.pending = { id, resolve, reject, clean }
+      this.pending = { id, resolve, reject, clean, record: task.activity?.request() }
       this.frame(image)
       this.send({
         type: 'conversation.item.create',

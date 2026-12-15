@@ -16,8 +16,8 @@ const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-x11-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
-  executablePath: createRequire(import.meta.url)('electron'),
-  args: [...flags, '.'],
+  executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
+  args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
 })
 const dir = process.env.SKYDIVE_SCREENSHOTS
 try {
@@ -125,6 +125,91 @@ try {
   run('keyup', 'Escape')
   await page.waitForSelector('body:not(.desktop)', { timeout: 4000 })
   console.log('Double Escape exited desktop mode')
+  if (process.env.SKYDIVE_TEST_OCR === '1') {
+    // A duplicate label outside the selected area would make an uncropped match ambiguous.
+    await notes.evaluate(() => {
+      const twin = document.createElement('button')
+      twin.textContent = 'Save note'
+      twin.style.cssText = 'position:absolute;left:35px;bottom:68px'
+      document.body.append(twin)
+    })
+    await page.locator('#computer').click()
+    await page.locator('#localOcr').check()
+    const open = app.waitForEvent('window', { predicate: (w) => w !== page && w !== notes })
+    await page.locator('#crop').click()
+    const picker = await open
+    await picker.waitForSelector('p')
+    const area = await notes.locator('main').boundingBox()
+    const box = {
+      x: Math.round(area.x) - 32,
+      y: Math.round(area.y) - 35,
+      w: Math.round(area.width) + 64,
+      h: Math.round(area.height) + 70,
+    }
+    await picker.mouse.move(box.x + box.w, box.y + box.h)
+    await picker.mouse.down()
+    await picker.mouse.move(box.x, box.y, { steps: 12 })
+    await picker.mouse.up()
+    await page.waitForSelector('#fullScreen', { timeout: 5000 })
+    await page.locator('#apply').click()
+    await page.waitForSelector('body.desktop')
+    await page.waitForTimeout(450)
+    bar()
+    await submit('click "Save note"')
+    await wait('review')
+    // Change the UI while the review is open. Neither the decoy at the old
+    // coordinates nor the real button at a new location should receive a click.
+    await notes.evaluate(() => {
+      const button = document.querySelector('main button')
+      const decoy = button.cloneNode()
+      decoy.id = 'decoy'
+      decoy.textContent = 'Archive'
+      decoy.removeAttribute('onclick')
+      const { left, top, width, height } = button.getBoundingClientRect()
+      Object.assign(decoy.style, {
+        position: 'fixed',
+        left: left + 'px',
+        top: top + 'px',
+        width: width + 'px',
+        height: height + 'px',
+        margin: 0,
+        background: '#e5edff',
+        color: '#162643',
+      })
+      button.style.background = '#d1ebfe'
+      button.style.color = '#133051'
+      button.before(decoy)
+      button.style.transform = 'translateX(240px)'
+      if (document.elementFromPoint(left + width / 2, top + height / 2) !== decoy)
+        throw Error('Decoy misplaced')
+      window.clicked = []
+      document.addEventListener('click', (e) => window.clicked.push(e.target.textContent))
+    })
+    await page.locator('#allow').click()
+    await wait('error')
+    assert.match(await page.locator('#status').innerText(), /moved|已移动/i)
+    assert.deepEqual(await notes.evaluate(() => window.clicked), [])
+    console.log('Target moved after review started. No native click delivered')
+    await notes.evaluate(() => {
+      document.querySelector('#decoy').remove()
+      document.querySelector('main button').removeAttribute('style')
+    })
+    bar()
+    await submit('click "Save note"')
+    await wait('review')
+    await page.locator('#allow').click()
+    await wait('done')
+    assert.equal(await notes.locator('main button').textContent(), 'Saved locally')
+    assert.equal(await notes.locator('body>button').textContent(), 'Save note')
+    await take('scoped-ocr')
+    console.log('Selected workspace, local OCR, duplicate excluded, reviewed click verified')
+    await page.locator('#leave').click()
+    await page.waitForSelector('body:not(.desktop)')
+    await notes.evaluate(() => {
+      document.querySelector('body>button').remove()
+      document.querySelector('main button').textContent = 'Save note'
+    })
+  }
   if (process.env.SKYDIVE_TEST_MODEL === '1') {
     // This test is opt-in. The private display must contain only this fixture.
     await page.locator('#computer').click()

@@ -1,4 +1,6 @@
-import { delay, toPoint, tween, visibleOnly } from '../src/actions.mjs'
+import { delay, ocrTarget, toPoint, tween, visibleOnly } from '../src/actions.mjs'
+import { verifyOcrClick } from './ocr.mjs'
+import { viewport } from '../src/viewport.mjs'
 import { openX11 } from './x11.mjs'
 import { openMac } from './macos.mjs'
 
@@ -13,6 +15,7 @@ export class Control {
     this.events = callbacks
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
+    this.area = viewport(this.display.bounds, callbacks.region)
     const open = adapter ?? { darwin: openMac, linux: openX11 }[process.platform]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
@@ -103,10 +106,10 @@ export class Control {
     }
     const guard = (p) => {
       if (contains(this.panel.getBounds(), p)) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
-      if (!contains(this.display.bounds, p)) throw Error('请将鼠标移回主屏幕')
+      if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')
     }
     const move = async (dest, dragging) => {
-      const end = toPoint(dest, this.display.bounds)
+      const end = toPoint(dest, this.area)
       guard(end)
       await tween(this.sample, end, cfg.speed, signal, (p) => {
         this.observe()
@@ -122,6 +125,14 @@ export class Control {
     }
     if (a.x != null) await move(a, false)
     if (a.name === 'move') return
+    if (a[ocrTarget]) {
+      // The preview was cleared before the pointer animation. Re-read after
+      // hover and settling, then check for takeover during the OCR pass.
+      await verifyOcrClick(a, this.events.locate, signal)
+      this.observe()
+      signal.throwIfAborted()
+      if (distance(toPoint(a, this.area), this.sample) > 3) throw Error('指针偏离目标，已停止')
+    }
     signal.throwIfAborted()
     this.assertDisplay()
     guard(this.sample)

@@ -1,3 +1,4 @@
+import { frameLayout } from '../src/viewport.mjs'
 const video = document.createElement('video')
 video.muted = true
 const canvas = document.createElement('canvas')
@@ -18,7 +19,7 @@ export function endCapture() {
 
 async function openVideo(id) {
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: { ideal: 8, max: 12 } },
+    video: { cursor: 'never', frameRate: { ideal: 8, max: 12 } },
     audio: false,
   })
   if (active !== id) {
@@ -35,7 +36,7 @@ async function openVideo(id) {
   await video.play()
 }
 
-export async function getFrame() {
+export async function getFrame(layout) {
   if (!capture) {
     const id = (active = {})
     capture = openVideo(id).catch((e) => {
@@ -46,10 +47,20 @@ export async function getFrame() {
   const pending = capture
   await pending
   if (pending !== capture || !video.videoWidth) throw Error('屏幕共享已结束')
-  const scale = Math.min(1440 / video.videoWidth, 960 / video.videoHeight, 1)
-  canvas.width = Math.round(video.videoWidth * scale)
-  canvas.height = Math.round(video.videoHeight * scale)
-  canvas.getContext('2d', { alpha: false }).drawImage(video, 0, 0, canvas.width, canvas.height)
+  // The panel may expand while capture starts. Cover both the previous and
+  // the latest panel rectangles, including feedback added in the same turn.
+  const current = await window.sky.call('panelBounds')
+  if (pending !== capture || !current?.width) throw Error('屏幕共享已结束')
+  current.height = Math.max(current.height, document.getElementById('dock').offsetHeight)
+  const { source, width, height, mask } = frameLayout(layout, video.videoWidth, video.videoHeight)
+  const nextMask = frameLayout({ ...layout, panel: current }, video.videoWidth, video.videoHeight).mask
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { alpha: false })
+  ctx.drawImage(video, ...source, 0, 0, width, height)
+  ctx.fillStyle = '#e4e9ef'
+  ctx.fillRect(...mask)
+  ctx.fillRect(...nextMask)
   return canvas.toDataURL('image/jpeg', 0.78)
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadConfig } from '../desktop/config.mjs'
+import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { infer } from '../desktop/vision.mjs'
 import { defaults } from '../src/session.mjs'
 
@@ -48,4 +48,47 @@ test('HTTP errors do not leak the server body', async () => {
     loadConfig('/missing', { BASE_URL: 'https://proxy.invalid', OPENAI_API_KEY: 'other-key' }).token,
     undefined,
   )
+})
+
+test('switching is explicit, uses one endpoint and never changes the default OCR path', () => {
+  const pair = loadConfig('/missing', {
+    BASE_URL: 'https://example.invalid/private/deployment',
+    AUTH_TOKEN: 'proxy-only',
+    OPENAI_API_KEY: 'other-key',
+    SKYDIVE_ALTERNATE_MODEL: 'gpt-6-luna',
+  })
+  assert.equal(selectModel(pair).model, 'deepseek-v4.1-flash')
+  assert.equal(selectModel(pair).textOnly, true)
+  const alternate = selectModel(pair, 'alternate')
+  assert.equal(alternate.model, 'gpt-6-luna')
+  assert.equal(alternate.textOnly, false)
+  assert.equal(alternate.effort, 'low')
+  assert.equal(alternate.responses, pair.responses)
+  assert.equal(alternate.token, 'proxy-only')
+  assert.equal(selectModel(pair, 'primary').textOnly, true)
+  assert.equal(pair.effort, undefined)
+  assert.throws(() => selectModel(pair, 'gpt-6-luna'), /未配置/)
+  assert.deepEqual(modelMenu(pair), {
+    model: 'deepseek-v4.1-flash',
+    textOnly: true,
+    vision: true,
+    endpoint: 'https://example.invalid',
+    alternate: { model: 'gpt-6-luna', textOnly: false },
+  })
+})
+
+test('alternate is opt-in and does not change an existing image model or provider credentials', () => {
+  const env = { BASE_URL: 'https://example.invalid', SKYDIVE_MODEL: 'gpt-6-luna', OPENAI_API_KEY: 'other' }
+  for (const name of [undefined, '', '  ', env.SKYDIVE_MODEL]) {
+    const single = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: name })
+    assert.equal(single.textOnly, false)
+    assert.equal(modelMenu(single).alternate, null)
+    assert.throws(() => selectModel(single, 'alternate'), /未配置/)
+  }
+  const pair = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: 'deepseek-v4.1-flash' })
+  assert.equal(selectModel(pair, 'alternate').textOnly, true)
+  assert.equal(selectModel(pair, 'alternate').effort, undefined)
+  assert.equal(selectModel(pair, 'alternate').token, undefined)
+  assert.equal(modelMenu(pair).vision, false)
+  assert.equal(selectModel(loadConfig('/missing', {})).model, 'gpt-5-mini')
 })

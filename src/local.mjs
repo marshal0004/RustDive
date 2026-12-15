@@ -8,8 +8,33 @@ const themes = [
   ['forest', /森林|绿色|松绿|绿意|forest|green/i],
 ]
 
+const shortcuts = [
+  [/^(?:new tab|open a new tab|新建标签页)$/i, 'primary+t'],
+  [/^(?:next tab|下一个标签页)$/i, 'primary+tab'],
+  [/^(?:previous tab|上一个标签页)$/i, 'primary+shift+tab'],
+  [/^(?:reopen (?:closed )?tab|恢复标签页)$/i, 'primary+shift+t'],
+  [/^(?:bold(?: the selection)?|加粗)$/i, 'primary+b'],
+  [/^(?:italic|斜体)$/i, 'primary+i'],
+  [/^(?:underline|下划线)$/i, 'primary+u'],
+  [/^(?:select all|全选)$/i, 'primary+a'],
+  [/^(?:undo|撤销)$/i, 'primary+z'],
+  [/^(?:redo|重做)$/i, 'primary+shift+z'],
+  [/^(?:find|查找)$/i, 'primary+f'],
+  [/^(?:scroll to (?:the )?top|回到顶部)$/i, 'home'],
+  [/^(?:scroll to (?:the )?bottom|滚到底部)$/i, 'end'],
+  [/^(?:page up|上一页)$/i, 'pageup'],
+  [/^(?:page down|下一页)$/i, 'pagedown'],
+]
+function unquote(value) {
+  return value
+    .replace(/^"([^"]*)"$/, '$1')
+    .replace(/^“([^”]*)”$/, '$1')
+    .replace(/^「([^」]*)」$/, '$1')
+}
 function single(text, anchors) {
   const s = text.trim().replace(/[。！!]+$/, '')
+  const shortcut = shortcuts.find(([pattern]) => pattern.test(s))
+  if (shortcut) return [{ name: 'key', key: shortcut[1] }]
   const points = [...s.matchAll(point)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
   const [p, end] = points
   const color = /红|red/i.test(s)
@@ -20,10 +45,11 @@ function single(text, anchors) {
         ? 'amber'
         : 'blue'
   if (/^(清除标注|清空标注|clear(?: marks)?)$/i.test(s)) return [{ name: 'clear' }]
-  if (/^(输入|type )/i.test(s)) return [{ name: 'type', text: s.replace(/^(输入|type )\s*/i, '') }]
-  if (/^(按下|按|key )/i.test(s)) {
+  if (/^(输入|type )/i.test(s))
+    return [{ name: 'type', text: unquote(text.trim().replace(/^(输入|type )\s*/i, '')) }]
+  if (/^(按下|按|key |press )/i.test(s)) {
     const key = s
-      .replace(/^(按下|按|key )\s*/i, '')
+      .replace(/^(按下|按|key |press )\s*/i, '')
       .toLowerCase()
       .replace(/^(cmd|ctrl|command)\+/, 'primary+')
     return [{ name: 'key', key: { 回车: 'enter', 空格: 'space', 退格: 'backspace' }[key] || key }]
@@ -33,6 +59,27 @@ function single(text, anchors) {
     return [{ name: 'scroll', dy: /上|up|-/i.test(s) ? -mag : mag }]
   }
   if (/^(等待|wait)/i.test(s)) return [{ name: 'wait', ms: Number(s.match(/\d+/)?.[0] ?? 600) }]
+  if (!anchors && (!p || /["“「]/.test(s))) {
+    const found = s.match(
+      /^(click |double[ -]?click |right[ -]?click |circle |mark |highlight |point to |圈出|标注|点击|单击|双击|右击)\s*(.+)$/i,
+    )
+    if (found) {
+      const label = unquote(found[2].trim())
+      if (!label || label.length > 90) throw Error('请提供简短的控件文字')
+      const gesture = /^double|双击/i.test(found[1])
+        ? 'doubleClick'
+        : /^right|右击/i.test(found[1])
+          ? 'rightClick'
+          : /click|点击|单击/i.test(found[1])
+            ? 'click'
+            : 'mark'
+      return [{ name: 'locate', gesture, label }]
+    }
+    if (/^(label |标签)/i.test(s))
+      return [
+        { name: 'mark', x: 500, y: 500, shape: 'label', label: s.replace(/^(label |标签)\s*/i, ''), color },
+      ]
+  }
   if (p && end && /^(拖|drag|箭头|画箭头|arrow)/i.test(s)) {
     return [{ name: /拖|drag/i.test(s) ? 'drag' : 'arrow', ...p, x2: end.x, y2: end.y, color }]
   }
@@ -104,11 +151,19 @@ function single(text, anchors) {
 }
 
 export function planLocal(text, anchors) {
-  const plan = text
-    .split(/(?:\s*[;；]\s*|，?然后|,?\s+then\s+)/i)
-    .filter(Boolean)
+  // Leave separators in quoted field values intact.
+  const parts = []
+  let start = 0
+  for (const match of text.matchAll(/"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then\s+/gi)) {
+    if (/^["“「]/.test(match[0])) continue
+    parts.push(text.slice(start, match.index))
+    start = match.index + match[0].length
+  }
+  parts.push(text.slice(start))
+  const plan = parts
+    .filter((s) => s.trim())
     .flatMap((s) => single(s, anchors))
-    .map(action)
+    .map((a) => (a.name === 'locate' ? a : action(a)))
   if (!plan.length || plan.length > 16) throw Error('本地指令需包含 1 到 16 个动作')
   return [...plan, { name: 'done', text: '已完成' }]
 }

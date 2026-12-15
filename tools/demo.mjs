@@ -11,10 +11,11 @@ export function start(port = 4173) {
   const server = createServer(async (req, res) => {
     const url = (req.url || '').split('?')[0]
     if (url === '/') return res.writeHead(302, { Location: '/ui/index.html' }).end()
+    if (url === '/favicon.ico') return res.writeHead(204).end()
     const file = url
     if (
       !['HEAD', 'GET'].includes(req.method) ||
-      !/^\/(?:ui\/(?:index\.html|(?:style|ink)\.css|(?:app|art|icons|language|lab|ink|media)\.mjs)|src\/(?:actions|local|session)\.mjs)$/.test(
+      !/^\/(?:ui\/(?:index\.html|(?:style|ink)\.css|(?:app|art|icons|language|lab|ink|media|activity)\.mjs)|src\/(?:actions|local|session|viewport|activity)\.mjs)$/.test(
         file,
       )
     ) {

@@ -3,7 +3,8 @@ const requested =
 export const en = !requested.toLowerCase().startsWith('zh')
 
 const translations = {
-  退出: 'Quit',
+  退出: 'Exit',
+  '检测到连续重复的动作，请接管或换个说法': 'Repeated action detected. Take over or rephrase your request.',
   缩放: 'Zoom',
   最小化: 'Minimize',
   本地模式: 'Local',
@@ -25,8 +26,23 @@ const translations = {
   操作范围: 'Target',
   输入方式: 'Mode',
   主屏幕: 'Primary display',
+  工作区: 'Workspace',
+  整个主屏: 'Entire display',
+  框选工作区: 'Select area',
+  清除: 'Clear',
+  请重新框选屏幕区域: 'Select a screen area again.',
+  请将鼠标移回工作区: 'Move your pointer back to the workspace.',
+  '屏幕比例已改变，请重新选取区域': 'Screen proportions changed. Select the area again.',
   本地指令: 'Local commands',
+  本地文字定位: 'Find labels with local OCR',
+  请在设置中启用本地文字定位: 'Enable “Find labels with local OCR” in Controls.',
+  未找到匹配的文字: 'No exact text match. Check spelling or move the panel.',
+  找到多个相同的控件: 'More than one match. Narrow the selected area.',
   视觉模型: 'Vision',
+  如何配置模型: 'How to configure models',
+  '目标已移动，已取消点击，请重新下令': 'Target moved. Click cancelled. Please try again.',
+  '点击已中断，请重新下令': 'Click interrupted. Please issue a new command.',
+  '所选模型未配置，请检查设置': 'This model is unavailable. Check your settings.',
   鼠标速度: 'Pointer speed',
   慢速: 'Slow',
   适中: 'Normal',
@@ -114,11 +130,12 @@ export function t(text) {
     输入: 'Type',
     画箭头: 'Arrow',
     等待: 'Wait',
+    滚动: 'Scroll',
     向上滚动: 'Scroll up',
     向下滚动: 'Scroll down',
   }
   return text.replace(
-    /^(点击|双击|右击|移动|标注|绘制|拖动|按下|输入|画箭头|等待|向上滚动|向下滚动)(?= |$)/,
+    /^(点击|双击|右击|移动|标注|绘制|拖动|按下|输入|画箭头|等待|滚动|向上滚动|向下滚动)(?= |$)/,
     (v) => verbs[v],
   )
 }
@@ -141,6 +158,10 @@ export function localize() {
   language.textContent = en ? '中文' : 'EN'
   language.onclick = () => {
     localStorage.setItem('language', en ? 'zh' : 'en')
-    location.reload()
+    const url = new URL(location.href)
+    if (url.searchParams.has('lang')) {
+      url.searchParams.set('lang', en ? 'zh' : 'en')
+      location.replace(url)
+    } else location.reload()
   }
 }

@@ -23,18 +23,42 @@ export function loadConfig(file, env = process.env) {
   const responses = endpoint(opts.BASE_URL || opts.OPENAI_BASE_URL || 'https://api.openai.com', 'responses')
   const token = proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY
   const model = opts.SKYDIVE_MODEL || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
+  const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
+  const profile = (name) => ({
+    model: name,
+    textOnly: name === 'deepseek-v4.1-flash',
+    effort: opts.SKYDIVE_EFFORT ?? (name === 'gpt-6-luna' ? 'low' : undefined),
+  })
   const realtime = endpoint('https://api.openai.com', 'realtime')
   realtime.protocol = 'wss:'
   realtime.searchParams.set('model', opts.SKYDIVE_REALTIME_MODEL || 'gpt-realtime-2.1')
   return {
     responses,
-    model,
-    textOnly: model === 'deepseek-v4.1-flash',
+    ...profile(model),
+    alternate: alternate && alternate !== model ? profile(alternate) : null,
     ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
-    effort: opts.SKYDIVE_EFFORT ?? (model === 'gpt-6-luna' ? 'low' : undefined),
     token,
     realtime,
     realtimeKey: opts.OPENAI_API_KEY,
     voicePath: opts.SKYDIVE_ASR_DIR,
+  }
+}
+
+// Both choices use the same endpoint and credential. Only a settings change
+// can select another model. A failed text request must never trigger a screenshot.
+export function selectModel(config, slot = 'primary') {
+  if (slot === 'primary') return config
+  if (slot === 'alternate' && config.alternate) return { ...config, ...config.alternate }
+  throw Error('所选模型未配置，请检查设置')
+}
+
+// Explicit allowlist for renderer IPC. Do not forward a config or URL object.
+export function modelMenu(config) {
+  const describe = ({ model, textOnly }) => ({ model, textOnly })
+  return {
+    ...describe(config),
+    alternate: config.alternate ? describe(config.alternate) : null,
+    vision: !!config.token,
+    endpoint: config.responses.origin,
   }
 }

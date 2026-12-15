@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { ocrTarget } from '../src/actions.mjs'
 
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
@@ -52,13 +53,27 @@ export function readBoxes(tsv) {
   return boxes.slice(0, 160)
 }
 
-export function recognize(image, signal, language = 'eng') {
+// Sparse text finds table cells and placeholders. Automatic page layout
+// recovers labels that the sparse pass misses on solid-colour buttons.
+// Both passes read the very same cropped frame. Never mix observations.
+export function mergeBoxes(sparse, page) {
+  const overlaps = (a, b) =>
+    Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height
+  return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, 160)
+}
+
+export async function recognize(image, signal, language = 'eng') {
+  const [sparse, page] = await Promise.all(['11', '3'].map((mode) => scan(image, signal, language, mode)))
+  return mergeBoxes(sparse, page)
+}
+
+function scan(image, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
   return new Promise((resolve, reject) => {
     const child = execFile(
       'tesseract',
-      ['stdin', 'stdout', '-l', language, '--psm', '3', 'tsv'],
+      ['stdin', 'stdout', '-l', language, '--psm', mode, 'tsv'],
       {
         signal,
         timeout: 6500,
@@ -84,4 +99,42 @@ export function recognize(image, signal, language = 'eng') {
     child.stdin.on('error', () => {})
     child.stdin.end(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'))
   })
+}
+
+export function resolveLabel({ label, gesture }, labels) {
+  const clean = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const matches = labels.filter((b) => clean(b.text) === clean(label))
+  if (matches.length === 0) throw Error('未找到匹配的文字')
+  if (matches.length !== 1) throw Error('找到多个相同的控件')
+  const { x, y, width, height, text } = matches[0]
+  if (gesture === 'mark')
+    return {
+      name: 'mark',
+      x,
+      y,
+      width: Math.min(width + 24, 1000),
+      height: Math.min(height + 26, 1000),
+      label: text,
+    }
+  // Never bypass approval when acting on text inferred by OCR.
+  return { name: gesture, x, y, review: 'OCR · ' + text, [ocrTarget]: text }
+}
+
+export function bindTextClick(a, labels) {
+  if (!['click', 'rightClick', 'doubleClick'].includes(a.name)) return a
+  // Even a coordinate-only model reply must identify one observed text center.
+  const match = labels.filter((b) => b.x === a.x && b.y === a.y)
+  if (match.length !== 1) throw Error('未找到匹配的文字')
+  const click = resolveLabel({ label: match[0].text, gesture: a.name }, labels)
+  if (a.review) click.review = a.review
+  return click
+}
+
+export async function verifyOcrClick(a, locate, signal) {
+  signal.throwIfAborted()
+  const fresh = await locate({ label: a[ocrTarget], gesture: a.name }, signal)
+  signal.throwIfAborted()
+  // Allow small OCR rounding differences. Never redirect the approved click.
+  if (Math.abs(fresh.x - a.x) > 2 || Math.abs(fresh.y - a.y) > 2)
+    throw Error('目标已移动，已取消点击，请重新下令')
 }

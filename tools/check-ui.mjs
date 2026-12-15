@@ -42,6 +42,14 @@ try {
     await $('#ideas button').first().click()
     await wait('done')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'dusk')
+    await $('#runSummary').click()
+    assert.equal(await $('#workflow').isVisible(), true)
+    assert.equal(
+      await $('#runSummary')
+        .innerText()
+        .then((t) => t.includes('tokens')),
+      false,
+    )
     await $('#dismiss').click()
     await $('#ideas button').nth(1).click()
     await wait('done')
@@ -72,6 +80,14 @@ try {
     await $('#prompt').press('Enter')
     await wait('error')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
+    await $('#language').click()
+    const otherLang = lang.startsWith('zh') ? 'en' : 'zh-CN'
+    await page.waitForFunction(
+      (l) => document.documentElement.lang === l && document.body.dataset.ready === 'yes',
+      otherLang,
+      { timeout: 5000 },
+    )
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }

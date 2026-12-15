@@ -1,4 +1,5 @@
-import { action, delay, describe, needsReview, visibleOnly } from './actions.mjs'
+import { action, delay, describe, needsReview, ocrTarget, visibleOnly } from './actions.mjs'
+import { Activity } from './activity.mjs'
 import { planLocal } from './local.mjs'
 
 export const defaults = Object.freeze({
@@ -8,6 +9,8 @@ export const defaults = Object.freeze({
   instructions: '',
   guide: false,
   fastClicks: false,
+  localOcr: false,
+  region: null,
 })
 
 // One owner of the actuator at a time. Every await that can outlive its request
@@ -24,6 +27,8 @@ export class Session {
   }
 
   update(phase, text, extra = {}) {
+    this.task?.activity.change(phase, extra.kind)
+    if (this.task && ['done', 'error', 'idle'].includes(phase)) extra.report = this.task.activity.report()
     this.state = { phase, text, step: this.task?.history.length ?? 0, ...extra }
     this.publish(this.state)
   }
@@ -37,8 +42,8 @@ export class Session {
 
   stop(message = '已停止') {
     this.interrupt()
-    this.task = null
     this.update('idle', message)
+    this.task = null
   }
 
   forget() {
@@ -69,6 +74,9 @@ export class Session {
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     if (this.config.mode !== 'local') this.task.pending = []
+    // The click may have been cancelled before focus changed. Do not let
+    // a subsequent type step run in a different window or silently skip it.
+    else if (this.task.clickInFlight) return this.stop('点击已中断，请重新下令')
     return this.advance()
   }
 
@@ -104,7 +112,7 @@ export class Session {
     const prev = this.task
     this.interrupt()
     if (prev) this.remember(prev, '已被新指令打断')
-    this.task = { goal: text, voice, history: [], pending: [], rounds: 0 }
+    this.task = { activity: new Activity(), goal: text, voice, history: [], pending: [], rounds: 0 }
     return this.advance()
   }
 
@@ -129,13 +137,32 @@ export class Session {
               ? planLocal(task.goal, this.host.anchors?.())
               : await this.host.plan({ ...task, memory: this.memory.slice(), config: cfg }, signal)
           signal.throwIfAborted()
-          task.pending = next.map(action)
+          task.pending = cfg.mode === 'local' ? next : next.map(action)
           if (!task.pending.length) throw Error('没有可执行的动作')
-          if (cfg.guide && task.pending.some((a) => !visibleOnly.has(a.name))) {
+          if (cfg.mode !== 'local') {
+            // Guard multi-step loops too (click, select all, type, repeat).
+            const batch = task.pending.map(describe)
+            const signature = JSON.stringify(batch)
+            if (task.previousBatch === signature && task.repeatedBatch)
+              throw Error('检测到连续重复的动作，请接管或换个说法')
+            task.repeatedBatch = task.previousBatch === signature
+            task.previousBatch = signature
+          }
+          if (
+            cfg.guide &&
+            task.pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))
+          ) {
             throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
           }
         }
-        const a = task.pending[0]
+        let a = task.pending[0]
+        if (a.name === 'locate') {
+          if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
+          this.update('thinking', a.label)
+          a = action(await this.host.locate(a, signal))
+          signal.throwIfAborted()
+          if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
+        }
         if (a.name === 'done') {
           this.remember(task, a.text)
           this.update('done', a.text)
@@ -152,15 +179,18 @@ export class Session {
           await this.ask(a, signal)
           signal.throwIfAborted()
         }
-        this.update('running', describe(a))
+        this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()
         // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
+        task.clickInFlight = !!a[ocrTarget]
         task.pending.shift()
         if (a.name === 'wait') await delay(a.ms, signal)
         else await this.host.perform(a, cfg, signal)
         signal.throwIfAborted()
+        task.clickInFlight = false
         task.history.push(a)
-        if (cfg.mode !== 'local' && !task.pending.length) await delay(160, signal)
+        if ((cfg.mode !== 'local' && !task.pending.length) || task.pending[0]?.name === 'locate')
+          await delay(160, signal)
       }
     } catch (error) {
       if (signal.aborted) return
