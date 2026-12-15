@@ -1,11 +1,22 @@
 import { selectModel } from './config.mjs'
 import { queryValen } from './valen-decision.mjs'
+import { ocrTarget, visibleOnly } from '../src/actions.mjs'
 
 const JEV_ENDPOINT = new URL('https://api.typesafe.ai/v1/systemone')
 const GOAL_CHECK_TIMEOUT_MS = 1500
 const GOAL_CHECK_MIN_PROBABILITY = 0.95
 const revisionInstructions =
   ' If the goal contains originalRequest and revisions, apply the revisions in order. Later revisions replace conflicting requirements and retain the rest. Judge the resulting request using the current evidence. If any requirement, including a requested exclusion, cannot be verified, do not select complete.'
+const ocrInstructions =
+  ' For tasks that require saving, look for explicit confirmation for the current item with the requested values. Filled fields, a Save button, and a past or unrelated receipt do not prove the current item was saved. If the latest request requires leaving the item unsaved, judge the visible edits and the unsaved state without requiring a receipt.'
+const asksToSave =
+  /\b(?:click|press|select|tap)\s+(?:the\s+)?["'“]?save\b|\b(?:and|then|please)\s+save\b|(?:^|[.!?]\s+)save\b|\bsave\s+(?:the|this|a|my|your|draft|agenda|note|changes?)\b|保存/i
+const leavesUnsaved =
+  /\b(?:unsaved|without saving|do not save|don['’]t save|skip (?:the )?sav(?:e|ing))\b|(?:不(?:要|用|必)?|无需|取消)保存|保持未保存/i
+const saveControl = /^(?:save\b|保存)/i
+const savedStatus = /\bsaved\b|已保存|保存成功/i
+const unsavedStatus = /\b(?:not|never)\s+saved\b|未保存|保存失败/i
+const saveReceipts = new WeakMap()
 const goalQuestion = {
   name: 'goal_status',
   type: 'choice',
@@ -28,8 +39,29 @@ function questionForGoal(question, goal) {
   return typeof goal === 'string' ? question : { ...question, instructions: question.instructions + revisionInstructions }
 }
 
+function awaitingSave({ goal, history, activity }, rows) {
+  const requests = typeof goal === 'string' ? [goal] : [goal.originalRequest, ...(goal.revisions ?? [])]
+  const directive = requests.findLast((request) => asksToSave.test(request) || leavesUnsaved.test(request))
+  if (!directive || leavesUnsaved.test(directive)) return false
+
+  const before = activity && saveReceipts.get(activity)
+  const receipts = new Set(rows.flat()
+    .filter((text) => savedStatus.test(text) && !unsavedStatus.test(text))
+    .map((text) => text.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')))
+  if (activity) saveReceipts.set(activity, receipts)
+
+  // A performed save and newly observed confirmation let the verifier start.
+  // The planner can still evaluate any other form of confirmation.
+  const last = history?.findLast((event) => !visibleOnly.has(event.name) && event.name !== 'move')
+  const saved = last?.key === 'primary+s' || (last?.name === 'click' && saveControl.test(last[ocrTarget]?.trim()))
+  return !saved || !before || ![...receipts].some((text) => !before.has(text))
+}
+
 async function checkWithValen(provider, evidence, signal, send) {
-  const question = questionForGoal(goalQuestion, evidence.goal)
+  const base = evidence.visibleState.ocrRows
+    ? { ...goalQuestion, instructions: goalQuestion.instructions + ocrInstructions }
+    : goalQuestion
+  const question = questionForGoal(base, evidence.goal)
   const data = await queryValen(provider, { text: JSON.stringify(evidence), questions: [question] }, signal, send)
   const answer = data.answers.find((a) => a?.name === goalQuestion.name && a?.type === goalQuestion.type)
   const probability = Array.isArray(answer?.probabilities)
@@ -104,7 +136,8 @@ export async function planWithGoalCheck({ verifier, task, visibleState, localCom
   const changed = task.canVerifyGoal?.()
   if (localCompletion === true && (changed || task.history?.length === 0))
     return [{ name: 'done', text: '已核对画布状态，目标已完成' }]
-  if (localCompletion !== undefined || !changed || !visibleState) return plan(signal)
+  const savePending = visibleState?.ocrRows && awaitingSave(task, visibleState.ocrRows)
+  if (localCompletion !== undefined || !changed || !visibleState || savePending) return plan(signal)
   const evidence = { goal: task.goal, visibleState }
   if (JSON.stringify(evidence).length > 4000) return plan(signal)
 

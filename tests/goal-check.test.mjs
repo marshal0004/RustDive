@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Activity } from '../src/activity.mjs'
+import { ocrTarget } from '../src/actions.mjs'
 import { loadConfig } from '../desktop/config.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { canvasGoal, canvasGoalMet, defaultPoster } from '../src/canvas-state.mjs'
@@ -66,6 +68,62 @@ test('a late complete result cannot finish an aborted task', async () => {
   verifier.resolve({ choice: 'complete', probability: 0.99 })
   planner.resolve([{ name: 'done', text: 'Old planner completed' }])
   await assert.rejects(pending, { name: 'AbortError' })
+})
+
+test('OCR save requests require a performed save and a fresh receipt before early completion', async () => {
+  const goal = 'Fill the supplier field, click Save draft, and verify the receipt.'
+  const plan = [{ name: 'wait', ms: 100 }]
+  const archive = ['Earlier draft saved · Oak']
+  const save = { name: 'click', [ocrTarget]: 'Save draft' }
+  const activity = new Activity()
+  const config = loadConfig('/missing', { VALEN_MODEL: 'valen-4b' })
+  const verifier = createGoalVerifier(config)
+  let requests = 0
+  let planner
+  const observe = (history, ocrRows, changed = true) => planWithGoalCheck({
+    task: { goal, activity, history, canVerifyGoal: () => changed },
+    visibleState: { ocrRows },
+    verifier,
+    signal: new AbortController().signal,
+    plan: planner ?? (async () => plan),
+    send: async (_url, { body }) => {
+      requests++
+      const request = JSON.parse(body)
+      assert.equal(request.model, 'valen-4b')
+      assert.match(request.questions[0].instructions, /explicit confirmation for the current item/)
+      return Response.json({
+        answers: [{ name: 'goal_status', type: 'choice', choice: 'complete', probabilities: [{ value: 'complete', probability: 0.99 }] }],
+      })
+    },
+  })
+  assert.deepEqual(await observe([], [['Save draft'], archive], false), plan)
+  const filled = { name: 'type', text: 'Oak' }
+  assert.deepEqual(await observe([filled], [['Oak', 'Save draft'], archive]), plan)
+  assert.deepEqual(await observe([filled, save], [archive, ['Draft not saved']]), plan)
+  assert.equal(requests, 0)
+  // A fresh receipt after an actual save can win even if the planner stalls.
+  planner = async () => { throw Error('planner unavailable') }
+  const done = await observe([filled, save], [archive, ['Draft PO-142 saved · Oak']])
+  assert.equal(done[0].name, 'done')
+  assert.equal(requests, 1)
+  planner = undefined
+  assert.deepEqual(await observe([filled, save, { name: 'type', text: 'Cedar' }], [['Cedar', 'Save draft'], archive]), plan)
+  assert.equal(requests, 1)
+})
+
+test('an OCR revision that leaves the form unsaved supersedes the original save request', async () => {
+  const plans = await planWithGoalCheck({
+    task: {
+      goal: { originalRequest: '填写供应商并保存草稿。', revisions: ['保留修改，不要保存。'] },
+      history: [{ name: 'type', text: 'Oak' }],
+      canVerifyGoal: () => true,
+    },
+    visibleState: { ocrRows: [['供应商', 'Oak'], ['草稿未保存']] },
+    signal: new AbortController().signal,
+    verifier: { name: 'Valen', decide: async () => ({ choice: 'complete', probability: 0.99 }) },
+    plan: async () => { throw Error('planner unavailable') },
+  })
+  assert.equal(plans[0].name, 'done')
 })
 
 test('selecting Jev without a key leaves completion checking unavailable', () => {
