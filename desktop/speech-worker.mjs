@@ -12,6 +12,13 @@ export function runSpeechWorker(port, { path, speed, active }, Decoder = Speech)
     speed,
   )
   port.on('message', ({ type, generation, samples }) => {
+    // Let native model initialization or inference return before unloading
+    // the addon. Forced termination during initialization can abort Node.
+    if (type === 'close') {
+      current = 0
+      port.close()
+      return
+    }
     // Messages from the same port are ordered. A reset must replace the stream
     // even if the next start has already updated the shared generation.
     if (type === 'reset') {

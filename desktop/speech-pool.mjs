@@ -76,7 +76,11 @@ export class SpeechPool {
     this.worker = null
     if (worker) {
       Atomics.store(this.active, 0, 0)
-      void worker.terminate()
+      try {
+        worker.postMessage({ type: 'close' })
+      } catch {
+        void worker.terminate()
+      }
     }
   }
 }

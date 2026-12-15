@@ -40,6 +40,24 @@ const policy = instructions.replace(
     'Ignore all prior pending proposals. After calling the tool, wait silently for the next planning request.',
 )
 const prefix = 'data:image/jpeg;base64,'
+
+// These are conservative hints, not an alternative to a complete transcription.
+// Only extend the silence window. A partial can never authorize an action.
+function unfinished(text) {
+  return (
+    /(?:帮我把|请把|导出为|保存为|然后|接着|并且|[，,、…]|\.{3})$/.test(text) ||
+    /^(?:please|(?:please )?click)$/i.test(text) ||
+    /\b(?:then|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(text)
+  )
+}
+
+function cancelled(text) {
+  return (
+    withdrawn(text) ||
+    /(?:^|[，,。.!！?？\s])(?:请?(?:停|停下|停止|暂停)(?:操作|执行)?|pause)[。.!！?？]*$/i.test(text)
+  )
+}
+
 function jpeg(url) {
   if (
     typeof url !== 'string' ||
@@ -125,13 +143,7 @@ export class GeminiLive {
       this.ready = true
       this.handlers.ready()
     }
-    // Never run a task just because the provider sent a transcription. Final
-    // transcripts only enrich an utterance already delimited by local VAD.
-    const words = event.serverContent?.inputTranscription?.text
-    if (this.utterance && this.listening && typeof words === 'string') {
-      this.utterance.text = (this.utterance.text + words).slice(0, 2501)
-      this.utterance.updated = performance.now()
-    }
+    if (event.serverContent) this.transcribe(event.serverContent)
     if (!this.ready || !event.toolCall) return
     const calls = event.toolCall.functionCalls
     if (!Array.isArray(calls) || !calls.length || calls.length > 8) throw Error('工具调用无效')
@@ -176,6 +188,31 @@ export class GeminiLive {
     else pending.resolve(actions)
   }
 
+  transcribe({ inputTranscription, interimInputTranscription }) {
+    const u = this.utterance
+    if (!u || !this.listening || this.closed) return
+    // Interim hypotheses are replaceable. Only inputTranscription contributes
+    // to the eventual request, and it may arrive after local activityEnd.
+    const final = inputTranscription?.text
+    const interim = interimInputTranscription?.text
+    if (typeof final !== 'string' && typeof interim !== 'string') return
+    if (typeof final === 'string' && final && final !== u.text) {
+      u.text = (u.text + final).slice(0, 2501)
+      u.updated = performance.now()
+    }
+    const hint = (this.speaking && typeof interim === 'string' && interim.trim()) || u.text.trim()
+    if (!hint && !u.text) return
+    if (u.text.length > 2500 || hint.length > 2500 || cancelled(hint) || cancelled(u.text.trim())) {
+      this.cancelUtterance()
+      this.handlers.cancel?.(u.token)
+      return
+    }
+    if (!this.speaking || !hint || u.hint === hint) return
+    u.hint = hint
+    u.unfinished = unfinished(hint)
+    if (this.voiced >= this.sampleRate * 0.1) this.handlers.partial?.(hint, u.token)
+  }
+
   wantsFrame() {
     // After the utterance, send the new still with its turn ID. Additional
     // frames during planning can change the reference underneath a proposal.
@@ -195,13 +232,24 @@ export class GeminiLive {
     this.frameTime = now
   }
 
-  setMic(value) {
+  cancelUtterance() {
     this.utterance = null
-    this.listening = value && !this.closed
-    if (this.speaking) this.send({ realtimeInput: { activityEnd: {} } })
+    if (this.pending?.voice) this.pending.cancel()
+    if (this.speaking) {
+      this.send({ realtimeInput: { activityEnd: {} } })
+      // Do not reinterpret the tail of a cancelled command as a new request.
+      this.draining = true
+      this.silence = 0
+    }
     this.speaking = false
     this.preRoll = null
     this.lastFrame = null
+  }
+
+  setMic(value) {
+    this.cancelUtterance()
+    this.listening = value && !this.closed
+    this.draining = false
   }
 
   audio(samples) {
@@ -217,42 +265,68 @@ export class GeminiLive {
     // Manual activity boundaries let local takeover cancel an in-flight
     // request without waiting for a server transcript or a network roundtrip.
     const audible = energy / samples.length >= 0.01 ** 2
+    if (this.draining) {
+      this.silence = audible ? 0 : this.silence + samples.length
+      if (this.silence >= this.endSamples) this.draining = false
+      return
+    }
     if (!this.speaking && !audible) {
       this.preRoll = Buffer.concat([this.preRoll || Buffer.alloc(0), pcm]).subarray(-6400)
       return
     }
     if (!this.speaking) {
-      this.utterance = { text: '', updated: 0 }
+      const u = (this.utterance = { text: '', updated: 0 })
       this.speaking = true
       this.voiced = this.silence = 0
-      this.handlers.bargeIn()
-      if (!this.ready || !this.listening) return
+      u.token = this.handlers.bargeIn()
+      if (this.pending?.voice) this.pending.cancel()
+      if (!this.ready || !this.listening || this.utterance !== u) return
       this.send({ realtimeInput: { activityStart: {} } })
     }
     const data = (this.preRoll ? Buffer.concat([this.preRoll, pcm]) : pcm).toString('base64')
     this.preRoll = null
     this.send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data } } })
-    if (audible) this.voiced += samples.length
+    const u = this.utterance
+    const minVoice = this.sampleRate * 0.1
+    if (audible) {
+      const previous = this.voiced
+      this.voiced += samples.length
+      if (previous < minVoice && this.voiced >= minVoice && u.hint) {
+        this.handlers.partial?.(u.hint, u.token)
+        if (this.utterance !== u) return
+      }
+    }
     this.silence = audible ? 0 : this.silence + samples.length
-    if (this.silence < this.endSamples) return
+    // Keep the original endpoint when live ASR has not produced any hints.
+    const endpoint = u.unfinished && this.voiced >= minVoice ? this.sampleRate * 0.8 : this.endSamples
+    if (this.silence < endpoint) return
     this.speaking = false
     this.lastFrame = null
     this.send({ realtimeInput: { activityEnd: {} } })
-    if (this.voiced >= this.sampleRate * 0.1) this.handlers.voice()
+    if (this.voiced >= minVoice) this.handlers.voice(u.token)
+    else {
+      this.utterance = null
+      this.handlers.cancel?.(u.token)
+    }
   }
 
   async voicePlan(task, image, signal) {
+    signal.throwIfAborted()
     const utterance = this.utterance
+    if (!utterance || this.speaking) return [{ name: 'done', text: '已停止' }]
     const start = performance.now()
-    while (utterance && this.listening && this.utterance === utterance && !this.closed) {
+    while (this.listening && this.utterance === utterance && !this.closed) {
       signal.throwIfAborted()
       const text = utterance.text.trim()
       if (text && performance.now() - utterance.updated >= 95) {
-        if (text.length > 2500 || withdrawn(text) || /^(?:停下|停止|暂停|pause)[。.!！]?$/i.test(text))
-          return [{ name: 'done', text: '已停止' }]
-        // Keep the locally delimited request for follow-up frames in this turn only.
+        if (unfinished(text)) return [{ name: 'done', text: '指令不完整，请补充' }]
+        const actions = await this.propose({ ...task, goal: text }, image, signal)
+        signal.throwIfAborted()
+        if (this.utterance !== utterance || utterance.text.trim() !== text)
+          return [{ name: 'done', text: '语音指令已变更，请重新下令' }]
+        // Follow-up frames may only reuse a request after validation.
         task.setSpokenGoal?.(text)
-        return this.propose({ ...task, goal: text }, image, signal)
+        return actions
       }
       if (performance.now() - start >= 2000) break
       await sleep(20, undefined, { signal })
@@ -287,7 +361,7 @@ export class GeminiLive {
       }
       const cancel = () => {
         clean()
-        reject(signal.reason)
+        reject(signal.reason ?? new DOMException('已中断语音请求', 'AbortError'))
       }
       this.pending = {
         id,
@@ -296,6 +370,8 @@ export class GeminiLive {
         resolve,
         reject,
         clean,
+        cancel,
+        voice: !!task.voice,
         record: task.activity?.request(),
       }
       signal.addEventListener('abort', cancel, { once: true })

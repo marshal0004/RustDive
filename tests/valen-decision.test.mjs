@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
-import { planValen, planWithValenCheck } from '../desktop/valen-decision.mjs'
+import { planValen } from '../desktop/valen-decision.mjs'
+import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { needsReview } from '../src/actions.mjs'
 import { Session } from '../src/session.mjs'
 
@@ -15,12 +16,12 @@ const complete = {
 }
 
 test('Valen can finish a text-planned task using only fresh visible state', async () => {
-  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const verifier = createGoalVerifier(loadConfig('/missing', {}))
   const task = { goal: 'Choose Sunset and set the title to Summit', canVerifyGoal: () => true }
   const visibleState = { theme: 'dusk', title: 'Summit' }
   let pendingPlan
-  const actions = await planWithValenCheck({
-    provider,
+  const actions = await planWithGoalCheck({
+    verifier,
     task,
     visibleState,
     signal: new AbortController().signal,
@@ -46,7 +47,7 @@ test('Valen can finish a text-planned task using only fresh visible state', asyn
 })
 
 test('stale or oversized observations go straight to the planner', async () => {
-  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const verifier = createGoalVerifier(loadConfig('/missing', {}))
   const plan = async () => [{ name: 'wait', ms: 100 }]
   for (const [fresh, visibleState] of [
     [false, { title: 'Summit' }],
@@ -54,8 +55,8 @@ test('stale or oversized observations go straight to the planner', async () => {
     [true, null],
   ]) {
     let checks = 0
-    const actions = await planWithValenCheck({
-      provider,
+    const actions = await planWithGoalCheck({
+      verifier,
       task: { goal: 'Set title', canVerifyGoal: () => fresh },
       visibleState,
       signal: new AbortController().signal,
@@ -71,7 +72,7 @@ test('stale or oversized observations go straight to the planner', async () => {
 })
 
 test('negative, uncertain, malformed and failed decisions leave the planner in charge', async () => {
-  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const verifier = createGoalVerifier(loadConfig('/missing', {}))
   const planned = [{ name: 'click', target: 'title' }]
   for (const reply of [
     Response.json({ answers: [{ ...complete, choice: 'incomplete' }] }),
@@ -83,8 +84,8 @@ test('negative, uncertain, malformed and failed decisions leave the planner in c
     new Response('', { status: 429 }),
   ]) {
     let checks = 0
-    const actions = await planWithValenCheck({
-      provider,
+    const actions = await planWithGoalCheck({
+      verifier,
       task: { goal: 'Use Sunset and set title', canVerifyGoal: () => true },
       visibleState: { theme: 'dusk', title: 'Above it all' },
       signal: new AbortController().signal,
@@ -100,11 +101,11 @@ test('negative, uncertain, malformed and failed decisions leave the planner in c
 })
 
 test('superseding a task discards a late Valen verdict and a late planner result', async () => {
-  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const verifier = createGoalVerifier(loadConfig('/missing', {}))
   const controller = new AbortController()
   let checkSignal, finishCheck, planSignal, finishPlan
-  const pending = planWithValenCheck({
-    provider,
+  const pending = planWithGoalCheck({
+    verifier,
     task: { goal: 'Set title', canVerifyGoal: () => true },
     visibleState: { title: 'Summit' },
     signal: controller.signal,

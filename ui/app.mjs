@@ -4,7 +4,7 @@ import { en, t, localize } from './language.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
-import { anchors, bounds, perform, setupLab, cancelLab } from './lab.mjs'
+import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import { openMic, endMic, endCapture, getFrame } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -270,16 +270,16 @@ function notice() {
           : '每轮会向 ' + recipient + ' 发送' + area + '的截图、指令和近期操作。语音在本机转写。',
       )
     }
-    const verifier = !$('verifyGoalBox').hidden && $('verifyGoal').checked ? caps.goalVerifier.endpoint : null
+    const verifier = !$('verifyGoalBox').hidden && $('verifyGoal').checked ? caps.goalVerifier : null
     if (verifier)
       parts.push(
         en
-          ? 'After actions, Valen (' + verifier + ') receives your goal and current ' +
+          ? 'After actions, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
             (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
           : '操作后会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
-            '发给 Valen（' + verifier + '）核对是否完成。',
+            '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
       )
-    if (endpoint?.startsWith('http:') || verifier?.startsWith('http:'))
+    if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
       parts.push(
         en
           ? 'Unencrypted HTTP. Only test non-sensitive data on a trusted network.'
@@ -458,13 +458,7 @@ async function reply({ id, op, value }) {
     let result
     if (op === 'frame') result = await getFrame(value)
     else if (op === 'bounds') result = bounds()
-    else if (op === 'controls')
-      result = {
-        ...anchors(),
-        selected: document.querySelector('.poster').dataset.theme,
-        currentTitle: $('title').value,
-        favorite: $('star').getAttribute('aria-pressed') === 'true',
-      }
+    else if (op === 'controls') result = canvasControls()
     else if (op === 'perform') {
       acting = new AbortController()
       await perform(value.action, value, acting.signal)
@@ -485,7 +479,8 @@ function event(op, data) {
       break
     case 'liveReady':
       liveReady = data
-      if (data) render({ phase: 'idle', text: '实时模型已连接' })
+      if (data && cfg.mode === 'live' && phase === 'idle') render({ phase: 'idle', text: '实时模型已连接' })
+      else refresh()
       break
     case 'error':
       if (studio.active) studio.status(t(data))

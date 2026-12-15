@@ -9,6 +9,7 @@ import { _electron } from 'playwright-core'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
 const plannerKey = 'dual-brain-fixture-key'
+const plannerModel = 'deepseek-v4.1-flash-1017'
 const plannerDone = 'Planner confirmed both poster changes.'
 let scenario = 'verified'
 const calls = []
@@ -22,14 +23,16 @@ const server = createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const planner = req.url === '/planner/v1/chat/completions'
-    let state
+    let state, focusedTarget
     if (planner) {
       assert.equal(req.headers.authorization, 'Bearer ' + plannerKey)
-      assert.equal(body.model, 'deepseek-v4.1-flash')
+      assert.equal(body.model, plannerModel)
+      assert.deepEqual(body.thinking, { type: 'disabled' })
       const input = JSON.parse(body.messages.at(-1).content)
       assert.equal(input.currentRequest, goal)
-      const { selected, currentTitle } = input.practiceCanvasControls
-      state = { theme: input.practiceCanvasControls[selected].name, title: currentTitle }
+      const { themeLabel, currentTitle } = input.practiceCanvasControls
+      focusedTarget = input.practiceCanvasControls.focusedTarget
+      state = { theme: themeLabel, title: currentTitle }
     } else {
       assert.equal(req.url, '/decider/v1/decisions')
       assert.equal(req.headers.authorization, undefined)
@@ -42,9 +45,11 @@ const server = createServer(async (req, res) => {
       assert.deepEqual(Object.keys(input), ['goal', 'visibleState'])
       assert.equal(input.goal, goal)
       state = input.visibleState
-      assert.equal(state.theme, '日落 Sunset')
     }
-    const stage = state.theme !== '日落 Sunset' ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
+    const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
+    if (!planner) assert(sunsetSelected)
+    const stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
+    if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
     const choice = stage === 'finished' ? 'complete' : 'incomplete'
     const call = { scenario, provider: planner ? 'planner' : 'valen', stage, choice }
     calls.push(call)
@@ -98,12 +103,13 @@ try {
       ...process.env,
       BASE_URL: endpoint + '/planner',
       AUTH_TOKEN: plannerKey,
-      SKYDIVE_MODEL: 'deepseek-v4.1-flash',
+      SKYDIVE_MODEL: plannerModel,
       SKYDIVE_ALTERNATE_MODEL: 'gpt-5-mini',
       VALEN_API_URL: endpoint + '/decider',
       VALEN_API_KEY: '',
       VALEN_DISABLED: '0',
       VALEN_MODEL: 'valen-4b',
+      SKYDIVE_GOAL_DECIDER: 'valen',
     },
   })
   const page = await app.firstWindow()

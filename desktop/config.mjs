@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
 import { DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
 import { isLoopbackUrl } from './chat-vision.mjs'
+import { isDeepSeekTextModel } from './text-model.mjs'
 
 function endpoint(base, suffix) {
   const url = new URL(String(base).trim())
@@ -29,7 +30,7 @@ export function loadConfig(file, env = process.env) {
   const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
   const profile = (name) => ({
     model: name,
-    textOnly: name === 'deepseek-v4.1-flash',
+    textOnly: isDeepSeekTextModel(name),
     effort: opts.SKYDIVE_EFFORT ?? (name === 'gpt-6-luna' ? 'low' : undefined),
   })
   const realtime = endpoint('https://api.openai.com', 'realtime')
@@ -67,6 +68,8 @@ export function loadConfig(file, env = process.env) {
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
+    goalDecider: opts.SKYDIVE_GOAL_DECIDER?.trim() || 'valen',
+    typesafeKey: opts.TYPESAFE_API_KEY?.trim() || '',
     voicePath: opts.SKYDIVE_ASR_DIR,
   }
 }

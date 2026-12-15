@@ -93,3 +93,18 @@ test('alternate is opt-in and does not change an existing image model or provide
   assert.equal(modelMenu(pair).vision, false)
   assert.equal(selectModel(loadConfig('/missing', {})).model, 'gpt-5-mini')
 })
+
+test('only plain or four-digit DeepSeek Flash IDs route both model slots to OCR', () => {
+  for (const [suffix, textOnly] of [
+    ['', true],
+    ['-1017', true],
+    ['-20261017', false],
+    ['-1017-image', false],
+  ]) {
+    const model = 'deepseek-v4.1-flash' + suffix
+    const primary = loadConfig('/missing', { SKYDIVE_MODEL: model })
+    const pair = loadConfig('/missing', { SKYDIVE_ALTERNATE_MODEL: model })
+    assert.equal(selectModel(primary).textOnly, textOnly, 'primary ' + model)
+    assert.equal(selectModel(pair, 'alternate').textOnly, textOnly, 'alternate ' + model)
+  }
+})

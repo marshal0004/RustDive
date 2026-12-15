@@ -89,11 +89,37 @@ function checkModelStep(task, a, config) {
   if (repeated || repeatedInput(task.history, a)) throw Error('检测到连续重复的动作，请接管或换个说法')
 }
 
+// Undefined means no desktop guard. A null token is a real observation
+// (e.g. the panel is active and no other application has been selected).
+function focusChanged(host, expected) {
+  return expected !== undefined && host.focusToken?.() !== expected
+}
+
+function checkFocus(host, expected) {
+  if (focusChanged(host, expected)) throw Error('无法确认目标窗口，已取消输入')
+}
+
+// A single screenshot can ground one interaction. Keep the field-edit shortcut
+// and any explicit settling time, but replan other inputs on the new screen.
+function oneInteraction(batch) {
+  if (!batch.some(isInput)) return batch
+  const first = batch.findIndex((a) => isInput(a) || a.name === 'wait')
+  let end = first
+  if (batch[end].name === 'click') end++
+  if (batch[end]?.key === 'primary+a' && batch[end + 1]?.name === 'type') end++
+  if (batch[end]?.name === 'type') end++
+  if (end === first) end++
+  while (batch[end]?.name === 'wait') end++
+  return batch.slice(0, end)
+}
+
 // One local digest per observation. Neither the digest nor a previous frame
 // is serialized into the provider request, activity report or chat history.
 async function modelPlan(host, task, config, memory, signal) {
   const { goal, history, rounds, activity, voice, before } = task
   let frame
+  let adaptive = false
+  let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
   const plan = await host.plan(
     {
       goal,
@@ -108,6 +134,30 @@ async function modelPlan(host, task, config, memory, signal) {
       observe: ({ hash }) => {
         frame = hash
       },
+      // Inspect immediately, retry locally only when a mutation has not yet
+      // appeared. Only the final sample goes through OCR or model inference.
+      async observeAfterInput(capture, digest) {
+        adaptive = true
+        const pauses = before != null && isInput(history.at(-1)) ? [0, 50, 150] : [0]
+        let sample
+        for (const pause of pauses) {
+          if (pause) await delay(pause, signal)
+          signal.throwIfAborted()
+          // A click can open a new window. If the switch happened during
+          // capture, discard the ambiguous sample and try the new target.
+          if (focus !== undefined && pause) focus = host.focusToken?.()
+          sample = await capture()
+          signal.throwIfAborted()
+          if (focusChanged(host, focus)) {
+            if (pause !== pauses.at(-1)) continue
+            throw Error('无法确认目标窗口，已取消输入')
+          }
+          frame = digest(sample)
+          if (frame !== before) break
+        }
+        if (task.inputAt != null) host.timing?.('screenFeedback', task.inputAt)
+        return sample
+      },
     },
     signal,
   )
@@ -117,8 +167,14 @@ async function modelPlan(host, task, config, memory, signal) {
   // A completion generated before the input was dispatched has no evidence
   // for the outcome. Let the next ordinary observation decide instead.
   if (batch.at(-1)?.name === 'done' && batch.some(isInput)) batch.pop()
+  const next = adaptive && !config.guide ? oneInteraction(batch) : batch
+  if (adaptive && before != null && (frame == null || frame === before) && next.some(isInput))
+    throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
+  task.adaptive = adaptive
+  task.focus = focus
   task.frame = frame
-  return batch
+  task.inputAt = null
+  return next
 }
 
 // One owner of the actuator at a time. Every await that can outlive its request
@@ -230,7 +286,6 @@ export class Session {
       }
       if (countdownMs > 0) {
         timer = setTimeout(() => this.review(id, true), countdownMs)
-        timer.unref?.()
       }
       this.update('review', describe(a), { id, review: a.review || '', countdownMs })
     })
@@ -326,9 +381,11 @@ export class Session {
     try {
       while (true) {
         signal.throwIfAborted()
+        let signature
         if (!task.pending.length) {
           if (++task.rounds > 12) throw Error('达到 12 轮上限，请确认进度后再继续')
           this.update('thinking', task.goal)
+          signal.throwIfAborted()
           task.activity.route = 'local'
           const quick = task.rounds === 1 ? quickPlan(task.goal, cfg, previous) : null
           task.local = cfg.mode === 'local' || !!quick
@@ -344,14 +401,12 @@ export class Session {
           if (!task.local) {
             // Guard multi-step loops too (click, select all, type, repeat).
             const batch = task.pending.map((a) => [describe(a), a[ocrTarget]])
-            const signature = JSON.stringify(batch)
+            signature = JSON.stringify(batch)
             if (
               task.previousBatch === signature &&
               (task.repeatedBatch || task.pending.some((a) => a.name === 'type'))
             )
               throw Error('检测到连续重复的动作，请接管或换个说法')
-            task.repeatedBatch = task.previousBatch === signature
-            task.previousBatch = signature
           }
           if (
             cfg.guide &&
@@ -364,6 +419,7 @@ export class Session {
         if (a.name === 'locate') {
           if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
           this.update('thinking', a.label)
+          signal.throwIfAborted()
           a = action(await this.host.locate(a, signal))
           signal.throwIfAborted()
           if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
@@ -374,30 +430,54 @@ export class Session {
             this.scroll = { direction: Math.sign(task.history[0].dy), time: performance.now() }
           this.remember(task, a.text)
           this.update('done', a.text)
+          signal.throwIfAborted()
           this.controller = this.task = null
           return
         }
         if (task.history.length >= 36) throw Error('已达到 36 步上限')
+        const focus =
+          cfg.desktop && !visibleOnly.has(a.name)
+            ? task.local ? this.host.focusToken?.() : task.focus
+            : undefined
+        const assertFocus = () => checkFocus(this.host, focus)
         if (needsReview(a, cfg)) {
+          assertFocus()
           this.host.preview?.(a)
+          signal.throwIfAborted()
+          const start = performance.now()
           await this.ask(a, signal)
           signal.throwIfAborted()
+          this.host.timing?.('approval', start)
         }
         this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()
+        assertFocus()
+        // A takeover can discard an unapproved plan. Count the batch only at its first dispatch.
+        if (signature !== undefined) {
+          task.repeatedBatch = task.previousBatch === signature
+          task.previousBatch = signature
+        }
         // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
         task.inputInFlight = isInput(a) ? a.name : null
         task.pending.shift()
         if (a.name === 'wait') await delay(a.ms, signal)
-        else await this.host.perform(a, cfg, signal)
+        else await this.host.perform(a, cfg, signal, assertFocus)
         signal.throwIfAborted()
-        if (!task.local && task.inputInFlight) task.before = task.frame
+        if (!task.local && task.inputInFlight) {
+          task.before = task.frame
+          task.inputAt = performance.now()
+          // Clicking into an inactive window can legitimately change focus.
+          // Confirm its contents before proposing any follow-up keystrokes.
+          if (a.name === 'click' && task.pending.some(isInput) && focusChanged(this.host, focus))
+            task.pending = []
+        }
         task.inputInFlight = null
         task.history.push(a)
         // An explicit wait already settled the screen for the next observation.
         if (
           a.name !== 'wait' &&
-          ((!task.local && !task.pending.length) || task.pending[0]?.name === 'locate')
+          ((!task.local && !task.pending.length && !(task.adaptive && isInput(a))) ||
+            task.pending[0]?.name === 'locate')
         ) {
           const simple = ['move', 'type', 'mark', 'clear'].includes(a.name)
           const fastClick = !task.local && a.name === 'click' && task.frame != null
