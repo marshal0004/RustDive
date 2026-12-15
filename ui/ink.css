@@ -10,6 +10,9 @@
 .annotation svg {
   filter: drop-shadow(0 1px 1px #fff9);
 }
+.annotation svg * {
+  pointer-events: stroke;
+}
 .annotation span {
   position: absolute;
   max-width: 80%;
@@ -20,7 +23,38 @@
   font:
     600 14px/1.45 system-ui,
     sans-serif;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+.annotation .dismiss {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #172234cc;
+  color: white;
+  font:
+    600 13px/1 system-ui,
+    sans-serif;
+  box-shadow: 0 2px 6px #071b4240;
+  opacity: 0;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+}
+.annotation:hover .dismiss,
+.annotation .dismiss:focus-visible {
+  opacity: 0.78;
+}
+.annotation .dismiss:hover {
+  opacity: 1;
+  color: white;
+  background: #172234;
+  transform: translate(-50%, -50%) scale(1.1);
 }
 .annotation {
   animation: arrive 0.12s ease-out;

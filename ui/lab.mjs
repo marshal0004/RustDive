@@ -85,7 +85,7 @@ export function setupLab(takeover, update) {
     scene.addEventListener(
       event,
       (e) => {
-        if (e.isTrusted && (event !== 'pointermove' || e.movementX || e.movementY)) takeover()
+        if (e.isTrusted && (event !== 'pointermove' || Math.hypot(e.movementX, e.movementY) > 1)) takeover()
       },
       { passive: true },
     )

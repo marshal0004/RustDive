@@ -588,6 +588,9 @@ function register() {
           session.stop()
           mark({ name: 'clear' })
           break
+        case 'escape':
+          session.escape()
+          break
         case 'exit':
           closeSession()
           break
@@ -688,11 +691,7 @@ app.whenReady().then(async () => {
       break
     }
   }
-  win.webContents.on('before-input-event', (event, input) => {
-    if (!control && input.type === 'keyDown' && input.key === 'Escape' && !input.isAutoRepeat) {
-      event.preventDefault()
-      session.escape()
-    }
+  win.webContents.on('before-input-event', (_event, input) => {
     if (input.type === 'keyDown' && (input.meta || input.control) && input.key.toLowerCase() === 'q')
       app.quit()
   })

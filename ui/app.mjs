@@ -55,6 +55,9 @@ async function call(op, data) {
       local.stop()
       $('ink').replaceChildren()
       break
+    case 'escape':
+      local.escape()
+      break
     case 'configure':
       local.forget()
       local.config = { ...data, desktop: false, mode: 'local' }
@@ -398,13 +401,47 @@ if (native) {
   $('mic').hidden = true
   $('target').disabled = true
   $('hint').textContent = t('在这里试用文字指令，操作仅作用于这张海报。')
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.repeat) {
-      closeSettings()
-      local.escape()
-    }
-  })
 }
+document.addEventListener('keydown', (e) => {
+  if (e.repeat || e.isComposing) return
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+    if (!native) return
+    e.preventDefault()
+    const wasMic = micOn
+    listen()
+    if (wasMic) field.focus({ preventScroll: true })
+    return
+  }
+  if (e.key === 'Escape') {
+    if (settingsOpen) {
+      e.preventDefault()
+      closeSettings()
+      return
+    }
+    if (document.activeElement === field && field.value.length > 0) {
+      e.preventDefault()
+      field.value = ''
+      refresh()
+      return
+    }
+    if (!cfg.desktop) {
+      e.preventDefault()
+      call('escape')
+    }
+    return
+  }
+  if (
+    e.key === 'Enter' &&
+    !e.shiftKey &&
+    !settingsOpen &&
+    phase === 'paused' &&
+    !field.value.trim() &&
+    (document.activeElement === field || document.activeElement === document.body)
+  ) {
+    e.preventDefault()
+    call('resume')
+  }
+})
 function refreshModels() {
   const primary = $('mode').querySelector('[value=vision]')
   $('mode').querySelector('[value=alternate]')?.remove()
