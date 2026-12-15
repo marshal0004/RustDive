@@ -2,7 +2,7 @@
 
 [简体中文](getting-started.zh-CN.md) · [Project home](../README.md)
 
-This guide covers the updated **0.4.0 preview**. Version 0.3.0 predates Moon Beat and Test connection.
+Follow these steps in **Open Skydive 0.4.0**. [Choose your installer and verify the download](packaging.md).
 
 Launch **Open Skydive**. Select **EN** at the top if needed. Start by typing on the practice canvas. You can do this without an account, an API key or desktop permissions. The standalone HTML runs page exercises only. Use the installed app for speech, model connections and control of other windows.
 

@@ -1,29 +1,29 @@
 # Desktop packages
 
-## Updated 0.4.0 preview
+## Install Open Skydive 0.4.0
 
-If you have a preview build, use the matching 0.4.0 filename and its own checksum. On an Apple silicon Mac, drag the app from the DMG to Applications or run the PKG. On Windows x64, use the per-user EXE. On Debian or Ubuntu x64, open the DEB in the package manager. See [your first session](getting-started.md) or the [Chinese guide](getting-started.zh-CN.md) for practice, speech, model testing and controls.
-
-The Mac app has an ad hoc signature without notarization. The installers are unsigned. The Mac PKG and Linux DEB were unpacked and their apps launched in test profiles. Linux used an isolated X11 display. The Windows archive and x64 components were checked without executing them on Windows. These checks did not install anything system-wide.
-
-## Published 0.3.0 downloads
-
-Choose a file under **Assets** on the [v0.3.0 release](https://github.com/Valen-Team/open-skydive/releases/tag/v0.3.0). The desktop packages include Electron, the native input driver and the speech recognition runtime. The practice canvas works offline with typed instructions. You can try it without an account, microphone, speech model or separate Node.js installation.
+Choose a file and its matching checksum under **Assets** on [GitHub Releases](https://github.com/Valen-Team/open-skydive/releases). Check that the release is **v0.4.0**, especially for the portable Linux archive, which has no version in its name. The desktop packages include Electron, the native input driver and the speech recognition runtime. The practice canvas works offline with typed instructions. You can try it without an account, microphone, speech model or separate Node.js installation.
 
 | System | Download | Install and launch |
 | --- | --- | --- |
-| Apple silicon Mac | `Open-Skydive-0.3.0-mac-arm64.dmg` if available, or `Open-Skydive-0.3.0-mac-arm64.pkg` | Drag **Open Skydive** from the mounted disk image into **Applications**, or run the package installer. Use one method. |
-| Windows x64 | `Open-Skydive-0.3.0-windows-x64.exe` | Run under your own account. Launch from **Start → Open Skydive**. The installer writes to `%LOCALAPPDATA%\Programs\Open Skydive`. Use **Installed apps** or the Start menu shortcut to uninstall. |
-| Debian or Ubuntu x64 | `open-skydive_0.3.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `open-skydive`. |
+| Apple silicon Mac | `Open-Skydive-0.4.0-mac-arm64.dmg` or `Open-Skydive-0.4.0-mac-arm64.pkg` | Drag **Open Skydive** from the mounted disk image into **Applications**, or run the package installer. Use one method. |
+| Windows x64 | `Open-Skydive-0.4.0-windows-x64.exe` | Run under your own account. Launch from **Start → Open Skydive**. The installer writes to `%LOCALAPPDATA%\Programs\Open Skydive`. Use **Installed apps** or the Start menu shortcut to uninstall. |
+| Debian or Ubuntu x64 | `open-skydive_0.4.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `open-skydive`. |
 | Linux x64, portable | `open-skydive-linux-x64.tar.gz` | [Extract and launch](#portable-linux) as your regular desktop user. |
 
 **Before opening a download**, get the matching `.sha256` file from the same release. Run the appropriate check in the download directory. Stop if the digest differs. A match detects corruption and mismatched files. It cannot establish the publisher's identity.
 
-- On macOS, run `shasum -a 256 -c Open-Skydive-0.3.0-mac-arm64.pkg.sha256`. For the disk image, substitute `.dmg.sha256` for `.pkg.sha256`.
-- In Windows PowerShell, compare the hash from `Get-FileHash .\Open-Skydive-0.3.0-windows-x64.exe -Algorithm SHA256` with the first field from `Get-Content .\Open-Skydive-0.3.0-windows-x64.exe.sha256`.
-- On Linux, run `sha256sum -c open-skydive_0.3.0_amd64.deb.sha256` or use the portable command below.
+- On macOS, run `shasum -a 256 -c Open-Skydive-0.4.0-mac-arm64.pkg.sha256`. For the disk image, substitute `.dmg.sha256` for `.pkg.sha256`.
+- In Windows PowerShell, compare the hash from `Get-FileHash .\Open-Skydive-0.4.0-windows-x64.exe -Algorithm SHA256` with the first field from `Get-Content .\Open-Skydive-0.4.0-windows-x64.exe.sha256`.
+- On Linux, run `sha256sum -c open-skydive_0.4.0_amd64.deb.sha256` or use the portable command below.
 
 The Mac app has an ad hoc signature. It has no Developer ID signature or notarization. The installers and Linux archive are unsigned. Keep OS security protections enabled if a download is blocked. The standalone `open-skydive.html` offers a local practice canvas in a browser.
+
+After launch, follow [your first session](getting-started.md) or the [Chinese guide](getting-started.zh-CN.md) for offline speech, model connections and your first desktop action.
+
+### What we checked for 0.4.0
+
+We verified the Mac disk image and ran the app extracted from the PKG using a test profile. Both Linux packages ran on an isolated X11 display. Those tests covered the setup flow, practice canvas, annotations and Moon Beat. We checked the Windows archive and x64 binaries without running the installer on Windows. These checks did not install anything system-wide or verify native control on a Mac or Windows desktop.
 
 ## Portable Linux
 
