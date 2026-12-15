@@ -1,6 +1,7 @@
 import { draftConfig } from './setup.mjs'
 import { GeminiLive } from './gemini-live.mjs'
 import { selectModel } from './config.mjs'
+import { ANTHROPIC_URL } from './anthropic.mjs'
 
 // Only constant result codes may cross IPC. Never echo a server body, URL or network error.
 function failure(status) {
@@ -31,25 +32,48 @@ async function checkLive(config, signal, Socket) {
 
 async function checkText(config, signal, send) {
   const deepseek = !!config.deepseekKey
-  const { model, textOnly } = deepseek ? selectModel(config, 'deepseek') : config
-  const chat = deepseek || textOnly
-  const endpoint = deepseek ? new URL('https://api.deepseek.com/chat/completions') : new URL(config.responses)
-  if (textOnly) endpoint.pathname = endpoint.pathname.replace(/responses$/, 'chat/completions')
+  const anthropic = !!config.anthropicKey
+  const chatApi = !!config.chatUrl
+  const { model, textOnly } = deepseek
+    ? selectModel(config, 'deepseek')
+    : anthropic
+      ? selectModel(config, 'anthropic')
+      : chatApi
+        ? selectModel(config, 'chat')
+        : config
+  const chat = deepseek || chatApi || textOnly
+  const endpoint = deepseek
+    ? new URL('https://api.deepseek.com/chat/completions')
+    : anthropic
+      ? new URL(ANTHROPIC_URL)
+      : chatApi
+        ? new URL(config.chatUrl)
+        : new URL(config.responses)
+  if (!deepseek && !anthropic && !chatApi && textOnly) {
+    endpoint.pathname = endpoint.pathname.replace(/responses$/, 'chat/completions')
+  }
   const prompt = 'Reply with OK.'
-  const body = chat
-    ? {
-        model,
-        messages: [{ role: 'user', content: prompt }],
-        thinking: { type: 'disabled' },
-        max_tokens: 16,
-      }
-    : { model, input: prompt, max_output_tokens: 128, store: false }
+  const body = anthropic
+    ? { model, max_tokens: 16, messages: [{ role: 'user', content: prompt }] }
+    : chat
+      ? {
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          ...(deepseek || textOnly ? { thinking: { type: 'disabled' } } : {}),
+          max_tokens: 16,
+        }
+      : { model, input: prompt, max_output_tokens: 128, store: false }
+  const headers = { 'Content-Type': 'application/json' }
+  if (anthropic) {
+    headers['x-api-key'] = config.anthropicKey
+    headers['anthropic-version'] = '2023-06-01'
+  } else {
+    const bearer = config.deepseekKey || config.chatKey || config.token
+    if (bearer) headers.Authorization = 'Bearer ' + bearer
+  }
   const res = await send(endpoint, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + (config.deepseekKey || config.token),
-    },
+    headers,
     body: JSON.stringify(body),
     redirect: 'error',
     signal,
@@ -75,16 +99,25 @@ async function checkText(config, signal, send) {
   }
   const nonempty = (value) => typeof value === 'string' && value.trim().length > 0
   const choice = result?.choices?.[0]
-  const completed = chat
-    ? choice?.finish_reason === 'stop' && nonempty(choice.message?.content)
-    : result?.status === 'completed' &&
-      Array.isArray(result.output) &&
-      result.output.some(
-        (item) =>
-          item?.type === 'message' &&
-          Array.isArray(item.content) &&
-          item.content.some((part) => part?.type === 'output_text' && nonempty(part.text)),
-      )
+  const chatContent = choice?.message?.content
+  const chatText = Array.isArray(chatContent)
+    ? chatContent
+        .filter((b) => b?.type === 'text' && typeof b.text === 'string')
+        .map((b) => b.text)
+        .join('')
+    : chatContent
+  const completed = anthropic
+    ? Array.isArray(result?.content) && result.content.some((b) => b?.type === 'text' && nonempty(b.text))
+    : chat
+      ? (choice?.finish_reason === 'stop' || (chatApi && !choice?.finish_reason)) && nonempty(chatText)
+      : result?.status === 'completed' &&
+        Array.isArray(result.output) &&
+        result.output.some(
+          (item) =>
+            item?.type === 'message' &&
+            Array.isArray(item.content) &&
+            item.content.some((part) => part?.type === 'output_text' && nonempty(part.text)),
+        )
   return completed ? 'text' : 'invalid'
 }
 

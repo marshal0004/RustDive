@@ -22,11 +22,14 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'anthropic.mjs',
     'bridge.mjs',
     'capture.mjs',
+    'chat-vision.mjs',
     'config.mjs',
     'control.mjs',
     'deepseek-vision.mjs',
+    'doctor.mjs',
     'gemini-live.mjs',
     'macos.mjs',
     'main.mjs',
@@ -41,6 +44,7 @@ const sources = {
     'speech-pool.mjs',
     'speech.mjs',
     'text-model.mjs',
+    'valen-decision.mjs',
     'vision.mjs',
     'windows.mjs',
     'x11.mjs',

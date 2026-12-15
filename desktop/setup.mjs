@@ -5,6 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSy
 import { devNull } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
+import { isLoopbackUrl } from './chat-vision.mjs'
 
 const invalidUrl = 'Use an HTTPS base URL or local HTTP.'
 const unavailable = 'Secure storage is unavailable.'
@@ -21,27 +22,43 @@ function proxyUrl(value) {
     throw Error(invalidUrl)
   const url = URL.parse(text)
   if (!url || url.username || url.password || url.port === '0') throw Error(invalidUrl)
-  const local = ['localhost', '[::1]'].includes(url.hostname) || /^127(?:\.\d{1,3}){3}$/.test(url.hostname)
-  if (url.protocol !== 'https:' && !local) throw Error(invalidUrl)
+  if (url.protocol !== 'https:' && !isLoopbackUrl(url)) throw Error(invalidUrl)
   return url.href
 }
 
+const PROVIDERS = ['openai', 'proxy', 'deepseek', 'gemini', 'anthropic', 'openrouter', 'ollama', 'lmstudio']
+const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
+
 function connection(input) {
   const provider = input?.provider
-  if (!['openai', 'proxy', 'deepseek', 'gemini'].includes(provider)) throw Error('Choose a provider.')
+  if (!PROVIDERS.includes(provider)) throw Error('Choose a provider.')
+  const localProvider = provider === 'ollama' || provider === 'lmstudio'
   const token = typeof input.token === 'string' ? input.token.trim() : ''
-  if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
+  if (token) {
+    if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
+  } else if (!localProvider) {
+    throw Error('Enter a valid API key.')
+  }
   if (provider === 'gemini' || provider === 'deepseek') return { provider, token }
   const modelId = (value) => {
     if (
       typeof value !== 'string' ||
       !/^[a-z0-9][a-z0-9._+/:@-]{0,159}$/i.test(value.trim()) ||
-      value.trim() === token
+      (token && value.trim() === token)
     )
       throw Error('Enter a valid model ID.')
     return value.trim()
   }
   const model = modelId(input.model)
+  if (provider === 'anthropic') return { provider, token, model, alternate: '', baseUrl: '' }
+  if (provider === 'openrouter') {
+    return { provider, token, model, alternate: '', baseUrl: 'https://openrouter.ai/api/v1' }
+  }
+  if (localProvider) {
+    const url = proxyUrl(input.baseUrl || LOCAL_DEFAULTS[provider])
+    if (!isLoopbackUrl(url)) throw Error(invalidUrl)
+    return { provider, token, model, alternate: '', baseUrl: url }
+  }
   const alternate =
     input.alternate == null || (typeof input.alternate === 'string' && !input.alternate.trim())
       ? ''
@@ -55,6 +72,10 @@ export function draftConfig(input, base = {}) {
   const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang, VALEN_DISABLED: '1' }
   if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
+  if (provider === 'anthropic')
+    return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
+  if (provider === 'openrouter' || provider === 'ollama' || provider === 'lmstudio')
+    return loadConfig(devNull, { ...local, CHAT_BASE_URL: baseUrl, CHAT_MODEL: model, CHAT_API_KEY: token })
   return loadConfig(devNull, {
     ...local,
     ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),

@@ -153,14 +153,14 @@ function report(e) {
 
 function modeChoice(settings) {
   if (settings.mode === 'live' && settings.liveProvider === 'gemini') return 'gemini'
-  if (settings.mode === 'vision' && ['alternate', 'deepseek', 'valen'].includes(settings.modelSlot))
+  if (settings.mode === 'vision' && ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(settings.modelSlot))
     return settings.modelSlot
   return settings.mode
 }
 
 function visionProfile(choice) {
   if (choice === 'vision') return caps
-  if (choice === 'alternate' || choice === 'deepseek' || choice === 'valen') return caps[choice]
+  if (['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)) return caps[choice]
 }
 
 function configure(settings) {
@@ -217,13 +217,15 @@ function notice() {
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
   if (model) {
-    const endpoint = mode === 'deepseek' || mode === 'valen' ? model.endpoint : caps.endpoint
+    const endpoint = ['deepseek', 'valen', 'anthropic', 'chat'].includes(mode) ? model.endpoint : caps.endpoint
     const recipient =
       mode === 'deepseek'
         ? 'DeepSeek (' + endpoint + ')'
-        : mode === 'valen'
-          ? 'Valen-Decision (' + endpoint + ')'
-          : endpoint
+        : mode === 'anthropic'
+          ? 'Anthropic (' + endpoint + ')'
+          : mode === 'valen'
+            ? 'Valen-Decision (' + endpoint + ')'
+            : endpoint
     if (model.textOnly) {
       const data = desktop
         ? en
@@ -294,8 +296,10 @@ function notice() {
         ? 'No API key required on the default endpoint. High-risk clicks (send, delete, pay, credentials) always require approval.'
         : '默认免费接口无需 API 密钥。发送、删除、付款或凭据等高风险点击始终需要确认。',
     )
-  if (mode === 'gemini' || mode === 'deepseek')
+  if (mode === 'gemini' || mode === 'deepseek' || mode === 'anthropic' || (mode === 'chat' && !model?.local))
     parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
+  if (mode === 'chat' && model?.local)
+    parts.push(en ? 'Runs against your local server with no API key required.' : '连接本机本地模型服务，无需 API 密钥。')
   if (!$('fastBox').hidden && $('fastClicks').checked)
     parts.push(
       en
@@ -595,7 +599,7 @@ function refreshModels() {
   const label = (profile) => (profile.textOnly ? 'OCR · ' : en ? 'Vision · ' : '视觉 · ') + profile.model
   primary.textContent = caps.vision ? label(caps) : t('视觉模型')
   if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
-  for (const provider of ['valen', 'deepseek', 'gemini']) {
+  for (const provider of ['valen', 'anthropic', 'chat', 'deepseek', 'gemini']) {
     const option = $('mode').querySelector('[value=' + provider + ']')
     option.hidden = option.disabled = !caps[provider]
     if (caps[provider])
@@ -604,9 +608,13 @@ function refreshModels() {
           ? 'Valen · ' +
             caps.valen.model +
             (caps.valen.endpoint === 'https://api.valen-team.workers.dev' ? (en ? ' (Free)' : '（免费）') : '')
-          : provider === 'deepseek'
-            ? label(caps.deepseek)
-            : 'Live · ' + caps.gemini.model
+          : provider === 'anthropic'
+            ? 'Claude · ' + caps.anthropic.model
+            : provider === 'chat'
+              ? (caps.chat.local ? (en ? 'Local · ' : '本地 · ') : 'Chat · ') + caps.chat.model
+              : provider === 'deepseek'
+                ? label(caps.deepseek)
+                : 'Live · ' + caps.gemini.model
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
@@ -627,7 +635,7 @@ function refreshModels() {
             ? en
               ? 'This session'
               : '仅本次'
-            : caps.vision || caps.live || caps.deepseek || caps.gemini
+            : caps.vision || caps.live || caps.deepseek || caps.gemini || caps.anthropic || caps.chat
               ? en
                 ? 'From environment'
                 : '来自环境配置'
@@ -656,21 +664,38 @@ if (native) {
   $('provider').onchange = () => {
     const provider = $('provider').value
     resetProbe()
-    const proxy = provider === 'proxy'
+    const localChat = provider === 'ollama' || provider === 'lmstudio'
+    const needsBase = provider === 'proxy' || localChat
     const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
-    $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !proxy
-    $('baseUrl').required = proxy
-    if (!proxy) $('baseUrl').value = ''
-    $('modelId').value = fixedModel || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
+    const defaultModels = {
+      openai: 'gpt-5-mini',
+      anthropic: 'claude-sonnet-4-5',
+      openrouter: 'anthropic/claude-sonnet-4.5',
+      ollama: 'qwen2.5vl',
+      lmstudio: 'qwen2.5-vl-7b-instruct',
+      proxy: 'deepseek-v4.1-flash',
+    }
+    const defaultUrls = {
+      ollama: 'http://127.0.0.1:11434/v1',
+      lmstudio: 'http://127.0.0.1:1234/v1',
+    }
+    $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !needsBase
+    $('baseUrl').required = needsBase
+    $('baseUrl').value = defaultUrls[provider] || ''
+    $('modelId').value = fixedModel || defaultModels[provider] || 'gpt-5-mini'
     $('modelId').readOnly = !!fixedModel
-    $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled = !!fixedModel
+    $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled =
+      !['openai', 'proxy'].includes(provider)
     $('secondModel').value = $('apiKey').value = ''
-    $('testNote').textContent =
-      t(
-        provider === 'gemini'
-          ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
-          : '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。',
-      ) + (proxy ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
+    $('apiKey').required = !localChat
+    $('apiKey').placeholder = localChat ? t('可选（本机无需密钥）') : t('输入新密钥')
+    $('testNote').textContent = localChat
+      ? t('仅向本机模型服务发送固定短文本，无需密钥。')
+      : t(
+          provider === 'gemini'
+            ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
+            : '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。',
+        ) + (provider === 'proxy' ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
   }
   $('provider').onchange()
   $('providerForm').oninput = () => {
@@ -754,7 +779,17 @@ if (native) {
       region = selection
       // A saved connection exposes one provider only. Keep the session local until explicit consent.
       $('mode').value =
-        op === 'clearConnection' ? 'local' : caps.gemini ? 'gemini' : caps.deepseek ? 'deepseek' : 'vision'
+        op === 'clearConnection'
+          ? 'local'
+          : caps.gemini
+            ? 'gemini'
+            : caps.deepseek
+              ? 'deepseek'
+              : caps.anthropic
+                ? 'anthropic'
+                : caps.chat
+                  ? 'chat'
+                  : 'vision'
       notice()
       $('mode').focus()
     } catch (e) {
@@ -777,6 +812,38 @@ if (native) {
   }
   $('clearConnection').onclick = () => updateConnection('clearConnection')
   $('unlockConnection').onclick = () => updateConnection('unlockConnection')
+  $('doctorBox').hidden = false
+  async function loadDoctor() {
+    const list = $('doctorList')
+    list.textContent = t('正在检查环境…')
+    try {
+      const data = await call('doctor')
+      list.replaceChildren()
+      for (const item of data.checks) {
+        const row = document.createElement('div')
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;font-size:12px'
+        const left = document.createElement('span')
+        const dot = item.status === 'ok' ? '● ' : item.status === 'warn' ? '◐ ' : '○ '
+        left.textContent = dot + item.label + ': ' + item.detail
+        row.append(left)
+        if (item.status !== 'ok' && item.settingsUrl) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'outline'
+          btn.textContent = t('打开系统设置')
+          btn.onclick = () => call('openSettings', item.settingsUrl).catch(report)
+          row.append(btn)
+        }
+        list.append(row)
+      }
+    } catch (e) {
+      list.textContent = e.message || String(e)
+    }
+  }
+  $('doctorBox').ontoggle = () => {
+    if ($('doctorBox').open) loadDoctor()
+  }
+  $('refreshDoctor').onclick = loadDoctor
   $('setupVoice').onclick = openSpeechSetup
   $('downloadVoice').onclick = async () => {
     voiceState = 'loading'
@@ -818,7 +885,7 @@ $('apply').onclick = async () => {
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice === 'gemini' ? 'live' : choice,
-      modelSlot: ['alternate', 'deepseek', 'valen'].includes(choice) ? choice : 'primary',
+      modelSlot: ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice) ? choice : 'primary',
       liveProvider: choice === 'gemini' ? 'gemini' : 'openai',
       speed: $('speed').value,
       instructions: $('instructions').value,
