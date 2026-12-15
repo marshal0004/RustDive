@@ -22,6 +22,7 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'bridge.mjs',
     'capture.mjs',
     'config.mjs',
     'control.mjs',

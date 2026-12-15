@@ -164,6 +164,7 @@ export class Session {
 
   resume() {
     if (this.state.phase !== 'paused' || !this.task) return
+    if (this.task.external) return this.stop('外部操作已中断，请重新下令')
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     // We cannot know whether an interrupted input landed or changed focus.
@@ -228,8 +229,56 @@ export class Session {
     return this.advance(previous)
   }
 
+  // Only our local parser can create deferred OCR steps. Never send an external
+  // command to the desktop's selected cloud planner or resume it after takeover.
+  submitLocalCommand(text) {
+    if (typeof text !== 'string' || !text.trim() || text.length > 2500) {
+      throw Error('请输入 1 到 2500 个字符')
+    }
+    const plan = planLocal(text.trim())
+    // The last step is the local parser's completion marker.
+    if (plan.length - 1 > 8) throw Error('每次必须提供 1 到 8 个动作')
+    return this.#startExternal(plan, text)
+  }
+
+  submitActions(list, goal = 'MCP action') {
+    if (!Array.isArray(list) || !list.length || list.length > 8) {
+      throw Error('每次必须提供 1 到 8 个动作')
+    }
+    const validated = list.map(action)
+    if (validated.slice(0, -1).some((a) => a.name === 'done')) {
+      throw Error('结束动作必须排在最后')
+    }
+    if (validated.at(-1).name !== 'done') validated.push({ name: 'done', text: '已完成' })
+    return this.#startExternal(validated, goal)
+  }
+
+  #startExternal(pending, goal) {
+    if (this.config.guide && pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))) {
+      throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
+    }
+    if (!this.config.localOcr && pending.some((a) => a.name === 'locate')) {
+      throw Error('请在设置中启用本地文字定位')
+    }
+    const prev = this.task
+    this.interrupt()
+    if (prev) this.remember(prev, '已被新指令打断')
+    this.scroll = null
+    this.task = {
+      activity: new Activity(),
+      goal: String(goal || 'MCP action').slice(0, 200),
+      voice: false,
+      history: [],
+      pending,
+      rounds: 1,
+      local: true,
+      external: true,
+    }
+    return this.advance()
+  }
+
   remember(task, result) {
-    if (task.local && this.config.mode !== 'local') return
+    if (task.external || (task.local && this.config.mode !== 'local')) return
     this.memory.push({ goal: task.goal, actions: task.history.slice(-5).map(describe), result })
     if (this.memory.length > 4) this.memory.shift()
   }
@@ -286,7 +335,7 @@ export class Session {
         }
         if (!task.local) checkModelStep(task, a, cfg)
         if (a.name === 'done') {
-          if (task.local && task.history.length === 1 && task.history[0].name === 'scroll')
+          if (task.local && !task.external && task.history.length === 1 && task.history[0].name === 'scroll')
             this.scroll = { direction: Math.sign(task.history[0].dy), time: performance.now() }
           this.remember(task, a.text)
           this.update('done', a.text)

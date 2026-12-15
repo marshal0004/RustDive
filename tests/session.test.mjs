@@ -14,6 +14,54 @@ function harness(extra = {}, config = {}) {
   return { session, actions, states }
 }
 
+test('MCP commands stay local, require review and cannot resume after takeover', async () => {
+  let plans = 0
+  const { session, actions } = harness(
+    {
+      plan: async () => {
+        plans++
+        return [done]
+      },
+    },
+    { desktop: true, mode: 'vision', quick: false },
+  )
+  const pending = session.submitLocalCommand('type "hello"')
+  assert.equal(session.state.phase, 'review')
+  const id = session.state.id
+  session.takeOver()
+  session.resume()
+  session.review(id, true)
+  await pending
+  assert.equal(session.state.phase, 'idle')
+  assert.deepEqual(actions, [])
+  assert.equal(plans, 0)
+  assert.deepEqual(session.memory, [])
+})
+
+test('MCP checks the full command before dispatch and preserves local OCR approval', async () => {
+  const { session, actions } = harness(
+    { locate: async ({ gesture, label }) => ({ ...click, name: gesture, [ocrTarget]: label }) },
+    { desktop: true, mode: 'vision', quick: false },
+  )
+  assert.throws(() => session.submitLocalCommand('scroll down then click "Save"'), /本地文字定位/)
+  assert.throws(() => session.submitLocalCommand(Array(9).fill('scroll down').join(' then ')), /8/)
+  session.config.localOcr = true
+  session.config.guide = true
+  assert.throws(() => session.submitLocalCommand('circle "Title" then click "Save"'), /仅标注/)
+  assert.deepEqual(actions, [])
+  await session.submitLocalCommand('circle "Title"')
+  assert.equal(actions[0].name, 'mark')
+  session.config.guide = false
+  const pending = session.submitLocalCommand('click "Save"')
+  await Promise.resolve()
+  assert.equal(session.state.phase, 'review')
+  assert.equal(actions.length, 1)
+  session.review(session.state.id, true)
+  await pending
+  assert.equal(actions[1][ocrTarget], 'Save')
+  assert.equal(session.state.phase, 'done')
+})
+
 test('coordinates, control characters and tool names form a closed protocol', () => {
   assert.deepEqual(action({ ...click, eval: 'bad' }), click)
   for (const bad of [

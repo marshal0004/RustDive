@@ -20,6 +20,7 @@ import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
 import { modelFiles } from './speech.mjs'
+import { startBridge } from './bridge.mjs'
 
 const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } =
   electron
@@ -44,6 +45,7 @@ let win,
   overlay,
   control,
   live,
+  bridge,
   geometry,
   shortcut = ''
 const speech = new SpeechPool()
@@ -793,9 +795,43 @@ app.whenReady().then(async () => {
   })
   await win.loadFile(index)
   win.show()
+  if (process.env.SKYDIVE_MCP_PORT && process.env.SKYDIVE_MCP_TOKEN?.trim()) {
+    try {
+      bridge = await startBridge({
+        port: Number(process.env.SKYDIVE_MCP_PORT),
+        token: process.env.SKYDIVE_MCP_TOKEN,
+        status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
+        observe: (signal) => {
+          if (!control) throw Error('请先开启桌面控制或桌面标注')
+          return snapshot(electron, control, win, session.config.region, signal)
+        },
+        annotate: (a) => {
+          if (!control || !overlay || overlay.isDestroyed()) throw Error('请先开启桌面控制或桌面标注')
+          mark(a)
+        },
+        act: (actions, goal) => {
+          if (!control) throw Error('请先开启桌面控制或桌面标注')
+          session.submitActions(actions, goal)
+          return session.state
+        },
+        submit: (command) => {
+          if (!control) throw Error('请先开启桌面控制或桌面标注')
+          session.submitLocalCommand(command)
+          return session.state
+        },
+        stop: ({ clear }) => {
+          session.stop()
+          if (clear) mark({ name: 'clear' })
+        },
+      })
+    } catch (e) {
+      console.error('[open-skydive] MCP bridge failed to start:', e?.message || e)
+    }
+  }
 })
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
   clearInterval(frames)
+  bridge?.close()
   globalShortcut.unregisterAll()
 })
