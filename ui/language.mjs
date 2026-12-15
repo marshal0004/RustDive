@@ -17,6 +17,8 @@ const translations = {
   滚动距离不能为负数: 'Use a positive scroll distance.',
   请提供简短的控件文字: 'Enter a short control label.',
   模型连接: 'Model connection',
+  '用 Valen 核对任务结果': 'Check task completion with Valen',
+  'Valen 已核对界面，目标已完成': 'Valen verified the goal on screen.',
   '指令包含撤回或条件，请明确要执行的操作': 'Please confirm the intended action without conditions.',
   连接模型: 'Connect model',
   '没有听清指令，请重试': 'Could not hear the command clearly. Please try again.',

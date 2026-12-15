@@ -1,11 +1,128 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
-import { planValen } from '../desktop/valen-decision.mjs'
+import { planValen, planWithValenCheck } from '../desktop/valen-decision.mjs'
 import { needsReview } from '../src/actions.mjs'
 import { Session } from '../src/session.mjs'
 
 const IMAGE = 'data:image/jpeg;base64,AAAA'
+
+const complete = {
+  name: 'goal_status',
+  type: 'choice',
+  choice: 'complete',
+  probabilities: [{ value: 'complete', probability: 0.98 }],
+}
+
+test('Valen can finish a text-planned task using only fresh visible state', async () => {
+  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const task = { goal: 'Choose Sunset and set the title to Summit', canVerifyGoal: () => true }
+  const visibleState = { theme: 'dusk', title: 'Summit' }
+  let pendingPlan
+  const actions = await planWithValenCheck({
+    provider,
+    task,
+    visibleState,
+    signal: new AbortController().signal,
+    plan: (signal) => {
+      pendingPlan = signal
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    },
+    send: async (url, init) => {
+      assert.equal(url, 'https://api.valen-team.workers.dev/v1/decisions')
+      assert.equal(init.headers.Authorization, undefined)
+      assert.equal(init.redirect, 'error')
+      const body = JSON.parse(init.body)
+      assert.deepEqual(JSON.parse(body.input), { goal: task.goal, visibleState })
+      assert.deepEqual(body.questions.map((q) => [q.name, q.type]), [['goal_status', 'choice']])
+      return Response.json({ answers: [complete] })
+    },
+  })
+  assert.deepEqual(actions.map((a) => a.name), ['done'])
+  assert.match(actions[0].text, /Valen/)
+  assert(pendingPlan.aborted)
+})
+
+test('stale or oversized observations go straight to the planner', async () => {
+  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const plan = async () => [{ name: 'wait', ms: 100 }]
+  for (const [fresh, visibleState] of [
+    [false, { title: 'Summit' }],
+    [true, { ocrRows: [['a'.repeat(4000)]] }],
+    [true, null],
+  ]) {
+    let checks = 0
+    const actions = await planWithValenCheck({
+      provider,
+      task: { goal: 'Set title', canVerifyGoal: () => fresh },
+      visibleState,
+      signal: new AbortController().signal,
+      plan,
+      send: async () => {
+        checks++
+        return Response.json({ answers: [complete] })
+      },
+    })
+    assert.deepEqual(actions, await plan())
+    assert.equal(checks, 0)
+  }
+})
+
+test('negative, uncertain, malformed and failed decisions leave the planner in charge', async () => {
+  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const planned = [{ name: 'click', target: 'title' }]
+  for (const reply of [
+    Response.json({ answers: [{ ...complete, choice: 'incomplete' }] }),
+    Response.json({ answers: [{ ...complete, choice: 'unknown' }] }),
+    Response.json({ answers: [{ ...complete, probabilities: [{ value: 'complete', probability: 0.94 }] }] }),
+    Response.json({ answers: [{ ...complete, probabilities: { complete: 0.98 } }] }),
+    Response.json({ answers: [{ ...complete, probabilities: [{ value: 'complete', probability: 2 }] }] }),
+    Response.json({ answers: [{ ...complete, name: 'another_question' }] }),
+    new Response('', { status: 429 }),
+  ]) {
+    let checks = 0
+    const actions = await planWithValenCheck({
+      provider,
+      task: { goal: 'Use Sunset and set title', canVerifyGoal: () => true },
+      visibleState: { theme: 'dusk', title: 'Above it all' },
+      signal: new AbortController().signal,
+      plan: () => new Promise((resolve) => setImmediate(resolve, planned)),
+      send: async () => {
+        checks++
+        return reply
+      },
+    })
+    assert.equal(checks, 1)
+    assert.deepEqual(actions, planned)
+  }
+})
+
+test('superseding a task discards a late Valen verdict and a late planner result', async () => {
+  const provider = selectModel(loadConfig('/missing', {}), 'valen')
+  const controller = new AbortController()
+  let checkSignal, finishCheck, planSignal, finishPlan
+  const pending = planWithValenCheck({
+    provider,
+    task: { goal: 'Set title', canVerifyGoal: () => true },
+    visibleState: { title: 'Summit' },
+    signal: controller.signal,
+    plan: (signal) => {
+      planSignal = signal
+      return new Promise((resolve) => { finishPlan = resolve })
+    },
+    send: (_url, { signal }) => {
+      checkSignal = signal
+      return new Promise((resolve) => { finishCheck = resolve })
+    },
+  })
+  controller.abort()
+  assert(checkSignal.aborted && planSignal.aborted)
+  finishCheck(Response.json({ answers: [complete] }))
+  finishPlan([{ name: 'click', target: 'title' }])
+  await assert.rejects(pending, { name: 'AbortError' })
+})
 
 test('Valen-Decision config is keyless by default, trims /v1/decisions URLs, and isolates secrets', () => {
   const cfg = loadConfig('/missing', {})

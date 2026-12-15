@@ -194,6 +194,8 @@ See [docs/mcp.md](docs/mcp.md) for Codex, Cursor and live loopback bridge (`SKYD
 | Other model IDs via Responses | Instructions, recent history and a screenshot per decision. |
 | OpenAI Realtime | Sends instructions and streams audio whenever the microphone is on, including silence. Screen images are sampled only during detected speech or an active task. Sampling pauses while awaiting approval. This mode connects directly to OpenAI. Live endpoint testing is pending. |
 
+With the DeepSeek Flash text planner, enable **Check task completion with Valen** in Controls to try a second model for completion checks. After an action changes the visible state, Valen receives the goal and current OCR text or canvas state. It can finish the task while the planner is still preparing the next step. A slow or inconclusive check leaves the planner in charge. The option is off by default. To choose a Valen model or endpoint, see [`.env.example`](.env.example). Run `npm run test:dual-brain` for the [reproducible canvas demo](docs/testing.md).
+
 OCR text can contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
 
 Expand the task summary for elapsed time, action counts and provider-reported token usage where available. The [in-memory report](src/activity.mjs) is separate from recent conversation history. **Forget history** clears that history. **Clear connection** removes the app's saved connection and restores the launch configuration, which may include environment credentials.
