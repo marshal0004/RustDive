@@ -1,5 +1,18 @@
 # Open Skydive performance
 
+## Duplex controls
+
+The source build can listen for a correction during planning, approval or execution. Audio, screen sampling and action proposals run concurrently. A transcript fragment can highlight a target. Only a completed request enters the action planner. The desktop still uses the system pointer and the configured approval rules.
+
+1. **Connection and audio.** Applying Live settings starts the connection. Opening the microphone waits for setup. The audio worklet sends 10 ms of mono PCM per message, 160 samples at 16 kHz or 240 samples at 24 kHz. Halving the packet duration also doubles message frequency. The duration describes local buffering, not network or inference latency.
+2. **Screen sampling.** A voice onset requests a frame without waiting for the periodic sampler. One background capture can be outstanding. Pausing, switching turns or changing the foreground window invalidates an old sample. Gemini accepts at most one background frame per second here. A separate still anchors the action request.
+3. **Local preview.** With desktop OCR enabled, a single positive command such as “click Save note” can produce a temporary ring after a 95 ms debounce. The label must be unique. Hints expire after 1.2 seconds and disappear on revision or lost focus. With a speech pack installed, Gemini can use a local decoder until the provider supplies a partial. A cold or inaccurate decoder can miss the preview. The local hint never replaces Gemini's transcript.
+4. **End of speech.** Gemini needs at least 100 ms of voiced samples. Fast ends after 400 ms of quiet and other speeds after 500 ms. An unfinished provider hint such as “click on the” extends the threshold to 800 ms. OpenAI Realtime uses server voice activity detection. The local recognizer has separate thresholds.
+5. **Takeover.** A new utterance invalidates earlier callbacks and pending actions. Stop or Esc also mutes the microphone. Gemini starts a fresh connection on the next unmute because some transcript events lack a turn ID. A correction cannot undo input already delivered.
+6. **Action feedback.** A model plans one interaction per observation. A click and a single field edit may stay together if the window remains the same. An explicit wait is respected. Otherwise the app samples immediately after input, then waits 50 ms and a further 150 ms only if needed. Only the last sample goes to the planner. An unchanged screen blocks a further input or completion claim. An unrelated animation can still change the image digest.
+
+Set `SKYDIVE_TIMINGS=1` when launching the app to log stage names and milliseconds. `liveReady` measures connection setup. `firstPartial` and `speechEndpoint` start at speech detection for Live and the first decoder result for local speech. `screenFeedback` starts when input dispatch returns. `approval` includes human decision time. See [the opt-in replay](testing.md#gemini-live-replay) for a separate measurement using synthetic files.
+
 ## 0.4.0 preview
 
 ### Speech and visual input in the updated preview
@@ -8,7 +21,7 @@
 
 In Fast desktop mode without local OCR, visual planning requests now use JPEG quality 78 instead of 90. We decoded three previously captured 1120 × 820 JPEGs from the practice app and measured Electron 45.7.0 nativeImage.toJPEG at both settings, before base64 encoding. [The three images](benchmarks/frames04.json) totaled 391,852 bytes at 90 and 258,754 bytes at 78, a 34% reduction. This small recompression test does not measure recognition quality, token use or server inference time. Use Normal for small text.
 
-A fast model click with a recorded frame waits 80 ms before the next observation, down from 160 ms. If the frame digest matches the one before input, the app gives the screen another 100 ms and samples it again. The model cannot finish in the same batch as an input. An unchanged observation blocks a completion claim. A different image can still reflect an unrelated animation. Nearby repeat clicks and duplicate text can stop the task before the next input.
+The earlier 0.4.0 preview used a fixed delay. A fast model click with a recorded frame waited 80 ms before the next observation, down from 160 ms. If the frame digest matches the one before input, the app gives the screen another 100 ms and samples it again. The model cannot finish in the same batch as an input. An unchanged observation blocks a completion claim. A different image can still reflect an unrelated animation. Nearby repeat clicks and duplicate text can stop the task before the next input.
 
 When live speech begins, the app requests a frame immediately, subject to capture permissions and any capture already in flight. It keeps the 850 ms periodic sampler. A connection test sent a short text request to DeepSeek and opened a Gemini Live session in separate checks. Neither sent audio or an image. These checks measure reachability only.
 

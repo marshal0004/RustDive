@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { delay } from '../src/actions.mjs'
+import { DuplexPreview } from './duplex-preview.mjs'
+import { FrameSampler, SpeechTurns } from './duplex.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -57,7 +58,9 @@ let win,
 const speech = new SpeechPool()
 const ocr = createOcrReader()
 let mic = false,
-  frameBusy = false,
+  opening,
+  renewVoice = false,
+  localHints,
   callId = 0,
   voiceRun = 0
 const requests = new Map()
@@ -124,20 +127,14 @@ function timing(stage, start) {
 // Only a digest crosses the observation boundary. Never cache a previous frame as new evidence.
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 async function observeFrame(task, signal, compact) {
-  let frame = await image(signal, compact)
-  signal.throwIfAborted()
-  let hash = digest(frame)
-  if (task.unchanged?.(hash) && task.history.length && task.history.at(-1).name !== 'wait') {
-    await delay(100, signal)
-    frame = await image(signal, compact)
-    signal.throwIfAborted()
-    hash = digest(frame)
-  }
-  task.observe?.({ hash })
-  return frame
+  return task.observeAfterInput(() => image(signal, compact), digest)
 }
 
+const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
+const sampler = new FrameSampler()
 const host = {
+  timing,
+  focusToken,
   forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
   async locate(command, signal) {
@@ -152,8 +149,12 @@ const host = {
         ? await ocr.scan(await observeFrame(task, signal, false), signal, config.ocrLang)
         : null
       signal.throwIfAborted()
-      const controls = control ? undefined : await request('controls', null, signal)
-      if (!control) task.observe?.({ hash: digest(JSON.stringify(controls)) })
+      const controls = control
+        ? undefined
+        : await task.observeAfterInput(
+            () => request('controls', null, signal),
+            (value) => digest(JSON.stringify(value)),
+          )
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
       const plan = (requestSignal) => textPlan(provider, { ...task, controls }, labels, requestSignal)
@@ -202,12 +203,12 @@ const host = {
     timing('inference', inference)
     return actions
   },
-  async perform(a, cfg, signal) {
+  async perform(a, cfg, signal, assertFocus) {
     const started = performance.now()
     if (cfg.desktop) {
       if (!control) throw Error('桌面控制已退出')
       mark({ name: 'clearPreview' })
-      await control.perform(a, cfg, signal)
+      await control.perform(a, cfg, signal, assertFocus)
       timing(a.name, started)
       return
     }
@@ -229,6 +230,7 @@ const host = {
       })
   },
   cancel() {
+    sampler.cancel()
     control?.release()
     mark({ name: 'clearPreview' })
     send('cancel')
@@ -246,8 +248,32 @@ function mark(a) {
   if (overlay && !overlay.isDestroyed()) overlay.webContents.send('mark', a)
 }
 
+// Only opt-in OCR can use a speculative frame. Neither the partial text
+// nor its coordinates are sent to a planner or an input driver.
+const preview = new DuplexPreview({
+  focus: () => (mic && session.config.localOcr && session.state.phase !== 'review' ? focusToken() : null),
+  scan: async (signal) => ocr.scan(await image(signal), signal, config.ocrLang),
+  mark,
+  clear: () => mark({ name: 'clearPreview' }),
+})
+const turns = new SpeechTurns({
+  preview,
+  timing,
+  takeover: () => {
+    sampler.cancel()
+    session.takeOver('正在听你的新指令')
+  },
+  transcript: (text, final) => send('transcript', { text, final }),
+  submit: (text) => session.submit(text, { voice: true }),
+  stop: () => session.stop(),
+})
+
 function stopMic() {
+  if (mic && live instanceof GeminiLive) renewVoice = true
+  turns.reset()
+  sampler.cancel()
   mic = false
+  localHints = null
   ++voiceRun
   live?.setMic(false)
   speech.stop()
@@ -255,11 +281,32 @@ function stopMic() {
   if (!session.controller) send('endCapture')
 }
 
+function closeRealtime() {
+  opening?.resolve(false)
+  opening = null
+  live?.close()
+  live = null
+  renewVoice = false
+  send('liveReady', false)
+}
+
+// Physical takeover or a typed command must not be followed by a stale
+// speech commit. Stop a local decoder with queued PCM, even before partial #1.
+function supersedeSpeech() {
+  turns.reset()
+  sampler.cancel()
+  if (!live) {
+    if (mic) stopMic()
+    return
+  }
+  if (mic) live.cancelUtterance()
+  if (!session.controller) send('endCapture')
+}
+
 function dispose() {
   stopMic()
   speech.close()
-  live?.close()
-  live = null
+  closeRealtime()
   session.forget()
   control?.close()
   control = null
@@ -392,28 +439,46 @@ function makeStudio() {
 }
 
 function connectRealtime(provider, speed = session.config.speed) {
+  const started = performance.now()
   const Backend = provider === 'gemini' ? GeminiLive : Live
+  const connection = Promise.withResolvers()
   const instance = new Backend(
     { ...config, speed },
     {
-      ready: () => send('liveReady', true),
-      bargeIn: () => {
+      ready: () => {
         if (live !== instance) return
-        session.takeOver('正在听你的新指令')
-        // Don't wait up to 850 ms for the periodic sampler on a short utterance.
-        queueMicrotask(() => {
-          if (live === instance && mic) void sendLiveFrame()
-        })
+        timing('liveReady', started)
+        connection.resolve(true)
+        send('liveReady', true)
       },
-      voice: () => session.submit('Act on the most recent spoken request.', { voice: true }),
+      bargeIn: () => {
+        if (live !== instance || !mic) return
+        const turn = turns.begin(localHints)
+        queueMicrotask(() => {
+          if (live === instance && mic && turn === turns.current) void sendLiveFrame()
+        })
+        return turn
+      },
+      partial: (text, turn) => {
+        if (live === instance && mic) turns.partial(text, turn)
+      },
+      voice: (turn) => {
+        if (live === instance && mic) turns.finish(turn, 'Act on the most recent spoken request.')
+      },
+      cancel: (turn) => {
+        if (live !== instance || turn !== turns.current) return
+        sampler.cancel()
+        turns.cancel(turn)
+        if (!session.controller) send('endCapture')
+      },
       error: (message) => {
         if (instance !== live) return
-        live = null
-        send('liveReady', false)
+        closeRealtime()
         fault(message)
       },
     },
   )
+  opening = connection
   live = instance
 }
 
@@ -476,15 +541,20 @@ async function configure(options, notify = true) {
         overlay: mark,
         locate: host.locate,
         escape: () => {
-          if (!selecting) session.escape()
+          if (!selecting) {
+            stopMic()
+            session.escape()
+          }
         },
         user: ({ onPanel, changedFocus }) => {
           if (
             session.state.phase !== 'review' ||
             changedFocus ||
             (session.state.countdownMs > 0 && !onPanel)
-          )
+          ) {
+            if (!onPanel && (changedFocus || (turns.current && !turns.current.committed))) supersedeSpeech()
             session.takeOver()
+          }
         },
         fault: (reason) => {
           closeSession()
@@ -515,11 +585,30 @@ async function startMic(inStudio = false) {
   }
   if (run !== voiceRun) return
   if (session.config.mode === 'live') {
-    if (!live?.ready) throw Error('实时连接未就绪')
+    // Gemini transcripts do not always have a turn ID. Never reuse a muted
+    // stream for new audio. Keep the prewarmed connection on first unmute.
+    if (!live || renewVoice) {
+      session.takeOver()
+      closeRealtime()
+      connectRealtime(session.config.liveProvider)
+    }
+    if (!live.ready && !(await opening.promise)) return
+    if (run !== voiceRun || !live?.ready) return
+    if (live instanceof GeminiLive && session.config.localOcr && modelFiles(config.voicePath)) {
+      // Start loading while the renderer opens the microphone. The
+      // optional decoder must never delay connection or the Gemini stream.
+      speech.start({ path: config.voicePath, speed: session.config.speed, onText() {} })
+      speech.stop()
+      localHints = {
+        start: (onText) => speech.start({ path: config.voicePath, speed: session.config.speed, onText }),
+        stop: () => speech.stop(),
+      }
+    }
     live.setMic(true)
   } else {
     if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
     const started = performance.now()
+    let turn
     speech.start({
       path: config.voicePath,
       speed: session.config.speed,
@@ -537,9 +626,13 @@ async function startMic(inStudio = false) {
           send('studioTranscript', { text, final })
           return
         }
-        if (!final) session.takeOver('检测到新语音')
-        send('transcript', { text, final })
-        if (final) session.submit(text, { voice: true })
+        if (!final) {
+          turn ??= turns.begin()
+          turns.partial(text, turn)
+        } else {
+          turns.finish(turn, text)
+          turn = null
+        }
       },
     })
   }
@@ -618,8 +711,10 @@ function register() {
   })
   ipcMain.on('pcm', (e, chunk) => {
     if (!valid(e) || !mic || !(chunk instanceof Float32Array) || chunk.length > 2400) return
-    if (live) live.audio(chunk)
-    else speech.push(chunk)
+    if (live) {
+      live.audio(chunk)
+      if (turns.current?.hints) speech.push(chunk)
+    } else speech.push(chunk)
   })
   ipcMain.handle('control', async (e, op, data) => {
     if (!valid(e)) return
@@ -703,18 +798,25 @@ function register() {
           await configure(data)
           break
         case 'submit':
-          if (typeof data === 'string') session.submit(data)
+          if (typeof data === 'string') {
+            supersedeSpeech()
+            session.submit(data)
+          }
           break
         case 'erase':
           mark({ name: 'clear' })
           break
         case 'stop':
+          stopMic()
           session.stop()
           mark({ name: 'clear' })
           break
         case 'escape':
           // Desktop Escape is handled independently by the hardware poll.
-          if (!control) session.escape()
+          if (!control) {
+            stopMic()
+            session.escape()
+          }
           break
         case 'exit':
           closeSession()
@@ -727,19 +829,21 @@ function register() {
           session.review(data.id, data.accept === true)
           break
         case 'pause':
+          supersedeSpeech()
           session.takeOver()
           break
         case 'resume':
+          supersedeSpeech()
           session.resume()
           break
         case 'fault':
           fault(String(data).slice(0, 180))
           break
         case 'reset':
+          stopMic()
           session.forget()
           if (live) {
-            stopMic()
-            live.close()
+            closeRealtime()
             connectRealtime(session.config.liveProvider)
           }
           break
@@ -761,19 +865,15 @@ function register() {
 
 // Only capture during active speech or an active task. Drop late frames on pause or review.
 const frames = setInterval(sendLiveFrame, 850)
-async function sendLiveFrame() {
+function sendLiveFrame() {
   const receiver = live
-  // Check the receiver before asking Electron to read or encode the screen.
-  if (frameBusy || !needsFrame() || !receiver.wantsFrame()) return
-  frameBusy = true
-  try {
-    const frame = await image()
-    if (live === receiver && needsFrame()) receiver.frame(frame)
-  } catch {
-    if (live === receiver && needsFrame()) fault('实时画面不可用')
-  } finally {
-    frameBusy = false
-  }
+  return sampler.sample({
+    focus: focusToken,
+    wants: () => live === receiver && !preview.current?.shown && needsFrame() && receiver.wantsFrame(),
+    capture: image,
+    deliver: (frame) => receiver.frame(frame),
+    fault: () => fault('实时画面不可用'),
+  })
 }
 
 app.whenReady().then(async () => {
@@ -872,15 +972,18 @@ app.whenReady().then(async () => {
         },
         act: (actions, goal) => {
           if (!control) throw Error('请先开启桌面控制或桌面标注')
+          supersedeSpeech()
           session.submitActions(actions, goal)
           return session.state
         },
         submit: (command) => {
           if (!control) throw Error('请先开启桌面控制或桌面标注')
+          supersedeSpeech()
           session.submitLocalCommand(command)
           return session.state
         },
         stop: ({ clear }) => {
+          stopMic()
           session.stop()
           if (clear) mark({ name: 'clear' })
         },

@@ -30,6 +30,8 @@ const sources = {
     'control.mjs',
     'deepseek-vision.mjs',
     'doctor.mjs',
+    'duplex.mjs',
+    'duplex-preview.mjs',
     'gemini-live.mjs',
     'macos.mjs',
     'main.mjs',

@@ -89,7 +89,7 @@ export class Control {
     }
   }
 
-  async perform(a, cfg, signal) {
+  async perform(a, cfg, signal, assertFocus) {
     signal.throwIfAborted()
     this.assertDisplay()
     if (visibleOnly.has(a.name)) {
@@ -101,6 +101,7 @@ export class Control {
       await this.restore(signal)
       signal.throwIfAborted()
       if (this.panel.isFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
+      assertFocus?.()
       if (a.name === 'key') this.driver.key(a.key)
       else await this.driver.type(a.text, signal)
       return
@@ -143,11 +144,17 @@ export class Control {
     signal.throwIfAborted()
     this.assertDisplay()
     guard(this.sample)
-    if (a.name === 'scroll') return this.driver.wheel(a.dy)
+    // Pointer travel, OCR and a second click can outlive the approved
+    // foreground window. Recheck immediately before sending each event.
+    if (a.name === 'scroll') {
+      assertFocus?.()
+      return this.driver.wheel(a.dy)
+    }
     const button = a.name === 'rightClick' ? 'right' : 'left'
     for (let count = 1; count <= (a.name === 'doubleClick' ? 2 : 1); count++) {
       signal.throwIfAborted()
       if (this.sample.buttons) throw Error('请先松开鼠标按键')
+      assertFocus?.()
       this.held = { button, count }
       try {
         this.driver.button(button, true, this.sample, count)

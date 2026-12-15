@@ -129,7 +129,9 @@ The click, OCR and speech checks ran on isolated Linux X11 desktops. The click m
 
 Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
 
-**Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. **Stop** cancels the task. Press the waveform separately to end listening.
+**Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. In this source build, **Stop action** or Esc cancels the task and closes the microphone. Click the waveform to mute without issuing a new instruction.
+
+**Try changing your mind mid-command.** Enable local OCR in desktop mode and say “Click Save note” with that button visible. A blue ring can appear while you speak if the partial transcript matches exactly one label. Changing the target clears the ring. The preview cannot click. Check the final approval separately. Gemini Live can use the installed speech pack for this local preview when cloud transcription arrives late. [How it works and how to test it](docs/performance.md#duplex-controls)
 
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 

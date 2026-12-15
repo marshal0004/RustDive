@@ -463,6 +463,7 @@ async function reply({ id, op, value }) {
         ...anchors(),
         selected: document.querySelector('.poster').dataset.theme,
         currentTitle: $('title').value,
+        titleFocused: document.activeElement === $('title'),
         favorite: $('star').getAttribute('aria-pressed') === 'true',
       }
     else if (op === 'perform') {
@@ -485,7 +486,8 @@ function event(op, data) {
       break
     case 'liveReady':
       liveReady = data
-      if (data) render({ phase: 'idle', text: '实时模型已连接' })
+      if (data && cfg.mode === 'live' && phase === 'idle') render({ phase: 'idle', text: '实时模型已连接' })
+      else refresh()
       break
     case 'error':
       if (studio.active) studio.status(t(data))

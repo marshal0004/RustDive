@@ -229,7 +229,11 @@ const translations = {
   '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。':
     'Try “mark 500,500 Center”, “click 250,400” or “scroll down”. For natural language, switch to Vision.',
   '运行 npm run voice:install 安装中英语音包': 'Install local speech with npm run voice:install',
-  '无法确认目标窗口，已取消输入': 'Could not restore the target window. Typing cancelled.',
+  '无法确认目标窗口，已取消输入': 'Could not confirm the target window. Input cancelled.',
+  '实时连接拥塞，已停止收音': 'Realtime connection is congested. Microphone stopped.',
+  '实时语音重置超时，请重新连接': 'Resetting live audio timed out. Please reconnect.',
+  '指令不完整，请补充': 'The request is incomplete. Please say the full command.',
+  '语音指令已变更，请重新下令': 'The transcript changed. Please repeat the command.',
   请先切换到需要操作的窗口: 'Focus the target window first.',
   '操作位置被控制条遮挡，请拖动控制条后重试': 'The control bar overlaps the target. Drag it away and retry.',
   '仅标注模式下不能操作界面，请改用“圈出”或“指出”': 'Guide only is enabled. Try “Circle Favorite”.',

@@ -38,7 +38,7 @@ Skip this step for typing. If the pack is installed, **Settings** shows its stat
 2. Press **Esc twice within one second** to return. Choose **Control desktop**, select the page area again, choose **Local commands**, turn off **Guide only**, keep click review enabled and select **Enable desktop**.
 3. Click the browser page, then enter `find then type "Sunset Ridge"` in the floating bar. Check the target window and click **Approve** separately for the shortcut and the text. Look for the highlighted name and the **17:40** start time.
 
-A selection limits screenshots and pointer targets. Typing still goes to the focused window. Move the mouse to pause during execution, check the screen and click **Resume**. Click **Cancel** to reject a proposed action. **Stop action** cannot undo past input. Click the waveform separately to stop listening. Click **Exit** or double-press Esc to leave desktop control.
+A selection limits screenshots and pointer targets. Typing still goes to the focused window. Move the mouse to pause during execution, check the screen and click **Resume**. Click **Cancel** to reject a proposed action. **Stop action** and Esc cancel the task and close the microphone in the current source build. Input already delivered cannot be undone. The waveform also lets you mute at any time. Click **Exit** or double-press Esc to leave desktop control.
 
 ## 4. Let a model see the screen
 

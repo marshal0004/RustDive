@@ -30,6 +30,21 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 
 Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
+## Gemini Live replay
+
+This optional check sends a synthetic voice command and a JPEG to Google and can incur charges. It does not capture your screen or microphone. It validates a proposed click without executing it. Use a private configuration file containing `GEMINI_API_KEY`. Keep the file out of version control.
+
+With FFmpeg built with Flite and drawtext, run the following from the repository root. The rectangle uses coordinates normalized to 0–1000. The expected bounds stay local.
+
+```sh
+mkdir -p out
+ffmpeg -f lavfi -i "flite=text='Click morning slot':voice=rms" -ar 16000 -ac 1 out/command.wav
+ffmpeg -f lavfi -i "color=c=0xeff3f9:s=1000x600,drawbox=x=80:y=240:w=390:h=150:c=0x2156bf:t=fill,drawbox=x=530:y=240:w=390:h=150:c=0x2156bf:t=fill,drawtext=text='Morning slot':x=140:y=290:fontsize=42:fontcolor=white,drawtext=text='Evening slot':x=590:y=290:fontsize=42:fontcolor=white" -frames:v 1 -threads 1 -q:v 2 out/slots.jpg
+node tools/check-duplex-live.mjs --env .env --audio out/command.wav --image out/slots.jpg --target 80,400,470,650
+```
+
+Add `--local-hints` to warm the installed speech pack before connecting and run local Tesseract on the fixture. The desktop app instead starts loading asynchronously on microphone activation. Timestamps are milliseconds from test start. Compare `proposed - lastVoiced` for speech end to proposal, and `endpoint - lastVoiced` for detected silence. `firstPartial` records a hint. Only `firstPreview` records an OCR match. Either may be absent, especially with short or ambiguous speech. The check passes only for one click in the specified rectangle.
+
 ## Reproduce the two v0.3.0 desktop workflows
 
 The recorder opens a private workspace with two editable test windows. It enters prompts, handles the approval UI and creates a physical takeover event with xdotool. The app sends the pointer and keyboard events to the form. The script reads the resulting local storage in a fresh profile. The fixtures do not submit anything to an external service.

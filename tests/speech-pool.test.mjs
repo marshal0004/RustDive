@@ -21,6 +21,9 @@ function fixture() {
       workers.push(this)
       const owner = this
       this.port.postMessage = (data) => this.outgoing.push(data)
+      this.port.close = () => {
+        this.terminated = true
+      }
       runSpeechWorker(
         this.port,
         workerData,
@@ -103,11 +106,13 @@ test('lazy load, reuse for 45 seconds from mute, and release on close', (t) => {
   pool.stop()
   assert.equal(worker.terminated, false)
   t.mock.timers.tick(1)
+  worker.flush()
   assert.equal(worker.terminated, true)
   start('third')
   assert.equal(workers.length, 2)
   pool.close()
   pool.close()
+  workers[1].flush()
   assert.equal(workers[1].terminated, true)
 })
 
@@ -144,6 +149,8 @@ test('speed and model changes replace workers, while late exits cannot affect th
   pool.stop()
   start('other', 'fast', 'other-model')
   const [a, b, c] = workers
+  a.flush()
+  b.flush()
   assert.ok(a.terminated && b.terminated)
   assert.deepEqual([b.speed, c.path], ['fast', 'other-model'])
   a.emit('exit', 1)
@@ -156,6 +163,7 @@ test('speed and model changes replace workers, while late exits cannot affect th
   ])
   c.emit('error', Error('decoder failed'))
   c.emit('exit', 1)
+  c.flush()
   assert.ok(c.terminated)
   assert.deepEqual(events.slice(2), [['other', 'error']])
   start('after error', 'fast', 'other-model')
@@ -178,4 +186,17 @@ test('a real worker with a missing local model reports failure and releases the 
   } finally {
     pool.close()
   }
+})
+
+test('closing during startup invalidates all queued audio before the worker shuts down', () => {
+  const { pool, start, push, workers, events } = fixture()
+  start('loading')
+  push(1)
+  pool.close()
+  const [worker] = workers
+  assert.equal(worker.terminated, false)
+  worker.flush()
+  assert.equal(worker.terminated, true)
+  assert.equal(worker.decoded, 0)
+  assert.deepEqual(events, [])
 })

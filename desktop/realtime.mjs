@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { instructions, requestText } from './vision.mjs'
 import { parseResult } from '../src/actions.mjs'
 
+const frameBacklogLimit = 600000
+
 // The public Realtime API accepts image messages and audio chunks on one socket.
 // Frame rate and image retention here are local implementation choices.
 export class Live {
@@ -11,6 +13,10 @@ export class Live {
     this.silenceMs = config.speed === 'fast' ? 320 : 350
     this.frames = []
     this.listening = false
+    this.utterance = null
+    this.voiceItems = new Map()
+    this.lastStartMs = -1
+    this.pendingClears = 0
     if (!config.realtimeKey) throw Error('实时连接需要单独的 OPENAI_API_KEY')
     this.socket = new Socket(config.realtime, {
       headers: { Authorization: 'Bearer ' + config.realtimeKey },
@@ -37,7 +43,66 @@ export class Live {
     return true
   }
 
+  get speaking() {
+    return !!this.utterance
+  }
+
+  rememberItem(id, state) {
+    if (!id) return
+    this.voiceItems.set(id, state)
+    if (this.voiceItems.size > 128) this.voiceItems.delete(this.voiceItems.keys().next().value)
+  }
+
+  startSpeech({ item_id: id, audio_start_ms: at }) {
+    // Realtime's timestamps are relative to the session's input audio stream.
+    // IDs also cover retransmissions and servers that omit timestamps.
+    if (id ? this.voiceItems.has(id) : this.speaking) return
+    if (Number.isFinite(at) && at <= this.lastStartMs) return
+    this.rememberItem(id, 'started')
+    if (!this.ready || !this.listening || this.pendingClears) return
+    if (Number.isFinite(at)) this.lastStartMs = at
+    const utterance = { id }
+    this.utterance = utterance
+    // A synchronous takeover can itself stop the microphone.
+    utterance.token = this.handlers.bargeIn()
+    if (this.pending?.voice) this.pending.cancel()
+  }
+
+  commitSpeech({ item_id: id }) {
+    const active = this.utterance
+    if (!active || active.id !== id) {
+      // A server-side commit can race a local stop. Remove that audio from
+      // conversation context, but never delete a duplicate of an accepted item.
+      const state = this.voiceItems.get(id)
+      if (id && state !== 'committed' && state !== 'discarded') {
+        this.rememberItem(id, 'discarded')
+        this.send({ type: 'conversation.item.delete', item_id: id })
+      }
+      return
+    }
+    this.utterance = null
+    this.rememberItem(id, 'committed')
+    this.handlers.voice(active.token)
+  }
+
+  clearSpeech() {
+    this.utterance = null
+    this.lastFrame = null
+    // Use the server acknowledgement as a boundary for starts already in flight.
+    if (this.listening && this.send({ type: 'input_audio_buffer.clear' })) {
+      this.pendingClears++
+      if (this.pendingClears === 1)
+        this.clearTimer = setTimeout(() => this.fail('实时语音重置超时，请重新连接'), 15000)
+    }
+  }
+
+  cancelUtterance() {
+    this.clearSpeech()
+    if (this.pending?.voice) this.pending.cancel()
+  }
+
   receive(e) {
+    if (this.closed) return
     if (e.type === 'session.created') {
       this.send({
         type: 'session.update',
@@ -68,12 +133,12 @@ export class Live {
       if (!['response_cancel_not_active', 'item_not_found'].includes(e.error?.code)) {
         this.fail('实时服务未接受请求，请检查模型和额度')
       }
-    } else if (e.type === 'input_audio_buffer.speech_started' && this.listening) {
-      this.speaking = true
-      this.handlers.bargeIn()
-    } else if (e.type === 'input_audio_buffer.committed' && this.listening) {
-      this.speaking = false
-      this.handlers.voice()
+    } else if (e.type === 'input_audio_buffer.cleared') {
+      if (this.pendingClears && --this.pendingClears === 0) clearTimeout(this.clearTimer)
+    } else if (e.type === 'input_audio_buffer.speech_started') {
+      this.startSpeech(e)
+    } else if (e.type === 'input_audio_buffer.committed') {
+      this.commitSpeech(e)
     } else if (e.type === 'response.done' && this.pending && e.response?.metadata?.turn === this.pending.id) {
       const pending = this.pending
       this.pending = null
@@ -96,7 +161,7 @@ export class Live {
       this.ready &&
       !this.closed &&
       (this.pending || this.speaking) &&
-      this.socket.bufferedAmount <= 600000
+      this.socket.bufferedAmount <= frameBacklogLimit
     )
   }
 
@@ -136,14 +201,16 @@ export class Live {
   }
 
   setMic(value) {
-    this.listening = value
-    this.speaking = false
-    if (!value) this.send({ type: 'input_audio_buffer.clear' })
+    if (!value) this.clearSpeech()
+    this.listening = !!value && !this.closed
   }
 
   next(task, image, signal) {
     signal.throwIfAborted()
-    if (!this.ready || this.closed || this.pending) throw Error('实时连接还未就绪')
+    if (!this.ready || this.closed || this.pending || this.speaking || this.socket.readyState !== 1)
+      throw Error('实时连接还未就绪')
+    // Background samples may be dropped. The still used to plan an action may not.
+    if (this.socket.bufferedAmount > frameBacklogLimit) throw Error('实时画面发送拥塞，请重试')
     return new Promise((resolve, reject) => {
       const id = randomUUID()
       const timer = setTimeout(() => this.fail('实时响应超时'), 30000)
@@ -152,10 +219,11 @@ export class Live {
         signal.removeEventListener('abort', cancel)
       }
       const cancel = () => {
+        if (this.pending?.id !== id) return
         clean()
         this.pending = null
         this.send({ type: 'response.cancel' })
-        reject(signal.reason)
+        reject(signal.reason ?? new DOMException('已中断语音请求', 'AbortError'))
       }
       signal.addEventListener('abort', cancel, { once: true })
       this.pending = {
@@ -163,6 +231,8 @@ export class Live {
         resolve,
         reject,
         clean,
+        cancel,
+        voice: !!task.voice,
         record: task.activity?.request(),
       }
       this.frame(image)
@@ -190,7 +260,11 @@ export class Live {
   close(reason = '实时连接已关闭') {
     if (this.closed) return
     this.closed = true
+    this.listening = false
+    this.utterance = null
+    this.voiceItems.clear()
     clearTimeout(this.startTimer)
+    clearTimeout(this.clearTimer)
     this.pending?.clean()
     this.pending?.reject(Error(reason))
     this.pending = null
