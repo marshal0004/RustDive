@@ -2,6 +2,16 @@
 
 ## 0.4.0 preview
 
+### Speech and visual input in the updated preview
+
+[Five synthetic Mandarin clips](benchmarks/speech04.json) were replayed at 16 kHz in 20 ms blocks with two seconds of trailing silence. Fast now uses a 400 ms endpoint and Normal uses 550 ms. A shorter threshold split a longer command during testing. All five clips produced one final transcript each, identical between modes. Three finished 160 ms earlier in the audio stream, including both seating commands. The poster and bass commands finished at the same position. Both modes made some of the same homophone errors. This measures the position in the audio stream, excluding microphone, network and execution latency. Reproduce with `npm run benchmark:speech -- file1.wav file2.wav` using the installed speech pack and FFmpeg.
+
+In Fast desktop mode without local OCR, visual planning requests now use JPEG quality 78 instead of 90. We decoded three previously captured 1120 × 820 JPEGs from the practice app and measured Electron 45.7.0 nativeImage.toJPEG at both settings, before base64 encoding. [The three images](benchmarks/frames04.json) totaled 391,852 bytes at 90 and 258,754 bytes at 78, a 34% reduction. This small recompression test does not measure recognition quality, token use or server inference time. Use Normal for small text.
+
+A fast model click with a recorded frame waits 80 ms before the next observation, down from 160 ms. If the frame digest matches the one before input, the app gives the screen another 100 ms and samples it again. The model cannot finish in the same batch as an input. An unchanged observation blocks a completion claim. A different image can still reflect an unrelated animation. Nearby repeat clicks and duplicate text can stop the task before the next input.
+
+When live speech begins, the app requests a frame immediately, subject to capture permissions and any capture already in flight. It keeps the 850 ms periodic sampler. A connection test sent a short text request to DeepSeek and opened a Gemini Live session in separate checks. Neither sent audio or an image. These checks measure reachability only.
+
 ### One click, two windows
 
 A private 1440 × 900 Linux X11 display alternates buttons 1,079 pixels apart with fast pointer movement, two warm-ups and 12 measured clicks. The clock starts inside the approval handler and stops when the other window receives its trusted event. Every successful trial requires exactly one click on the expected button. Speech, network calls, recognition and human decision time are outside this measurement.

@@ -1,4 +1,5 @@
 @import url('./ink.css');
+@import url('./studio.css');
 
 :root {
   font-family:
@@ -193,7 +194,8 @@ header {
   color: var(--muted);
 }
 #connectLabel,
-#guideDesktop {
+#guideDesktop,
+#setupVoice {
   color: #2459bc;
   font-weight: 550;
 }
@@ -205,7 +207,8 @@ header {
 footer .shortcuts {
   gap: 20px;
 }
-#guideDesktop i {
+#guideDesktop i,
+#setupVoice i {
   width: 16px;
 }
 .practice {
@@ -742,6 +745,24 @@ input[type='checkbox'] {
   border-color: var(--blue);
   outline: 3px solid #205de819;
 }
+#connectionActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#connectionActions button {
+  font-size: 12px;
+  padding: 7px;
+}
+#testConnection {
+  margin-left: auto;
+}
+#testResult {
+  color: #116340;
+  line-height: 1.5;
+}
+#testResult[data-error='yes'],
 #connectionError,
 #voiceNote[data-error='yes'] {
   color: #b4362d;

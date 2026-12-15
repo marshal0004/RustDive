@@ -114,6 +114,7 @@ test('the model never receives local scroll history, and its own scroll cannot s
     {},
     {
       plan: (task) => {
+        task.observe({ hash: String(task.rounds) })
         requests.push(task)
         return requests.length === 1 ? [{ name: 'scroll', dy: -300 }, done] : [done]
       },
@@ -122,7 +123,11 @@ test('the model never receives local scroll history, and its own scroll cannot s
   await session.submit('scroll down')
   await session.submit('scroll up if the list is open')
   await session.submit('a little more')
-  assert.equal(requests.length, 2)
+  // A model scroll requires a fresh observation even if it returned done.
+  assert.deepEqual(
+    requests.map((r) => r.goal),
+    ['scroll up if the list is open', 'scroll up if the list is open', 'a little more'],
+  )
   assert.deepEqual(requests[0].memory, [])
   assert.equal(requests[0].previous, undefined)
   assert.deepEqual(
@@ -277,4 +282,115 @@ test('polite wording does not swallow conditions, negation, questions, or multip
     'zoom in',
   ])
     assert.equal(quickPlan(prompt, desktop), null, prompt)
+})
+
+const findEnglish = 'find then type "Sunset Ridge"'
+const findChinese = '查找，然后输入“日落山脊”'
+const findKey = { name: 'key', key: 'primary+f' }
+test('quoted desktop find skips planning, capture and OCR but requires two independent reviews', async () => {
+  for (const [text, query] of [
+    [findEnglish, 'Sunset Ridge'],
+    [findChinese, '日落山脊'],
+    ['find then type "if; then cancel"', 'if; then cancel'],
+  ]) {
+    const { session, actions, plans } = harness(
+      { fastClicks: true, localOcr: true },
+      {
+        locate() {
+          throw Error('unexpected OCR')
+        },
+      },
+    )
+    const job = session.submit(text)
+    assert.equal(session.state.phase, 'review')
+    assert.match(session.state.text, /primary\+f/)
+    const first = session.state.id
+    session.review(first, true)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(session.state.phase, 'review')
+    assert.ok(session.state.text.includes(query))
+    assert.deepEqual(actions, [findKey])
+    assert.notEqual(session.state.id, first)
+    session.review(first, true)
+    assert.equal(session.state.phase, 'review')
+    session.review(session.state.id, true)
+    await job
+    assert.equal(session.state.phase, 'done')
+    assert.deepEqual(actions, [findKey, { name: 'type', text: query }])
+    assert.equal(session.state.report.route, 'local')
+    assert.deepEqual(session.state.report.requests, [])
+    assert.deepEqual(session.memory, [])
+    assert.deepEqual(plans, [])
+  }
+})
+
+test('the quoted find shortcut never consumes a condition, another action or a different route', async () => {
+  for (const text of [
+    'find then type Sunset Ridge',
+    'find then type "two" then type "things"',
+    'find then type "example" if the browser is open',
+    'find then type "example", never mind',
+    'find then type "example" then press enter',
+    'find then type "incomplete”',
+    '查找，然后输入“日落山脊”，然后按回车',
+    '查找，然后输入“日落山脊”，算了',
+    '如果找得到，查找，然后输入“日落山脊”',
+    '查找，然后输入“日落山脊”？',
+  ])
+    assert.equal(quickPlan(text, desktop), null, text)
+  for (const cfg of [{ quick: false }, { desktop: false }, { mode: 'live' }, { mode: 'local' }])
+    assert.equal(quickPlan(findEnglish, { ...desktop, ...cfg }), null)
+  const { session, plans, actions } = harness({ quick: false })
+  await session.submit(findEnglish)
+  assert.equal(plans.length, 1)
+  assert.deepEqual(actions, [])
+})
+test('find rejects invalid literal text before dispatch and respects guide mode and cancellation', async () => {
+  const { session, plans, actions } = harness()
+  for (const text of [
+    'find then type ""',
+    '查找，然后输入“ ”',
+    'find then type "line\nbreak"',
+    'find then type "' + 'a'.repeat(121) + '"',
+  ]) {
+    await session.submit(text)
+    assert.equal(session.state.phase, 'error')
+  }
+  session.config.guide = true
+  await session.submit(findEnglish)
+  assert.equal(session.state.phase, 'error')
+  assert.deepEqual(actions, [])
+  session.config.guide = false
+  const job = session.submit(findChinese)
+  session.review(session.state.id, true)
+  await new Promise((resolve) => setImmediate(resolve))
+  session.review(session.state.id, false)
+  await job
+  assert.deepEqual(actions, [findKey])
+  assert.deepEqual(plans, [])
+  assert.equal(session.state.phase, 'idle')
+})
+test('interrupted find shortcut cannot resume typing into an uncertain field', async () => {
+  const hold = Promise.withResolvers()
+  const sent = []
+  const { session, plans } = harness(
+    {},
+    {
+      perform(a) {
+        sent.push(a)
+        return hold.promise
+      },
+    },
+  )
+  const job = session.submit(findEnglish)
+  session.review(session.state.id, true)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(session.state.phase, 'running')
+  session.takeOver()
+  hold.resolve()
+  await job
+  await session.resume()
+  assert.equal(session.state.phase, 'idle')
+  assert.deepEqual(sent, [findKey])
+  assert.deepEqual(plans, [])
 })

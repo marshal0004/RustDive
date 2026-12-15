@@ -49,6 +49,20 @@ function connection(input) {
   return { provider, token, model, alternate, baseUrl: provider === 'proxy' ? proxyUrl(input.baseUrl) : '' }
 }
 
+export function draftConfig(input, base = {}) {
+  const { provider, token, baseUrl, model, alternate } = connection(input)
+  // Neither the project .env nor inherited variables may fill missing keys.
+  const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang }
+  if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
+  if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
+  return loadConfig(devNull, {
+    ...local,
+    ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),
+    SKYDIVE_MODEL: model,
+    SKYDIVE_ALTERNATE_MODEL: alternate,
+  })
+}
+
 export function createSetup({ safeStorage, directory, base, platform = process.platform }) {
   const file = join(directory, 'connection.json')
   let config = base
@@ -77,19 +91,6 @@ export function createSetup({ safeStorage, directory, base, platform = process.p
   // Advertise the option first. Check actual availability only on explicit use.
   const status = () => ({ canPersist: platform === 'darwin' || canPersist(), source, unreadable })
 
-  function build({ provider, token, baseUrl, model, alternate }) {
-    // Neither the project .env nor inherited variables may fill missing keys.
-    const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang }
-    if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
-    if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
-    return loadConfig(devNull, {
-      ...local,
-      ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),
-      SKYDIVE_MODEL: model,
-      SKYDIVE_ALTERNATE_MODEL: alternate,
-    })
-  }
-
   function restore(explicit) {
     try {
       const stat = lstatSync(file, { throwIfNoEntry: false })
@@ -111,7 +112,7 @@ export function createSetup({ safeStorage, directory, base, platform = process.p
       const { payload, checksum } = JSON.parse(safeStorage.decryptString(bytes))
       // Also catch damaged plaintext from backends without integrity checks.
       if (typeof payload !== 'string' || digest(payload) !== checksum) throw Error(failed)
-      config = build(connection(JSON.parse(payload)))
+      config = draftConfig(JSON.parse(payload), base)
       source = 'saved'
       unreadable = false
     } catch {
@@ -156,7 +157,7 @@ export function createSetup({ safeStorage, directory, base, platform = process.p
 
   function save(input) {
     const settings = connection(input)
-    const next = build(settings)
+    const next = draftConfig(settings, base)
     const persist = input.persist === true
     if (persist) store(settings)
     else forgetFile()

@@ -231,3 +231,17 @@ test('Gemini OCR starts in parallel and only exact unique text can supply the cl
     }
   }
 })
+
+test('fast Live ends a sustained request at 400 ms of quiet with 20 ms packets', (t) => {
+  const { live, events } = connect(t, { speed: 'fast' })
+  const sound = new Float32Array(320).fill(0.4),
+    quiet = new Float32Array(320)
+  live.setMic(true)
+  for (let i = 0; i < 6; i++) live.audio(sound)
+  for (let i = 0; i < 19; i++) live.audio(quiet)
+  assert.equal(live.speaking, true)
+  assert.deepEqual(events, ['ready', 'barge'])
+  live.audio(quiet)
+  assert.equal(live.speaking, false)
+  assert.deepEqual(events, ['ready', 'barge', 'voice'])
+})

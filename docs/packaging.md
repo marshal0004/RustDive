@@ -1,4 +1,12 @@
-# Desktop packages · v0.3.0
+# Desktop packages
+
+## Updated 0.4.0 preview
+
+If you have a preview build, use the matching 0.4.0 filename and its own checksum. On an Apple silicon Mac, drag the app from the DMG to Applications or run the PKG. On Windows x64, use the per-user EXE. On Debian or Ubuntu x64, open the DEB in the package manager. See [your first session](getting-started.md) or the [Chinese guide](getting-started.zh-CN.md) for practice, speech, model testing and controls.
+
+The Mac app has an ad hoc signature without notarization. The installers are unsigned. The Mac PKG and Linux DEB were unpacked and their apps launched in test profiles. Linux used an isolated X11 display. The Windows archive and x64 components were checked without executing them on Windows. These checks did not install anything system-wide.
+
+## Published 0.3.0 downloads
 
 Choose a file under **Assets** on the [v0.3.0 release](https://github.com/Valen-Team/open-skydive/releases/tag/v0.3.0). The desktop packages include Electron, the native input driver and the speech recognition runtime. The practice canvas works offline with typed instructions. You can try it without an account, microphone, speech model or separate Node.js installation.
 

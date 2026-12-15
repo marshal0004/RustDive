@@ -8,6 +8,7 @@ import { parseResult } from '../src/actions.mjs'
 export class Live {
   constructor(config, handlers, Socket = WebSocket) {
     this.handlers = handlers
+    this.silenceMs = config.speed === 'fast' ? 320 : 350
     this.frames = []
     this.listening = false
     if (!config.realtimeKey) throw Error('实时连接需要单独的 OPENAI_API_KEY')
@@ -50,7 +51,7 @@ export class Live {
               turn_detection: {
                 type: 'server_vad',
                 threshold: 0.5,
-                silence_duration_ms: 350,
+                silence_duration_ms: this.silenceMs,
                 prefix_padding_ms: 250,
                 create_response: false,
                 interrupt_response: false,

@@ -3,6 +3,15 @@ const requested =
 export const en = !requested.toLowerCase().startsWith('zh')
 
 const translations = {
+  '请提供 1 到 120 个字符的查找内容': 'Enter 1 to 120 characters to find.',
+  '文字为空、过长或含有控制字符': 'Text is empty, too long or contains control characters.',
+  '尚未执行操作，无法确认结果，请检查屏幕': 'No action was taken. Check the screen to confirm the result.',
+  '操作已中断，请重新下令': 'Action interrupted. Give a new instruction.',
+  '未观察到界面变化，无法确认操作结果，请检查屏幕':
+    'No visible change detected. Check the screen to confirm the result.',
+  '请退出桌面控制，在“设置”中下载语音包后重试。':
+    'Exit desktop control and download the speech pack in Settings before retrying.',
+  请允许使用麦克风并重试: 'Allow microphone access and try again.',
   解锁已保存的连接: 'Unlock saved connection',
   请指定向上或向下滚动: 'Please specify scroll up or down.',
   滚动距离不能为负数: 'Use a positive scroll distance.',
@@ -38,6 +47,29 @@ const translations = {
   使用系统加密存储: 'Remember with system encryption',
   清除连接: 'Clear connection',
   应用连接: 'Use connection',
+  测试连接: 'Test connection',
+  设置语音: 'Set up speech',
+  重新下载: 'Retry download',
+  '正在测试连接…': 'Testing connection…',
+  '主模型已回复。点“应用连接”继续。': 'The primary model replied. Select Use connection to continue.',
+  '实时连接测试成功。点“应用连接”继续。': 'Live connection verified. Select Use connection to continue.',
+  '请核对密钥和模型访问权限。': 'Check your API key and model access.',
+  '请检查余额、配额和请求频率，稍后重试。': 'Check your balance, quota and rate limits. Try again later.',
+  '服务暂不可用，请稍后重试。': 'Service unavailable. Try again later.',
+  '请求未通过，请核对主模型和接口地址。': 'Request rejected. Check the model ID and endpoint.',
+  '服务未返回有效回复，请核对接口兼容性和模型。': 'No valid reply. Check the API format and model.',
+  '连接超时，请检查网络后重试。': 'Connection timed out. Check your network and try again.',
+  '无法连接，请检查网络和服务地址。': 'Could not connect. Check your network and endpoint.',
+  '请等待上一次测试完成。': 'Wait for the previous test to finish.',
+  '仅测试实时连接，不发送画面或声音。可能产生费用。':
+    'Tests the live connection without sending images or audio. Charges may apply.',
+  '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。':
+    'Sends a fixed text prompt to the primary model without images or audio. Charges may apply.',
+  '请先核对服务地址，测试会将密钥发给该服务。':
+    'Verify the base URL first. The test sends your key to that service.',
+  '关闭设置，点击麦克风开始说话。再次点击波形可停止收音。':
+    'Close Settings and click the microphone to speak. Click the waveform to stop listening.',
+  '正在下载并校验语音包…': 'Downloading and verifying the speech pack…',
   本地快捷指令: 'Local shortcuts',
   离线语音: 'Offline speech',
   下载语音包: 'Download speech pack',
@@ -228,6 +260,10 @@ export function localize() {
   language.textContent = en ? '中文' : 'EN'
   language.onclick = () => {
     localStorage.setItem('language', en ? 'zh' : 'en')
+    if (window.sky) {
+      window.sky.call('reloadLanguage')
+      return
+    }
     const url = new URL(location.href)
     if (url.searchParams.has('lang')) {
       url.searchParams.set('lang', en ? 'zh' : 'en')

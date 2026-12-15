@@ -4,7 +4,7 @@ import { endpointSilence } from '../desktop/speech.mjs'
 import { compareSpeech } from '../tools/benchmark-speech.mjs'
 
 test('only explicit fast mode shortens trailing silence', () => {
-  assert.equal(endpointSilence('fast'), 0.32)
+  assert.equal(endpointSilence('fast'), 0.4)
   for (const mode of [undefined, 'normal', 'slow', 'unknown']) assert.equal(endpointSilence(mode), 0.55)
 })
 
@@ -14,7 +14,7 @@ test('offline replay decodes each file once and compares PCM consumed at matchin
   const report = compareSpeech(['first.wav', 'second.wav'], {
     decode(path) {
       decoded.push(path)
-      return new Float32Array(path === 'first.wav' ? 800 : 1600).fill(1)
+      return new Float32Array(path === 'first.wav' ? 640 : 1600).fill(1)
     },
     create(speed, onText) {
       created.push(speed)
@@ -24,9 +24,9 @@ test('offline replay decodes each file once and compares PCM consumed at matchin
           silence = 0
         },
         push(frame) {
-          assert.equal(frame.length, 800)
+          assert.equal(frame.length, 320)
           if (frame[0]) onText('点击', false)
-          else if (++silence === (speed === 'fast' ? 7 : 11)) onText('点击', true)
+          else if (++silence === (speed === 'fast' ? 20 : 28)) onText('点击', true)
         },
       }
     },
@@ -35,15 +35,16 @@ test('offline replay decodes each file once and compares PCM consumed at matchin
   assert.deepEqual(created, ['normal', 'fast'])
   assert.deepEqual(
     report.initialization.map((r) => r.silenceMs),
-    [550, 320],
+    [550, 400],
   )
   assert.ok(report.initialization.every((r) => r.initMs >= 0))
+  assert.equal(report.frameMs, 20)
   assert.equal(report.appendedSilenceMs, 2000)
   assert.deepEqual(report.files[0].normal.finals, [{ text: '点击', pcmSamples: 9600, pcmMs: 600 }])
-  assert.deepEqual(report.files[1].fast.finals, [{ text: '点击', pcmSamples: 7200, pcmMs: 450 }])
+  assert.deepEqual(report.files[1].fast.finals, [{ text: '点击', pcmSamples: 8000, pcmMs: 500 }])
   assert.deepEqual(
     report.files.map((r) => r.firstEndpointSavedPcmMs),
-    [200, 200],
+    [160, 160],
   )
 })
 

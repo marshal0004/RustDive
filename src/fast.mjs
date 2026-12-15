@@ -1,11 +1,15 @@
 import { action } from './actions.mjs'
 import { shortcut } from './local.mjs'
 
-// Exact, one-step requests only. The broad offline grammar must not swallow
+// Exact shortcuts only. The broad offline grammar must not swallow
 // conditions or negate a user's model request ("scroll down if ...").
 const point = /^(click|move|mark|circle|点击|移动|标注|圈出)\s*(-?\d+)\s*[,，]\s*(-?\d+)$/i
 const more = /^(?:a (?:little|bit) more|scroll a little more|再多一点|再滚一点|再滚动一点)$/i
 const quotedLabel = /^(click |circle |mark |点击|圈出|标注)\s*("[^"\n]*"|“[^”\n]*”|「[^」\n]*」)$/i
+
+// The only two-step shortcut. Require a single matching pair and consume the
+// whole command so a trailing condition or third action cannot be dropped.
+const findQuery = /^(?:find then type "([^"“”「」]*)"|查找，然后输入“([^"“”「」]*)”)$/i
 
 export function quickPlan(text, cfg, previous, now = performance.now()) {
   if (!cfg.desktop || cfg.mode === 'live') return null
@@ -20,6 +24,12 @@ export function quickPlan(text, cfg, previous, now = performance.now()) {
     return null
   }
   if (cfg.quick === false) return null
+  const find = cfg.mode === 'vision' && findQuery.exec(text.trim())
+  if (find) {
+    const query = find[1] ?? find[2]
+    if (!query.trim() || query.length > 120) throw Error('请提供 1 到 120 个字符的查找内容')
+    return [action({ name: 'key', key: 'primary+f' }), action({ name: 'type', text: query }), done]
+  }
   const quick = shortcut(s)
   if (quick) return one(quick)
   const dest = point.exec(s)

@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto'
+import { delay } from '../src/actions.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createSetup } from './setup.mjs'
+import { probeConnection } from './probe.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
@@ -79,10 +82,11 @@ function request(op, value, signal) {
   })
 }
 
-async function image(signal) {
+async function image(signal, compact = false) {
   if (control) {
     control.assertDisplay()
-    if (session.config.mode !== 'live') return snapshot(electron, control, win, session.config.region, signal)
+    if (session.config.mode !== 'live')
+      return snapshot(electron, control, win, session.config.region, signal, compact)
     const frame = await request(
       'frame',
       {
@@ -109,6 +113,22 @@ function timing(stage, start) {
     console.info('timing', stage, Math.round(performance.now() - start))
 }
 
+// Only a digest crosses the observation boundary. Never cache a previous frame as new evidence.
+const digest = (value) => createHash('sha256').update(value).digest('hex')
+async function observeFrame(task, signal, compact) {
+  let frame = await image(signal, compact)
+  signal.throwIfAborted()
+  let hash = digest(frame)
+  if (task.unchanged?.(hash) && task.history.length && task.history.at(-1).name !== 'wait') {
+    await delay(100, signal)
+    frame = await image(signal, compact)
+    signal.throwIfAborted()
+    hash = digest(frame)
+  }
+  task.observe?.({ hash })
+  return frame
+}
+
 const host = {
   forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
@@ -120,21 +140,31 @@ const host = {
     const started = performance.now()
     const provider = selectModel(config, task.config.modelSlot)
     if (task.config.mode === 'vision' && provider.textOnly) {
-      const labels = control ? await ocr.scan(await image(signal), signal, config.ocrLang) : null
+      const labels = control
+        ? await ocr.scan(await observeFrame(task, signal, false), signal, config.ocrLang)
+        : null
       signal.throwIfAborted()
       const controls = control ? undefined : await request('controls', null, signal)
+      if (!control) task.observe?.({ hash: digest(JSON.stringify(controls)) })
       timing(control ? 'screenAndOcr' : 'controls', started)
       const start = performance.now()
       const plan = await textPlan(provider, { ...task, controls }, labels, signal)
       timing('inference', start)
       return plan
     }
-    const frame = await image(signal)
+    const frame = await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr)
     timing('capture', started)
     signal.throwIfAborted()
     if (task.config.mode === 'live') {
       if (!live?.ready) throw Error('实时连接还未就绪')
       const input = control ? task : { ...task, controls: geometry }
+      if (task.config.liveProvider === 'gemini' && task.voice) {
+        const current = session.task
+        input.setSpokenGoal = (text) => {
+          signal.throwIfAborted()
+          if (current && session.task === current) current.goal = text
+        }
+      }
       if (task.config.liveProvider === 'gemini' && task.config.localOcr) {
         return groundedLivePlan(live, input, frame, signal, (still, s) => ocr.scan(still, s, config.ocrLang))
       }
@@ -335,19 +365,29 @@ function makeStudio() {
   })
 }
 
-function connectRealtime(provider) {
+function connectRealtime(provider, speed = session.config.speed) {
   const Backend = provider === 'gemini' ? GeminiLive : Live
-  const instance = new Backend(config, {
-    ready: () => send('liveReady', true),
-    bargeIn: () => session.takeOver('正在听你的新指令'),
-    voice: () => session.submit('Act on the most recent spoken request.', { voice: true }),
-    error: (message) => {
-      if (instance !== live) return
-      live = null
-      send('liveReady', false)
-      fault(message)
+  const instance = new Backend(
+    { ...config, speed },
+    {
+      ready: () => send('liveReady', true),
+      bargeIn: () => {
+        if (live !== instance) return
+        session.takeOver('正在听你的新指令')
+        // Don't wait up to 850 ms for the periodic sampler on a short utterance.
+        queueMicrotask(() => {
+          if (live === instance && mic) void sendLiveFrame()
+        })
+      },
+      voice: () => session.submit('Act on the most recent spoken request.', { voice: true }),
+      error: (message) => {
+        if (instance !== live) return
+        live = null
+        send('liveReady', false)
+        fault(message)
+      },
     },
-  })
+  )
   live = instance
 }
 
@@ -412,7 +452,7 @@ async function configure(options, notify = true) {
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
-    if (settings.mode === 'live') connectRealtime(settings.liveProvider)
+    if (settings.mode === 'live') connectRealtime(settings.liveProvider, settings.speed)
     session.config = settings
   } catch (e) {
     dispose()
@@ -425,7 +465,9 @@ async function configure(options, notify = true) {
   session.update('idle', '')
 }
 
-async function startMic() {
+async function startMic(inStudio = false) {
+  if (inStudio && (session.config.mode !== 'local' || control || session.config.guide || session.controller))
+    throw Error('请先回到本地练习画布')
   const run = ++voiceRun
   if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) {
     throw Error('麦克风权限未开启')
@@ -450,6 +492,10 @@ async function startMic() {
       },
       onText(text, final) {
         if (run !== voiceRun || !mic) return
+        if (inStudio) {
+          send('studioTranscript', { text, final })
+          return
+        }
         if (!final) session.takeOver('检测到新语音')
         send('transcript', { text, final })
         if (final) session.submit(text, { voice: true })
@@ -518,6 +564,7 @@ function capabilities() {
 }
 
 function register() {
+  let probing = false
   const valid = (e) =>
     !win.isDestroyed() &&
     e.sender === win.webContents &&
@@ -537,6 +584,22 @@ function register() {
       switch (op) {
         case 'boot':
           return capabilities()
+        case 'reloadLanguage':
+          if (control || selecting) return
+          dispose()
+          session.config = { ...defaults }
+          // The renderer cannot navigate. Reload only the existing packaged window.
+          win.webContents.reload()
+          break
+        case 'testConnection':
+          if (control || selecting) throw Error('请先退出桌面控制')
+          if (probing) return 'busy'
+          probing = true
+          try {
+            return await probeConnection(data)
+          } finally {
+            probing = false
+          }
         case 'saveConnection':
         case 'unlockConnection':
         case 'clearConnection':
@@ -603,7 +666,7 @@ function register() {
           closeSession()
           break
         case 'mic':
-          if (data === true) return await startMic()
+          if (data === true || data === 'studio') return await startMic(data === 'studio')
           stopMic()
           break
         case 'review':
@@ -643,7 +706,8 @@ function register() {
 }
 
 // Only capture during active speech or an active task. Drop late frames on pause or review.
-const frames = setInterval(async () => {
+const frames = setInterval(sendLiveFrame, 850)
+async function sendLiveFrame() {
   const receiver = live
   // Check the receiver before asking Electron to read or encode the screen.
   if (frameBusy || !needsFrame() || !receiver.wantsFrame()) return
@@ -656,7 +720,7 @@ const frames = setInterval(async () => {
   } finally {
     frameBusy = false
   }
-}, 850)
+}
 
 app.whenReady().then(async () => {
   setup = createSetup({
@@ -703,6 +767,7 @@ app.whenReady().then(async () => {
   win.webContents.on('before-input-event', (event, input) => {
     if (!control && input.type === 'keyDown' && input.key === 'Escape' && !input.isAutoRepeat) {
       event.preventDefault()
+      send('escapeStudio')
       session.escape()
     }
     if (input.type === 'keyDown' && (input.meta || input.control) && input.key.toLowerCase() === 'q')

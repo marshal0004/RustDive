@@ -2,7 +2,7 @@
 class Microphone extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.buffer = new Float32Array(Math.floor(sampleRate / 20))
+    this.buffer = new Float32Array(Math.floor(sampleRate / 50))
     this.at = 0
   }
   process(inputs) {

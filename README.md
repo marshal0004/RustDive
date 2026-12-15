@@ -7,7 +7,7 @@
 
 <p align="center"><strong>Find, highlight and fill in what’s on your screen by voice or text.</strong><br>Everyday shortcuts run locally. Review clicks before they land and move the pointer to take over.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">After installation</a> &nbsp; · &nbsp; <a href="#workflows">Demos</a> &nbsp; · &nbsp; <a href="#download">Downloads</a> &nbsp; · &nbsp; <a href="#privacy">Privacy</a></p>
 
 <p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
@@ -24,7 +24,11 @@
 
 ## Try it in three steps
 
-1. **Run a local demo.** Download the [single-file canvas](docs/open-skydive.html) using GitHub’s download icon. Open it in a browser and click **Run demo**. Watch the poster switch to sunset, change its title to *Golden Hour* and circle Favorite. No account, key or desktop permission required.
+**Already installed the 0.4.0 preview?** [Follow the illustrated setup guide](docs/getting-started.md) for offline speech, a connection test and your first desktop action.
+
+[Watch one sentence change the poster · 13 s](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek in an external editor · 8.7 s](docs/moon-beat/vision-date.mp4?raw=true) · [Download the editable poster](docs/moon-beat/one-sentence.excalidraw)
+
+1. **Make the show poster.** In the app or the downloaded [single-file canvas](docs/open-skydive.html), open **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too. These three scenes use local rules and need no key or desktop permissions.
 2. **Point something out.** In the desktop preview, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
 3. **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
 
@@ -55,7 +59,7 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 ## Download
 
-The canvas above and this source tree preview **0.4.0**. The published **0.3.0** installers below support typed commands and predate Run demo and the two new provider options. [Run the preview from source](#build)
+The canvas above and this source tree preview **0.4.0**. The published **0.3.0** installers below support typed commands. Moon Beat, guided speech setup and Test connection require the updated **0.4.0 preview**. [Run the preview from source](#build)
 
 | Platform | Get v0.3.0 | What to expect |
 | --- | --- | --- |
@@ -73,16 +77,18 @@ Mac and Windows desktop control is experimental. The extracted Mac app passed pr
 
 | Scenario | Change | Measurement |
 | --- | --- | --- |
+| Local speech | Feed 20 ms audio frames and use 400 ms of trailing silence in Fast | [Five Mandarin replays](docs/benchmarks/speech04.json) matched Normal across modes. Three finalized 160 ms earlier in the audio stream. |
+| Image uploads | Fast desktop planning without local OCR uses a smaller JPEG | Three test images used 34% fewer bytes in total. Model latency was not measured. |
 | Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
 | Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |
 | Common requests | `could you scroll down please?`, `find on page`, `next tab` | Local desktop shortcuts skip the model request. Keys still require approval. |
 
-The timings come from isolated Linux X11 tests. The click measurement excludes speech, model time and human decisions. [Data and reproduction steps](docs/performance.md)
+The click, OCR and speech checks ran on isolated Linux X11 desktops. The click measurement excludes speech, model time and human decisions. [Data and reproduction steps](docs/performance.md)
 
 <details>
 <summary><b>Local shortcuts, speech and pointer speed</b></summary>
 
-**Local shortcuts** is enabled by default for desktop control. In local mode or with a non-Realtime model selected, exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
+**Local shortcuts** is enabled by default for desktop control. In local mode or with a non-Realtime model selected, exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. In Vision mode, `find then type "Sunset Ridge"` can also run locally. Review the shortcut and the text separately. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
 
 Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
 
@@ -90,7 +96,7 @@ Try placing the pointer over a scrollable page inside the selection. Submit `scr
 
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 
-**Settings → Pointer speed** also affects local speech. **Fast** uses a 320 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+**Settings → Pointer speed** also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
 
 </details>
 
@@ -105,6 +111,8 @@ Muting local speech discards the current audio stream. The recognizer stays in m
 
 Typing, keyboard shortcuts, drags, double-clicks, right-clicks and OCR clicks always require desktop approval. Leave **Skip review for ordinary clicks** off to review ordinary clicks too. For OCR clicks the app checks for a unique match again after moving the pointer. A missing, duplicated or displaced label can cancel the click. These checks can still miss a screen change.
 
+For model-driven tasks, the app stops repeated nearby clicks and duplicate typing. It checks a fresh observation before accepting a completion after input. A changing clock or animation can also change the image, so verify important outcomes yourself.
+
 After a pause, type a correction or choose **Resume**. Issue a fresh command after an interrupted click.
 
 </details>
@@ -114,8 +122,9 @@ After a pause, type a correction or choose **Resume**. Issue a fresh command aft
 ## Connect a model and control what it receives
 
 1. Choose **Connect model** in the desktop preview. **Gemini Live** and **DeepSeek Vision** each need only their own API key. You can also choose OpenAI or a compatible service with a model ID and base URL.
-2. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
-3. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
+2. Select **Test connection**. This sends a short text request or opens a Gemini Live session. It sends no audio or images and saves no key. The provider may charge for the check. A successful test does not verify image understanding.
+3. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
+4. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
 
 | Mode | Data sent to the provider |
 | --- | --- |

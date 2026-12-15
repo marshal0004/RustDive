@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '../src/session.mjs'
-import { action, parseResult, toPoint, needsReview, delay } from '../src/actions.mjs'
+import { action, parseResult, toPoint, needsReview, delay, ocrTarget } from '../src/actions.mjs'
 import { planLocal } from '../src/local.mjs'
 
 const click = { name: 'click', x: 30, y: 40 }
@@ -137,7 +137,7 @@ test('interruption rejects a pending wait without dispatching the next click', a
   assert.throws(() => delay(10, c.signal))
 })
 
-test('multi-action model loops stop before a third identical batch', async () => {
+test('multi-action model loops stop before replaying a field edit', async () => {
   const { session, actions } = harness(
     { plan: () => [click, { name: 'type', text: 'sample' }] },
     { mode: 'vision' },
@@ -145,7 +145,7 @@ test('multi-action model loops stop before a third identical batch', async () =>
   await session.submit('fill a field')
   assert.equal(session.state.phase, 'error')
   assert.match(session.state.text, /重复/)
-  assert.equal(actions.length, 4)
+  assert.deepEqual(actions, [click, { name: 'type', text: 'sample' }])
 })
 
 test('offline fallback rejects withdrawn, conditional and malformed commands before dispatch or review', async () => {
@@ -226,4 +226,222 @@ test('an explicit model wait is not followed by another fixed observation delay'
   assert.equal(rounds, 2)
   await pending
   assert.equal(session.state.phase, 'done')
+})
+
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+test('the second nearby model click is stopped before review, within or across batches', async () => {
+  const near = { ...click, x: 34, y: 35 }
+  const other = { ...click, x: 80 }
+  for (const [batches, expected] of [
+    [[[click, click]], [click]],
+    [[[click], [near, other]], [click]],
+    [
+      [[click, other], [near]],
+      [click, other],
+    ],
+    [
+      [[click, other, { ...click, x: 130 }, { name: 'wait', ms: 50 }, near]],
+      [click, other, { ...click, x: 130 }],
+    ],
+  ]) {
+    const { session, actions, states } = harness(
+      { plan: ({ rounds }) => batches[rounds - 1] ?? [done] },
+      { mode: 'vision', desktop: true, fastClicks: true },
+    )
+    await session.submit('Choose nearby seats')
+    assert.equal(session.state.phase, 'error')
+    assert.match(session.state.text, /重复/)
+    assert.deepEqual(actions, expected)
+    assert.equal(
+      states.some((s) => s.phase === 'review'),
+      false,
+    )
+  }
+})
+
+test('reviewed model OCR clicks retain distinct label identity at one location', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const first = { ...click, review: 'OCR · Start', [ocrTarget]: 'Start' }
+  const next = { ...click, review: 'OCR · Finish', [ocrTarget]: 'Finish' }
+  const { session, actions, states } = harness(
+    { plan: ({ rounds }) => [[first], [next], [first]][rounds - 1] },
+    { mode: 'vision', desktop: true, fastClicks: true },
+  )
+  const pending = session.submit('Start then finish')
+  await tick()
+  assert.equal(session.state.review, first.review)
+  session.review(session.state.id, true)
+  await tick()
+  t.mock.timers.tick(160)
+  await tick()
+  assert.equal(session.state.review, next.review)
+  session.review(session.state.id, true)
+  await tick()
+  t.mock.timers.tick(160)
+  await pending
+  assert.equal(session.state.phase, 'error')
+  assert.deepEqual(actions, [first, next])
+  assert.equal(states.filter((s) => s.phase === 'review').length, 2)
+})
+
+test('explicit local repetitions and a fresh model instruction can click the same target', async () => {
+  const { session, actions } = harness({
+    plan({ rounds, observe }) {
+      observe({ hash: String(rounds) })
+      return rounds === 1 ? [click] : [done]
+    },
+  })
+  await session.submit('click 30,40 then click 30,40')
+  assert.equal(session.state.phase, 'done')
+  session.config.mode = 'vision'
+  for (const instruction of ['Turn the light on', 'Turn the light off']) {
+    await session.submit(instruction)
+    assert.equal(session.state.phase, 'done')
+  }
+  assert.deepEqual(actions, [click, click, click, click])
+})
+
+test('a mutation and done together require a new observation and fast clicks settle in 80 ms', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const observed = []
+  const { session, actions } = harness(
+    {
+      plan(task) {
+        const hash = 'frame/' + task.rounds
+        observed.push([task.unchanged('frame/1'), task.unchanged(hash)])
+        task.observe({ hash })
+        return task.rounds === 1 ? [click, { name: 'done', text: 'not yet' }] : [done]
+      },
+    },
+    { mode: 'vision', speed: 'fast' },
+  )
+  const pending = session.submit('apply change')
+  await tick()
+  t.mock.timers.tick(79)
+  await tick()
+  assert.equal(session.state.phase, 'running')
+  assert.deepEqual(actions, [click])
+  t.mock.timers.tick(1)
+  await pending
+  assert.deepEqual(observed, [
+    [false, false],
+    [true, false],
+  ])
+  assert.equal(session.state.text, done.text)
+  assert.equal(session.memory[0].result, done.text)
+  assert.doesNotMatch(JSON.stringify([session.memory, session.state]), /frame\//)
+})
+
+test('missing or unchanged evidence cannot verify success, even after an explicit wait', async () => {
+  for (const followup of [undefined, 'same']) {
+    const { session, actions } = harness(
+      {
+        plan({ rounds, observe }) {
+          if (rounds === 1 || followup) observe({ hash: 'same' })
+          if (rounds === 1) return [click, { name: 'wait', ms: 50 }, done]
+          return rounds === 2 ? [{ name: 'wait', ms: 50 }] : [done]
+        },
+      },
+      { mode: 'vision' },
+    )
+    await session.submit('apply change')
+    assert.equal(session.state.phase, 'error')
+    assert.match(session.state.text, /无法确认/)
+    assert.deepEqual(actions, [click])
+    assert.deepEqual(session.memory, [])
+  }
+})
+
+test('unsubstantiated desktop success differs from questions, explanations, and annotations', async () => {
+  const mark = { name: 'mark', x: 10, y: 30 }
+  for (const [goal, batch, expected] of [
+    ['Please open settings', [{ name: 'done', text: 'Opened settings.' }], 'error'],
+    ['请帮我点击确认', [{ name: 'done', text: '已完成' }], 'error'],
+    ['点一下按钮', [{ name: 'done', text: '未找到按钮' }], 'done'],
+    ['Open settings?', [{ name: 'done', text: 'Done' }], 'done'],
+    ['圈出设置按钮', [mark, { name: 'done', text: '已完成' }], 'done'],
+  ]) {
+    const { session } = harness({ plan: () => batch }, { mode: 'vision', desktop: true })
+    await session.submit(goal)
+    assert.equal(session.state.phase, expected, goal)
+  }
+})
+
+test('takeover during dispatch prevents an accidental replay on resume', async () => {
+  const hold = Promise.withResolvers()
+  let calls = 0
+  const { session } = harness(
+    {
+      plan: () => [click, done],
+      perform: () => {
+        calls++
+        return hold.promise
+      },
+    },
+    { mode: 'vision' },
+  )
+  const pending = session.submit('select')
+  await tick()
+  session.takeOver()
+  hold.resolve()
+  await pending
+  await session.resume()
+  assert.equal(session.state.phase, 'idle')
+  assert.equal(calls, 1)
+  assert.match(session.state.text, /已中断/)
+})
+
+test('takeover while re-observing cannot turn a stale confirmation into a second click', async () => {
+  const hold = Promise.withResolvers(),
+    started = Promise.withResolvers()
+  const { session, actions } = harness(
+    {
+      async plan({ rounds, observe }) {
+        if (rounds === 2) {
+          started.resolve()
+          await hold.promise
+        }
+        observe({ hash: String(rounds) })
+        return rounds === 2 ? [done] : [click]
+      },
+    },
+    { mode: 'vision' },
+  )
+  const pending = session.submit('select')
+  await started.promise
+  session.takeOver()
+  const resumed = session.resume()
+  hold.resolve()
+  await Promise.all([pending, resumed])
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /重复/)
+  assert.deepEqual(actions, [click])
+})
+
+test('a planner that never supplied a before frame cannot assert a mutation succeeded', async () => {
+  const { session, actions } = harness(
+    { plan: ({ rounds }) => (rounds === 1 ? [click, done] : [done]) },
+    { mode: 'vision' },
+  )
+  await session.submit('pick a seat')
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /无法确认/)
+  assert.deepEqual(actions, [click])
+})
+test('replayed typed text is blocked even after a wait or select-all', async () => {
+  const type = { name: 'type', text: 'Test field' }
+  const key = { name: 'key', key: 'primary+a' }
+  for (const [batch, expected] of [
+    [[type, { name: 'wait', ms: 50 }, type], [type]],
+    [
+      [key, type],
+      [key, type],
+    ],
+  ]) {
+    const { session, actions } = harness({ plan: () => batch }, { mode: 'vision' })
+    await session.submit('replace field')
+    assert.equal(session.state.phase, 'error')
+    assert.match(session.state.text, /重复/)
+    assert.deepEqual(actions, expected)
+  }
 })
