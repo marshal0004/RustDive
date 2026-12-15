@@ -197,7 +197,7 @@ Open Skydive 是 [Valen Team · 万澜](https://github.com/Valen-Team)的开源�
 欢迎扫码加入 **Open Skydive 交流群**！分享你用语音完成的桌面操作、交流使用技巧，或告诉我们你希望下一个版本支持什么。
 
 <p align="center">
-  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group.png" width="288" alt="用微信扫码加入 Open Skydive 交流群"></a>
+  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group-compact.svg" width="172" height="172" alt="用微信扫码加入 Open Skydive 交流群"></a>
   <br><sub>请在 2026 年 12 月 22 日前扫码。若已过期，欢迎在 <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a> 留言提醒我们更新。</sub>
 </p>
 

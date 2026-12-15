@@ -197,7 +197,7 @@ Open Skydive is an independent implementation inspired by [OpenAI Skydive](https
 Scan the code to join the **Open Skydive WeChat group**. Share a desktop task you completed by voice, trade tips or tell us what you’d like to see next.
 
 <p align="center">
-  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group.png" width="288" alt="Scan with WeChat to join the Open Skydive group"></a>
+  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group-compact.svg" width="172" height="172" alt="Scan with WeChat to join the Open Skydive group"></a>
   <br><sub>Scan before December 22, 2026. If the code has expired, please let us know in <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a>.</sub>
 </p>
 
