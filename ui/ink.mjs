@@ -57,10 +57,32 @@ export function ink(layer, a, lifetime = 12000) {
     label.style.top = (a.shape === 'label' ? top : top - (h || 0) / 2) / 10 + '%'
     box.append(label)
   }
+  // The native desktop overlay is click-through. Only the practice canvas
+  // can receive close-button clicks without activating a window underneath.
+  if (!a.preview && layer.hasAttribute('data-dismissible')) {
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.className = 'dismiss'
+    close.title = close.ariaLabel = t('清除标注')
+    close.textContent = '×'
+    const corner =
+      a.name === 'mark'
+        ? [x - (w || 0) / 2, y - (h || 0) / 2]
+        : a.name === 'arrow'
+          ? [Math.min(x, a.x2), Math.min(y, a.y2)]
+          : [Math.min(...a.points.map((p) => p[0])), Math.min(...a.points.map((p) => p[1]))]
+    close.style.left = Math.max(2, Math.min(98, corner[0] / 10)) + '%'
+    close.style.top = Math.max(3, Math.min(97, corner[1] / 10)) + '%'
+    close.onclick = (e) => {
+      e.stopPropagation()
+      box.remove()
+    }
+    box.append(close)
+  }
   if (layer.children.length >= 32) layer.firstElementChild.remove()
   layer.append(box)
   if (a.label) {
-    const label = box.lastElementChild
+    const label = box.querySelector('span')
     const left = label.offsetLeft - label.offsetWidth / 2
     label.style.left = Math.max(4, Math.min(left, layer.clientWidth - label.offsetWidth - 4)) + 'px'
     label.style.top =

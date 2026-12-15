@@ -67,14 +67,51 @@ try {
     await $('#dismiss').click()
     await $('#ideas button').last().click()
     await $('#ink ellipse').waitFor({ timeout: 2000 })
-    await $('#clear').click()
+    await $('#prompt').fill('draw green arrow 200,450 720,280')
+    await $('#prompt').press('Enter')
+    await $('#ink polyline').waitFor({ timeout: 2000 })
+    await $('#scene').hover()
+    assert.equal(await $('#ink .dismiss').count(), 2)
+    await $('#ink .annotation .dismiss').first().click()
     assert.equal(await $('#ink ellipse').count(), 0)
+    assert.equal(await $('#ink polyline').count(), 1)
+    await $('#clear').click()
+    assert.equal(await $('#ink .annotation').count(), 0)
+    // Auto-clicks should never target an annotation's close button.
+    await $('#prompt').fill('arrow 500,500 to 700,700 then click 500,500')
+    await $('#prompt').press('Enter')
+    await page.waitForFunction(() =>
+      ['error', 'done'].includes(document.querySelector('#feedback').dataset.phase),
+    )
+    assert.equal(await $('#ink polyline').count(), 1)
+    await $('#clear').click()
+    if (url !== standalone) {
+      assert.equal(
+        await page.evaluate(async () => {
+          const { ink } = await import('/ui/ink.mjs')
+          const overlay = document.createElement('div')
+          const action = { name: 'mark', shape: 'circle', width: 100, height: 100, x: 500, y: 500 }
+          ink(overlay, action)
+          overlay.setAttribute('data-dismissible', '')
+          ink(overlay, { ...action, preview: true })
+          return overlay.querySelectorAll('button').length
+        }),
+        0,
+      )
+    }
+    await $('#openStudio').click()
+    await $('#studioPrompt').press('Escape')
+    await $('#moonStudio').waitFor({ state: 'hidden', timeout: 2000 })
+    await $('#prompt').fill('draft text')
+    await $('#prompt').press('Escape')
+    assert.equal(await $('#prompt').inputValue(), '')
     await $('#prompt').fill('wait 1200; use forest')
     await $('#prompt').press('Enter')
     await wait('running')
     await page.mouse.move(width * 0.42, 250)
     await wait('paused')
-    await $('#resume').click()
+    await $('#prompt').focus()
+    await $('#prompt').press('Enter')
     await wait('done')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
     await $('#prompt').fill('wait 1200; use sunset')

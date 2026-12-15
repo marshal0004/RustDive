@@ -44,6 +44,7 @@ try {
     await win.waitForTimeout(240)
     await win.screenshot({ path: join(dest, which + '-' + lang + '.jpg'), quality: 90 })
   }
+  const micShortcut = process.platform === 'darwin' ? 'Meta+d' : 'Control+d'
   for (const lang of ['zh-CN', 'en']) {
     if (lang === 'en' && wav) break
     await other(lang)
@@ -97,12 +98,17 @@ try {
     await $('studio-music').click()
     await command(zh ? '加一点架子鼓' : 'Add drums')
     assert.equal(await win.locator('[data-track=drums]').getAttribute('aria-pressed'), 'true')
-    await $('studioClose').click()
+    await $('studioPrompt').press('Escape')
+    await $('moonStudio').waitFor({ state: 'hidden', timeout: 2000 })
     assert.equal(await $('title').inputValue(), 'Above it all')
     assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
     if (!wav) {
+      await $('prompt').fill('unsent draft')
+      await $('prompt').press('Escape')
+      assert.equal(await $('prompt').inputValue(), '')
       if (await $('setupVoice').isVisible()) {
-        await $('setupVoice').click()
+        await $('prompt').press(micShortcut)
+        await $('downloadVoice').waitFor({ timeout: 3000 })
         await shot(lang, 'voice')
         await $('closeSettings').click()
       }
@@ -111,7 +117,10 @@ try {
       await $('testConnection').scrollIntoViewIfNeeded()
       assert.equal(await $('apiKey').inputValue(), '')
       await shot(lang, 'connection')
-      await $('closeSettings').click()
+      await $('apiKey').press(micShortcut)
+      await $('apiKey').press('Escape')
+      await $('settings').waitFor({ state: 'hidden', timeout: 2000 })
+      assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
     }
     console.log(lang, 'one-sentence poster, seat change, drums and session isolation passed')
   }

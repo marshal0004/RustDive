@@ -60,6 +60,9 @@ async function call(op, data) {
       local.stop()
       $('ink').replaceChildren()
       break
+    case 'escape':
+      local.escape()
+      break
     case 'configure':
       local.forget()
       local.config = { ...data, desktop: false, mode: 'local' }
@@ -329,7 +332,7 @@ function notice() {
 function showSettings(desktop = cfg.desktop) {
   if (settingsOpen) return closeSettings()
   call('pause')
-  if (micOn) call('mic', false)
+  if (micOn || $('mic').disabled) call('mic', false)
   settingsOpen = true
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
@@ -374,7 +377,7 @@ function openSpeechSetup() {
 }
 
 async function listen() {
-  if ($('mic').disabled) return
+  if (settingsOpen || $('mic').disabled) return
   if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
   if (micOn) return call('mic', false)
   if (!caps.voice && cfg.mode !== 'live') {
@@ -386,8 +389,9 @@ async function listen() {
   try {
     const inStudio = studio.active
     const rate = await call('mic', inStudio ? 'studio' : true)
+    if (settingsOpen || studio.active !== inStudio) return call('mic', false)
     if (rate && (await openMic(rate))) {
-      if (studio.active !== inStudio) {
+      if (settingsOpen || studio.active !== inStudio) {
         endMic()
         return call('mic', false)
       }
@@ -455,9 +459,6 @@ function event(op, data) {
     case 'endMic':
       endListening()
       break
-    case 'escapeStudio':
-      if (studio.active) studio.close()
-      break
     case 'studioTranscript':
       if (studio.active && micOn) {
         if (data.final) studio.submit(data.text)
@@ -500,13 +501,51 @@ if (native) {
   $('computer').hidden = true
   $('mic').hidden = true
   $('target').disabled = true
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.repeat && !studio.active) {
-      closeSettings()
-      local.escape()
-    }
-  })
 }
+document.addEventListener('keydown', (e) => {
+  // Let the Moon Beat dialog handle its own Escape, Return and mic controls.
+  if (e.defaultPrevented || e.repeat || e.isComposing || studio.active) return
+  const inPrompt = document.activeElement === field || document.activeElement === document.body
+  const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
+    if (settingsOpen || (!inPrompt && document.activeElement !== $('mic')) || $('mic').disabled) return
+    e.preventDefault()
+    const wasMic = micOn
+    listen()
+    if (wasMic) field.focus({ preventScroll: true })
+    return
+  }
+  if (e.key === 'Escape') {
+    if (settingsOpen) {
+      e.preventDefault()
+      closeSettings()
+      return
+    }
+    // The desktop driver owns the emergency stop, even while the panel has focus.
+    if (cfg.desktop) return
+    e.preventDefault()
+    if (document.activeElement === field && field.value.length) {
+      field.value = ''
+      refresh()
+    } else call('escape').catch(report)
+    return
+  }
+  if (
+    e.key === 'Enter' &&
+    !e.shiftKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !settingsOpen &&
+    phase === 'paused' &&
+    !field.value.trim() &&
+    inPrompt
+  ) {
+    e.preventDefault()
+    call('resume').catch(report)
+  }
+})
+
 function resetProbe() {
   probeVersion++
   $('testResult').hidden = true
