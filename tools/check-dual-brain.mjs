@@ -95,14 +95,17 @@ const server = createServer(async (req, res) => {
       assert.equal(state.favorite, false)
       const forestSelected = /^(松林|Forest)$/.test(state.theme)
       stage = !forestSelected ? 'revised' : state.title === 'Twin Peaks' ? 'revised-finished' : 'revised-partial'
-      if (!forestSelected) assert(planner, 'The revised goal must start with a fresh observation')
+      if (!forestSelected) {
+        assert(planner, 'The revised goal must start with a fresh observation')
+        if (!body.messages[0].content.includes('previous proposal only clicked')) stage = 'revised-redo'
+      }
       choice = stage === 'revised-finished' ? 'complete' : 'incomplete'
       actions = !forestSelected
-        ? [{ name: 'click', target: 'forest' }]
+        ? [{ name: 'click', target: stage === 'revised-redo' ? 'dusk' : 'forest' }]
         : choice === 'incomplete'
           ? [{ name: 'click', target: 'forest' }, ...editTitle]
           : [{ name: 'done', text: plannerDone }]
-      ms = planner ? { revised: 0, 'revised-partial': 650, 'revised-finished': 1200 }[stage] : 10
+      ms = planner ? { 'revised-redo': 0, revised: 0, 'revised-partial': 650, 'revised-finished': 1200 }[stage] : 10
     } else {
       assert.equal(requested, scenario === 'revision' ? revisedGoal.originalRequest : goal)
       const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
@@ -300,6 +303,7 @@ try {
   await submit('Revise: ' + revisedGoal.revisions[0])
   await waitCall('planner', 'partial', 'cancelled')
   await waitCall('valen', 'partial', 'cancelled')
+  await waitCall('planner', 'revised-redo', 'replied')
   await waitCall('planner', 'revised')
   const revisedPartial = await waitCall('valen', 'revised-partial', 'replied')
   assert.equal(revisedPartial.choice, 'incomplete')
@@ -310,7 +314,7 @@ try {
   assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
   assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'forest')
   await capture('06-revised')
-  console.log('Revision: both old requests were cancelled, and both providers used the full revised goal.')
+  console.log('Revision: both old requests were cancelled, redundant clicks skipped, and the revised goal verified.')
 
   scenario = 'canvas'
   await page.evaluate(() => {

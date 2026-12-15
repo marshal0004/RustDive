@@ -90,10 +90,19 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       { role: 'user', content: JSON.stringify(input) },
     ],
   }
-  let choice
+  const { selected, focusedTarget } = task.controls ?? {}
+  // A focused, selected swatch is inert in the practice canvas. A revision
+  // can already be in this state because the original request applied it.
+  const unchangedPalette =
+    !labels && typeof task.goal === 'object' && selected === focusedTarget && Object.hasOwn(paletteNames, selected)
+      ? selected
+      : undefined
+  let retriedPalette = false
+  let retriedLength = false
   // Some gateways count hidden reasoning against the output limit. Retry
-  // only a truncated inference, once, before dispatching any action.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // a truncated inference once. Also allow one fresh proposal for an inert
+  // swatch click by itself. Both checks happen before dispatching anything.
+  for (;;) {
     signal.throwIfAborted()
     const record = task.activity?.request()
     let res
@@ -103,7 +112,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
         redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(attempt ? 35000 : 20000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(retriedLength ? 35000 : 20000)]),
       })
     } catch {
       signal.throwIfAborted()
@@ -113,21 +122,21 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     const data = await res.json().catch(() => null)
     record?.(data?.usage)
     signal.throwIfAborted()
-    choice = data?.choices?.[0]
-    if (choice?.finish_reason !== 'length') break
-    if (attempt) throw Error('The model reached its output limit before returning an action')
-    req.max_tokens *= 2
+    const choice = data?.choices?.[0]
+    if (choice?.finish_reason === 'length') {
+      if (retriedLength) throw Error('The model reached its output limit before returning an action')
+      retriedLength = true
+      req.max_tokens *= 2
+      continue
+    }
+    if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
+    const plan = resolveTextActions(choice?.message?.content, targets, unchangedPalette)
+    if (plan.length) return labels ? plan.map((a) => bindTextClick(a, labels)) : plan
+    if (retriedPalette) throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
+    retriedPalette = true
+    req.messages[0].content +=
+      '\nYour previous proposal only clicked the already selected and focused swatch. The click did not run. Use the current palette as the starting state and act on the next unsatisfied part of the revised request.'
   }
-  if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
-  const { selected, focusedTarget } = task.controls ?? {}
-  // A focused, selected swatch is inert in the practice canvas. A revision
-  // can already be in this state because the original request applied it.
-  const unchangedPalette =
-    !labels && typeof task.goal === 'object' && selected === focusedTarget && Object.hasOwn(paletteNames, selected)
-      ? selected
-      : undefined
-  const plan = resolveTextActions(choice?.message?.content, targets, unchangedPalette)
-  return labels ? plan.map((a) => bindTextClick(a, labels)) : plan
 }
 
 export function resolveTextActions(raw, targets, unchangedPalette) {
@@ -154,11 +163,10 @@ export function resolveTextActions(raw, targets, unchangedPalette) {
     unchangedPalette &&
     first.name === 'click' &&
     first.target === unchangedPalette &&
-    !first.review &&
-    next?.name === 'click' &&
-    next.target &&
-    next.target !== unchangedPalette
-  )
-    return actions.slice(1)
+    !first.review
+  ) {
+    if (!next || next.name === 'done') return []
+    if (next.name === 'click' && next.target && next.target !== unchangedPalette) return actions.slice(1)
+  }
   return actions
 }
