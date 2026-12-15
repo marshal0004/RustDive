@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Open Skydive</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <header class="studio">
+    <div class="traffic" hidden>
+      <button id="quit" title="退出"></button><button id="minimize" title="最小化"></button><button id="maximize" title="缩放"></button>
+    </div>
+    <div class="brand"><i data-icon="logo"></i>Open Skydive</div>
+    <div class="right">
+      <button id="language">EN</button>
+      <button id="connection"><span class="dot"></span><span id="model">本地模式</span></button>
+      <button class="outline" id="computer"><i data-icon="display"></i>控制电脑</button>
+    </div>
+  </header>
+  <section class="studio practice">
+    <div class="intro">
+      <div><h1>练习画布</h1><p id="hint">在这里试用语音或文字指令，操作仅作用于这张海报。</p></div>
+      <button id="clear" title="清除标注" hidden><i data-icon="eraser"></i>清除标注</button>
+    </div>
+    <section id="stage" aria-label="可编辑的海报">
+      <div id="scene">
+        <div class="poster" data-theme="sea">
+          <canvas id="art"></canvas>
+          <div class="copy">
+            <div class="eyebrow"><i data-icon="ridge"></i> THE ALPINE JOURNAL</div>
+            <input id="title" data-target="title" maxlength="28" spellcheck="false" autocomplete="off" aria-label="海报标题" value="Above it all">
+            <div class="edition"><span></span> 46°31′ N &nbsp; 12°03′ E</div>
+          </div>
+          <div class="folio">N° 01</div>
+        </div>
+        <div id="tools">
+          <div data-target="swatches" class="swatches">
+            <span>配色</span>
+            <button data-target="sea" aria-pressed="true"><b></b>海蓝</button>
+            <button data-target="dusk" aria-pressed="false"><b></b>日落</button>
+            <button data-target="forest" aria-pressed="false"><b></b>松林</button>
+          </div>
+          <div class="row">
+            <button data-target="reset" id="reset" title="还原"><i data-icon="reset"></i><span>还原</span></button>
+            <span class="divider"></span>
+            <button data-target="star" id="star" title="收藏" aria-pressed="false"><i data-icon="star"></i><span>收藏</span></button>
+          </div>
+        </div>
+        <div id="ink" aria-hidden="true"></div>
+        <div id="cursor" hidden><i data-icon="pointer"></i></div>
+      </div>
+    </section>
+  </section>
+  <div id="dock">
+    <aside id="settings" hidden>
+      <div class="between">
+        <h2>控制设置</h2>
+        <button id="closeSettings" class="icon" title="关闭设置"><i data-icon="close"></i></button>
+      </div>
+      <div class="setting"><label for="target">操作范围</label>
+        <select id="target"><option value="lab">练习画布</option><option value="desktop">主屏幕</option></select></div>
+      <div class="setting"><label for="mode">输入方式</label>
+        <select id="mode"><option value="local">本地指令</option><option value="vision">视觉模型</option><option value="live">Realtime</option></select></div>
+      <div class="setting"><label for="speed">鼠标速度</label>
+        <select id="speed"><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select></div>
+      <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
+      <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
+      <label id="preferences" for="instructions">自定义模型指令
+        <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
+      <div class="disclosure" id="notice"></div>
+      <div class="between">
+        <button id="forget"><i data-icon="reset"></i>重置记忆</button>
+        <button class="solid" id="apply">应用</button>
+      </div>
+    </aside>
+    <div id="feedback" role="status" aria-live="polite" hidden>
+      <div class="statusHead">
+        <span id="indicator"></span><span id="status"></span>
+        <button id="dismiss" class="icon" title="收起"><i data-icon="close"></i></button>
+      </div>
+      <div id="review" hidden>
+        <p id="why"></p>
+        <button id="deny">取消</button><button id="allow" class="solid">确认执行</button>
+      </div>
+      <button id="resume" class="solid" hidden>继续执行<i data-icon="play"></i></button>
+    </div>
+    <div id="panel">
+      <div class="deskbar">
+        <span id="grip"><i data-icon="drag"></i></span>
+        <i class="dot"></i><span id="scope">主屏幕</span>
+        <button id="erase" title="清除标注"><i data-icon="eraser"></i></button>
+        <button id="leave" title="退出控制">退出 <kbd>Esc ×2</kbd></button>
+      </div>
+      <form id="compose">
+        <button type="button" class="logo" id="config" title="控制设置"><i data-icon="logo"></i><i data-icon="tune"></i></button>
+        <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…">
+        <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
+          <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
+        </button>
+        <button id="submit" type="submit" class="icon" title="执行指令"><i data-icon="up"></i></button>
+        <button id="stop" type="button" class="icon" title="停止当前动作" hidden><i data-icon="stop"></i></button>
+      </form>
+    </div>
+    <div id="ideas" class="studio">
+      <button data-prompt="把配色换成日落"><i data-icon="sun"></i>换成日落</button>
+      <button data-prompt="把标题改成 Cloud Nine"><i data-icon="type"></i>更改标题</button>
+      <button data-prompt="圈出收藏按钮"><i data-icon="circle"></i>圈出收藏按钮</button>
+    </div>
+  </div>
+  <footer class="studio"><span id="help">在画布上移动鼠标可接管</span><button id="more"><i data-icon="tune"></i>设置</button></footer>
+</main>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

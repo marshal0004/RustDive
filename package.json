@@ -1,0 +1,33 @@
+{
+  "name": "open-skydive",
+  "productName": "Open Skydive",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Steer a desktop with speech, text and live annotations.",
+  "type": "module",
+  "main": "desktop/main.mjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "demo": "node tools/demo.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:ui": "node tools/check-ui.mjs",
+    "test:desktop": "node tools/check-desktop.mjs",
+    "voice:install": "node tools/voice-install.mjs",
+    "build:demo": "node tools/build-demo.mjs",
+    "test:x11": "node tools/check-x11.mjs"
+  },
+  "dependencies": {
+    "koffi": "3.5.0",
+    "sherpa-onnx-node": "2.0.4",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.3"
+  }
+}

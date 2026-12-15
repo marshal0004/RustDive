@@ -1,0 +1,172 @@
+import { action, delay, describe, needsReview, visibleOnly } from './actions.mjs'
+import { planLocal } from './local.mjs'
+
+export const defaults = Object.freeze({
+  desktop: false,
+  mode: 'local',
+  speed: 'normal',
+  instructions: '',
+  guide: false,
+  fastClicks: false,
+})
+
+// One owner of the actuator at a time. Every await that can outlive its request
+// is followed by an abort check, even for providers that ignore cancellation.
+export class Session {
+  constructor(host, publish) {
+    this.host = host
+    this.publish = publish
+    this.config = { ...defaults }
+    this.state = { phase: 'idle', text: '', step: 0 }
+    this.memory = []
+    this.seq = 0
+    this.escAt = -Infinity
+  }
+
+  update(phase, text, extra = {}) {
+    this.state = { phase, text, step: this.task?.history.length ?? 0, ...extra }
+    this.publish(this.state)
+  }
+
+  interrupt() {
+    this.controller?.abort()
+    this.controller = null
+    this.approval = null
+    this.host.cancel?.()
+  }
+
+  stop(message = '已停止') {
+    this.interrupt()
+    this.task = null
+    this.update('idle', message)
+  }
+
+  forget() {
+    this.stop('已重置记忆')
+    this.memory.length = 0
+    this.host.forget?.()
+  }
+
+  escape(now = performance.now()) {
+    if (now - this.escAt <= 1000 && now >= this.escAt) {
+      this.escAt = -Infinity
+      this.stop()
+      this.host.exit?.()
+      return
+    }
+    this.escAt = now
+    this.stop('再按一次 Esc 退出')
+  }
+
+  takeOver(reason = '已由你接管') {
+    if (!this.controller || !this.task) return
+    this.interrupt()
+    this.update('paused', reason)
+  }
+
+  resume() {
+    if (this.state.phase !== 'paused' || !this.task) return
+    // The user may have changed the world. Re-observe instead of continuing a
+    // model's stale coordinates. Offline commands retain their pending steps.
+    if (this.config.mode !== 'local') this.task.pending = []
+    return this.advance()
+  }
+
+  review(id, accept) {
+    if (!this.approval || this.approval.id !== id) return
+    if (!accept) return this.stop('已取消操作')
+    const { resolve } = this.approval
+    this.approval = null
+    resolve()
+  }
+
+  ask(a, signal) {
+    return new Promise((resolve, reject) => {
+      const id = ++this.seq
+      const cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
+      this.approval = {
+        id,
+        resolve() {
+          signal.removeEventListener('abort', cancel)
+          resolve()
+        },
+      }
+      this.update('review', describe(a), { id, review: a.review || '' })
+    })
+  }
+
+  submit(text, { voice = false } = {}) {
+    text = text.trim()
+    if (!text || text.length > 2500) return this.stop('请输入 1 到 2500 个字符')
+    if (/^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text)) return this.stop()
+    if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
+    const prev = this.task
+    this.interrupt()
+    if (prev) this.remember(prev, '已被新指令打断')
+    this.task = { goal: text, voice, history: [], pending: [], rounds: 0 }
+    return this.advance()
+  }
+
+  remember(task, result) {
+    this.memory.push({ goal: task.goal, actions: task.history.slice(-5).map(describe), result })
+    if (this.memory.length > 4) this.memory.shift()
+  }
+
+  async advance() {
+    const cfg = { ...this.config }
+    const task = this.task
+    const controller = (this.controller = new AbortController())
+    const { signal } = controller
+    try {
+      while (true) {
+        signal.throwIfAborted()
+        if (!task.pending.length) {
+          if (++task.rounds > 12) throw Error('达到 12 轮上限，请确认进度后再继续')
+          this.update('thinking', task.goal)
+          const next =
+            cfg.mode === 'local'
+              ? planLocal(task.goal, this.host.anchors?.())
+              : await this.host.plan({ ...task, memory: this.memory.slice(), config: cfg }, signal)
+          signal.throwIfAborted()
+          task.pending = next.map(action)
+          if (!task.pending.length) throw Error('没有可执行的动作')
+          if (cfg.guide && task.pending.some((a) => !visibleOnly.has(a.name))) {
+            throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
+          }
+        }
+        const a = task.pending[0]
+        if (a.name === 'done') {
+          this.remember(task, a.text)
+          this.update('done', a.text)
+          this.controller = this.task = null
+          return
+        }
+        if (task.history.length >= 36) throw Error('已达到 36 步上限')
+        const last = task.history.slice(-2)
+        if (cfg.mode !== 'local' && last.length === 2 && last.every((old) => describe(old) === describe(a))) {
+          throw Error('检测到连续重复的动作，请接管或换个说法')
+        }
+        if (needsReview(a, cfg)) {
+          this.host.preview?.(a)
+          await this.ask(a, signal)
+          signal.throwIfAborted()
+        }
+        this.update('running', describe(a))
+        signal.throwIfAborted()
+        // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
+        task.pending.shift()
+        if (a.name === 'wait') await delay(a.ms, signal)
+        else await this.host.perform(a, cfg, signal)
+        signal.throwIfAborted()
+        task.history.push(a)
+        if (cfg.mode !== 'local' && !task.pending.length) await delay(160, signal)
+      }
+    } catch (error) {
+      if (signal.aborted) return
+      this.interrupt()
+      this.update('error', error.message || '操作中断')
+      this.task = null
+    }
+  }
+}

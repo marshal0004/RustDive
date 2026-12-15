@@ -1,0 +1,146 @@
+const requested =
+  new URLSearchParams(location.search).get('lang') || localStorage.getItem('language') || navigator.language
+export const en = !requested.toLowerCase().startsWith('zh')
+
+const translations = {
+  退出: 'Quit',
+  缩放: 'Zoom',
+  最小化: 'Minimize',
+  本地模式: 'Local',
+  控制电脑: 'Control desktop',
+  练习画布: 'Practice canvas',
+  清除标注: 'Clear marks',
+  海报标题: 'Poster title',
+  '在这里试用语音或文字指令，操作仅作用于这张海报。': 'Try voice or text. Only this poster changes.',
+  '在这里试用文字指令，操作仅作用于这张海报。': 'Try a text command. Only this poster changes.',
+  配色: 'Palette',
+  海蓝: 'Sky',
+  松林: 'Forest',
+  日落: 'Sunset',
+  还原: 'Reset',
+  收藏: 'Favorite',
+  已收藏: 'Saved',
+  关闭设置: 'Close settings',
+  控制设置: 'Controls',
+  操作范围: 'Target',
+  输入方式: 'Mode',
+  主屏幕: 'Primary display',
+  本地指令: 'Local commands',
+  视觉模型: 'Vision',
+  鼠标速度: 'Pointer speed',
+  慢速: 'Slow',
+  适中: 'Normal',
+  快速: 'Fast',
+  '只标注，不操作': 'Guide only',
+  允许普通单击免确认: 'Skip review for ordinary clicks',
+  自定义模型指令: 'Custom model instructions',
+  '例如：每次只执行一步，用中文回答': 'Example: work one step at a time.',
+  重置记忆: 'Forget history',
+  应用: 'Apply',
+  开启主屏控制: 'Enable desktop',
+  同意并启用: 'Agree and enable',
+  收起: 'Dismiss',
+  取消: 'Cancel',
+  确认执行: 'Approve',
+  继续执行: 'Resume',
+  发送指令: 'Enter a command',
+  '说出或输入你想做的事…': 'Talk or type a request…',
+  开始说话: 'Start listening',
+  断开语音: 'Stop listening',
+  执行指令: 'Run command',
+  停止当前动作: 'Stop action',
+  '正在聆听…': 'Listening…',
+  退出控制: 'Leave desktop',
+  换成日落: 'Use sunset',
+  换成松林: 'Use forest',
+  更改标题: 'Change title',
+  圈出收藏按钮: 'Circle Favorite',
+  在画布上移动鼠标可接管: 'Move the mouse over the canvas to take over',
+  设置: 'Settings',
+  '把标题改成 Cloud Nine': 'Change title to Cloud Nine',
+  把配色换成日落: 'Use sunset',
+  把配色换成松林: 'Use forest',
+  已完成: 'Done',
+  已重置记忆: 'History cleared',
+  已停止: 'Stopped',
+  已由你接管: 'You took over',
+  '再按一次 Esc 退出': 'Press Esc again to exit',
+  已取消操作: 'Cancelled',
+  检测到新语音: 'Listening for a new request',
+  正在听你的新指令: 'Listening for a new request',
+  '请检查执行目标和内容。': 'Check the target and content before continuing.',
+  '输入新的指令以调整…': 'Type to steer…',
+  待确认: 'Review',
+  试试这个配色: 'Choose this palette',
+  在这里修改标题: 'Edit the title here',
+  在这里切换配色: 'Change palette here',
+  点这里收藏: 'Favorite here',
+  恢复初始画面: 'Reset poster',
+  已断开: 'Disconnected',
+  '正在连接实时模型…': 'Connecting to Realtime…',
+  实时模型已连接: 'Realtime connected',
+  '本地模式支持换配色、改标题、收藏和标注。试试下方示例。':
+    'Try changing the palette, editing the title or circling Favorite.',
+  '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。':
+    'Try “mark 500,500 Center”, “click 250,400” or “scroll down”. For natural language, switch to Vision.',
+  '运行 npm run voice:install 安装中英语音包': 'Install local speech with npm run voice:install',
+  '无法确认目标窗口，已取消输入': 'Could not restore the target window. Typing cancelled.',
+  请先切换到需要操作的窗口: 'Focus the target window first.',
+  '操作位置被控制条遮挡，请拖动控制条后重试': 'The control bar overlaps the target. Drag it away and retry.',
+  '仅标注模式下不能操作界面，请改用“圈出”或“指出”': 'Guide only is enabled. Try “Circle Favorite”.',
+  不支持这个按键组合: 'Unsupported shortcut.',
+  请先点击海报标题: 'Select the poster title first.',
+  此操作仅适用于主屏幕: 'This action is available only on the desktop.',
+  动作坐标或数值超出范围: 'Coordinates or values out of range.',
+  '模型没有返回有效的 JSON 动作，已停止': 'Invalid model response. Stopped.',
+  '模型连接失败，请检查网络和基础地址': 'Could not connect to the model. Check the endpoint.',
+  '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试':
+    'Grant Accessibility access in Privacy & Security and retry.',
+  '桌面控制需要 X11 会话': 'Desktop control requires an X11 session on Linux.',
+  此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
+}
+export function t(text) {
+  if (!en || !text) return text
+  if (Object.hasOwn(translations, text)) return translations[text]
+  const verbs = {
+    点击: 'Click',
+    双击: 'Double-click',
+    右击: 'Right-click',
+    移动: 'Move',
+    标注: 'Mark',
+    绘制: 'Draw',
+    拖动: 'Drag',
+    按下: 'Press',
+    输入: 'Type',
+    画箭头: 'Arrow',
+    等待: 'Wait',
+    向上滚动: 'Scroll up',
+    向下滚动: 'Scroll down',
+  }
+  return text.replace(
+    /^(点击|双击|右击|移动|标注|绘制|拖动|按下|输入|画箭头|等待|向上滚动|向下滚动)(?= |$)/,
+    (v) => verbs[v],
+  )
+}
+
+export function localize() {
+  document.documentElement.lang = en ? 'en' : 'zh-CN'
+  if (en) {
+    const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (it.nextNode()) {
+      const node = it.currentNode,
+        key = node.nodeValue.trim()
+      if (key) node.nodeValue = node.nodeValue.replace(key, t(key))
+    }
+    for (const attr of ['title', 'placeholder', 'aria-label', 'data-prompt']) {
+      for (const el of document.querySelectorAll('[' + attr + ']'))
+        el.setAttribute(attr, t(el.getAttribute(attr)))
+    }
+  }
+  const language = document.getElementById('language')
+  language.textContent = en ? '中文' : 'EN'
+  language.onclick = () => {
+    localStorage.setItem('language', en ? 'zh' : 'en')
+    location.reload()
+  }
+}
