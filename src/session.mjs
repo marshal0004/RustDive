@@ -3,6 +3,19 @@ import { Activity } from './activity.mjs'
 import { quickPlan } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
 
+export const COUNTDOWN_MS = 2500
+
+export function canCountdown(a, config) {
+  return (
+    config.desktop === true &&
+    config.countdown !== false &&
+    !(config.mode === 'live' && config.liveProvider === 'gemini') &&
+    a.name === 'click' &&
+    !a[ocrTarget] &&
+    !a.review
+  )
+}
+
 export const defaults = Object.freeze({
   desktop: false,
   mode: 'local',
@@ -10,6 +23,7 @@ export const defaults = Object.freeze({
   instructions: '',
   guide: false,
   fastClicks: false,
+  countdown: true,
   quick: true,
   localOcr: false,
   region: null,
@@ -108,9 +122,10 @@ async function modelPlan(host, task, config, memory, signal) {
 // One owner of the actuator at a time. Every await that can outlive its request
 // is followed by an abort check, even for providers that ignore cancellation.
 export class Session {
-  constructor(host, publish) {
+  constructor(host, publish, { countdownMs = COUNTDOWN_MS } = {}) {
     this.host = host
     this.publish = publish
+    this.countdownMs = countdownMs
     this.config = { ...defaults }
     this.state = { phase: 'idle', text: '', step: 0 }
     this.memory = []
@@ -126,9 +141,10 @@ export class Session {
   }
 
   interrupt() {
+    this.approval?.clear?.()
+    this.approval = null
     this.controller?.abort()
     this.controller = null
-    this.approval = null
     this.host.cancel?.()
   }
 
@@ -188,16 +204,33 @@ export class Session {
   ask(a, signal) {
     return new Promise((resolve, reject) => {
       const id = ++this.seq
-      const cancel = () => reject(signal.reason)
+      const countdownMs = canCountdown(a, this.config) ? this.countdownMs : 0
+      let timer = null
+      const clear = () => {
+        if (timer) {
+          clearTimeout(timer)
+          timer = null
+        }
+      }
+      const cancel = () => {
+        clear()
+        reject(signal.reason)
+      }
       signal.addEventListener('abort', cancel, { once: true })
       this.approval = {
         id,
+        clear,
         resolve() {
+          clear()
           signal.removeEventListener('abort', cancel)
           resolve()
         },
       }
-      this.update('review', describe(a), { id, review: a.review || '' })
+      if (countdownMs > 0) {
+        timer = setTimeout(() => this.review(id, true), countdownMs)
+        timer.unref?.()
+      }
+      this.update('review', describe(a), { id, review: a.review || '', countdownMs })
     })
   }
 
