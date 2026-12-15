@@ -6,21 +6,44 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/在线试玩-零下载打开-00866F?style=flat&amp;labelColor=1E232C" alt="零下载一键在线试玩"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="最新版本"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS、Windows、Linux"></a>
+  <a href="#mcp"><img src="https://img.shields.io/badge/MCP-Claude_Code%20%7C%20Codex%20%7C%20Cursor-3964FE?style=flat&amp;labelColor=1E232C" alt="支持 Claude Code、Codex、Cursor 的 MCP 服务"></a>
   <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><strong>用语音或文字控制桌面。可以只画圈做标注，也可以看清目标再确认点击。</strong><br>安装语音包后，普通话和英语都能离线识别。本地指令无需 ChatGPT Pro 或 API 密钥。</p>
+<p align="center"><strong>开源、跨平台的 OpenAI Skydive 替代实现。</strong><br>支持 macOS、Windows 与 Linux，用语音或文字控制桌面并实时画圈标注——内置免 Key 的 Valen-Decision 图标定位与风险门控、中英文离线语音及 MCP 服务。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="#download"><b>下载</b></a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#workflows">桌面实录</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://valen-team.github.io/open-skydive/demo/"><b>在线试玩</b></a> · <a href="#comparison">特性对比</a> · <a href="#download">下载</a> · <a href="#mcp">MCP 接入</a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
 
 <p align="center">
   <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="语音选中上午场，确认点击。报名人数增至 18 人，鼠标接管并暂停保存。"></a>
   <br><strong>“Click morning slot.” 上午场只有 12 个座位，报名人数涨到 18 人。保存前，点一下接管。</strong>
   <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ 带声音看实录 · 14 秒</a> &nbsp;·&nbsp; Linux X11 实录剪辑 · 合成英语语音 · 脚本确认与接管
 </p>
+
+<a id="comparison"></a>
+
+## 为什么选择 Open Skydive
+
+- **内置免 Key 的 Valen-Decision 视觉模式**：默认直连 [Valen-Decision](https://github.com/Valen-Team/Valen/blob/main/README_zh.md)（`valen-2b` 免费接口），一次前向完成纯图标/按钮 `bbox` 定位、风险分级与动作后核验，无需填写 API Key 或订阅。
+- **跨平台开源，无地区限制**：Apache 2.0 协议，覆盖 macOS、Windows 与 Linux，告别 ChatGPT Pro 订阅门槛与锁区限制。
+- **原生 MCP 服务，接通 Coding Agent**：通过 `node desktop/mcp.mjs` 一行接入 **Claude Code**、**Codex**、**Cursor**，让 Agent 看屏、定位控件、实时画圈标注并在审批门控下操作桌面。
+- **中英文离线语音 + 本地快捷指令**：可选 134 MB Sherpa-ONNX 离线中英文语音包、本地 Tesseract OCR 与零模型调用的常用桌面快捷指令。
+- **默认人工可控**：支持「只标注，不操作」画圈教学模式、高危操作强制确认、动鼠标立刻接管、1 秒内连按两次 `Esc` 退出。
+
+| 能力维度 | OpenAI Skydive | Open Skydive |
+| --- | --- | --- |
+| 开源协议 | 闭源商业功能 | **Apache 2.0 开源** |
+| 支持平台 | 仅 macOS | **macOS、Windows、Linux (X11)** |
+| 使用门槛 | ChatGPT Pro / Business Premium，部分地区受限 | **免费自托管，全球与国内均可使用** |
+| 免 Key 视觉定位 | 需 Pro 订阅 | **内置 Valen-Decision 免费接口（`bbox` + 风险门控）** |
+| 模型选择 | 仅限 OpenAI | **Valen-Decision、DeepSeek、Gemini Live、OpenAI、兼容接口或纯离线** |
+| 离线中英文语音 | 云端流式 | **本机普通话 + 英语离线识别（Sherpa-ONNX）** |
+| Coding Agent MCP | 无 | **支持（`open-skydive-mcp`，适配 Claude Code / Codex / Cursor）** |
+| 只标注与安全接管 | 打断 / 接管 | **穿透覆盖层画圈教学 + 风险门控确认 + 动鼠标接管 + `Esc ×2` 退出** |
 
 <a id="download"></a>
 
@@ -46,7 +69,7 @@
 
 [▶ 一句话改好海报 · 13 秒原速实录](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek 在外部编辑器改日期 · 8.7 秒](docs/moon-beat/vision-date.mp4?raw=true) · [下载可编辑的 Excalidraw 海报](docs/moon-beat/one-sentence.excalidraw)
 
-1. **改一张演出海报。** 在应用中或下载的[单文件练习画布](docs/open-skydive.html)里，点 **♫ 夜航现场 → 海报**。输入 `把底色换成奶油黄，日期改到8月24日，把贴纸贴到唱片上`，核对 **08.24** 后点 **导出**。还可以试试编曲和选座。三个场景都用本地规则，无需密钥或桌面权限。
+1. **零下载改一张演出海报。** 直接打开 **[在线交互画布](https://valen-team.github.io/open-skydive/demo/)**（或在应用 / 下载的[单文件练习画布](docs/open-skydive.html)里），点 **♫ 夜航现场 → 海报**。输入 `把底色换成奶油黄，日期改到8月24日，把贴纸贴到唱片上`，核对 **08.24** 后点 **导出**。还可以试试编曲和选座——无需账号、密钥或桌面权限。
 2. **标注自己的窗口。** 在桌面版点 **试试桌面标注**，框选主屏上的工作区，确认「只标注，不操作」已开启。试试 `圈出 500,500 中心`。这一步只画圈。
 3. **试着操作。** 在浏览器打开[演示中的徒步手册](docs/field-guide-zh.html)，点 **控制电脑**，使用「本地指令」并关闭只标注。输入 `查找，然后输入“日落山脊”`，按提示分别核对查找快捷键和输入内容。演示中的 `圈出“17:40”` 还需开启「本地文字定位」并安装 Tesseract。
 
@@ -130,6 +153,28 @@
 
 </details>
 
+<a id="mcp"></a>
+
+## 接入 Claude Code、Codex 与 Cursor（MCP）
+
+Open Skydive 内置零依赖的 stdio [MCP 服务](docs/mcp.md)（`desktop/mcp.mjs`，位于最新 `main` 源码），让 Coding Agent 直接看屏、调用免 Key 的 Valen-Decision 定位图标与按钮、回答结构化屏幕问题、在桌面上实时画圈，并经审批门控执行操作：
+
+```sh
+# Claude Code 一行接入
+claude mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+```
+
+| MCP 工具 | 功能说明 |
+| --- | --- |
+| `skydive_observe` | 截取主屏（或读取本地图片），可选附带本机 Tesseract OCR 文字坐标 |
+| `skydive_locate` | 调用免 Key 的 Valen-Decision `bbox` 定位任意图标/控件，可选直接在屏幕画圈 |
+| `skydive_decide` | 单次前向对当前屏幕提问 1–8 个 `predicate / choice / score / bbox` 结构化问题 |
+| `skydive_annotate` | 在桌面覆盖层绘制 `mark`、`arrow`、`draw`、`clear` 标注，不触发点击 |
+| `skydive_act` | 校验或执行桌面动作 / 本地指令（默认安全 `dry-run`；`live: true` 经桌面桥接走完整确认与接管门控） |
+| `skydive_stop` | 立即停止当前桌面任务并清除覆盖层标注 |
+
+Codex、Cursor 配置与本机回环桥接（`SKYDIVE_MCP_PORT` / `SKYDIVE_MCP_TOKEN`）见 [docs/mcp.md](docs/mcp.md)。
+
 <a id="privacy"></a>
 
 ## 连接模型与管理隐私
@@ -142,6 +187,7 @@
 | 模式 | 发送给服务商的数据 |
 | --- | --- |
 | 本地指令 | 无模型请求。语音识别和可选的 OCR 都在本机运行。 |
+| Valen-Decision（`valen-2b`，默认免费免密，位于 `main`） | 向 `https://api.valen-team.workers.dev`（或自定义 `VALEN_API_URL`）发送截图与当前指令，单次前向完成 `bbox` 定位、动作选择与风险评估。默认免费接口无需 API 密钥，高危点击始终需要确认。 |
 | Gemini Live（实验） | 向 Google 发送任务信息与画面。开启麦克风后在本机检测讲话，发送语音及前后短暂环境声。桌面单击必须确认，可开启本地文字定位复核。 |
 | DeepSeek 视觉（`deepseek-flash`） | 向 DeepSeek 官方接口发送画面、指令和近期动作，语音在本机转写。 |
 | DeepSeek Flash（`deepseek-v4.1-flash`） | 指令、近期记录和本地 OCR 提取的文字与坐标，或练习画布的控件和文字。桌面操作需要 Tesseract。 |
