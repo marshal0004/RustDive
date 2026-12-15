@@ -91,7 +91,9 @@ function refresh() {
       : cfg.guide
         ? '只标注已开启。试试“圈出收藏按钮”。'
         : cfg.incremental && (caps.voice || cfg.mode === 'live')
-          ? '试说“点击日落”。蓝圈表示预览，说完才执行。'
+          ? cfg.continuous
+            ? '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。'
+            : '试说“点击日落”。蓝圈表示预览，说完才执行。'
           : '在这里试用语音或文字指令，操作仅作用于这张海报。',
   )
   $('stop').hidden = !active
@@ -205,6 +207,26 @@ function refreshPreset() {
     ($('speed').value === 'fast' && $('incremental').checked)
 }
 
+function canRunSteps() {
+  const mode = $('mode').value
+  return (
+    !$('incrementalBox').hidden &&
+    $('incremental').checked &&
+    $('speed').value === 'fast' &&
+    (mode === 'gemini' || (mode === 'deepseek' && !caps.deepseek?.textOnly)) &&
+    !$('instructions').value
+  )
+}
+
+function canPrelocate() {
+  return (
+    $('continuous').checked &&
+    $('target').value === 'desktop' &&
+    !$('guide').checked &&
+    ($('ocrBox').hidden || !$('localOcr').checked)
+  )
+}
+
 function incrementalOptions(mode, model, desktop) {
   $('voiceRoutes').hidden = !native || cfg.desktop
   for (const button of voiceRoutes) {
@@ -217,6 +239,12 @@ function incrementalOptions(mode, model, desktop) {
   const supported = core || (['vision', 'alternate'].includes(mode) && caps.vision && model?.textOnly)
   const verifying = !$('verifyGoalBox').hidden && $('verifyGoal').checked
   $('incrementalBox').hidden = !native || !supported || verifying
+  $('continuousBox').hidden = !canRunSteps()
+  if ($('continuousBox').hidden) $('continuous').checked = false
+  // Sending an image before any speech needs fresh consent for this exact
+  // configuration. Never inherit it from a preset or a prior settings draft.
+  $('prelocateBox').hidden = !canPrelocate()
+  $('prelocate').checked = false
   refreshPreset()
   $('speedLabel').textContent = t(supported ? '速度' : '鼠标速度')
   if ($('incrementalBox').hidden) {
@@ -231,7 +259,7 @@ function incrementalOptions(mode, model, desktop) {
         ? `If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`
         : `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`
   $('incrementalNote').textContent =
-    info + t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。')
+    info + ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
 }
 
 function configure(settings) {
@@ -278,10 +306,11 @@ function notice() {
   $('fullScreen').hidden = !region
   $('regionLabel').textContent = region ? region.width + ' × ' + region.height : t('整个主屏')
   $('preferences').hidden = mode === 'local'
-  $('fastClicks').disabled = mode === 'gemini'
-  $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   incrementalOptions(mode, model, desktop)
+  if ($('continuous').checked) $('fastClicks').checked = false
+  $('fastClicks').disabled = mode === 'gemini' || $('continuous').checked
+  $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   const parts = []
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
   else if (desktop)
@@ -438,7 +467,7 @@ function showSettings(desktop = cfg.desktop) {
   region = cfg.region ?? null
   $('mode').value = modeChoice(cfg)
   $('speed').value = cfg.speed
-  $('instructions').value = cfg.instructions
+  $('instructions').value = cfg.instructions ?? ''
   $('guide').checked = cfg.guide
   $('localOcr').checked = !!cfg.localOcr
   $('quick').checked = cfg.quick !== false
@@ -447,6 +476,7 @@ function showSettings(desktop = cfg.desktop) {
   $('fastClicks').checked = cfg.fastClicks
   $('verifyGoal').checked = cfg.verifyGoal === true
   $('incremental').checked = cfg.incremental === true && desktop === cfg.desktop
+  $('continuous').checked = cfg.continuous === true && desktop === cfg.desktop
   notice()
 }
 function closeSettings() {
@@ -583,8 +613,18 @@ function event(op, data) {
       if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
       break
     case 'voiceStage': {
-      if (compactVoice) break
-      const stage = { preparing: '正在定位…', located: '已找到目标', planning: '正在规划…' }[data]
+      if (compactVoice && !['following', 'revising', 'checking'].includes(data)) {
+        $('voiceStage').textContent = t('正在规划…')
+        break
+      }
+      const stage = {
+        preparing: '正在定位…',
+        located: '已找到目标',
+        planning: '正在规划…',
+        following: '等待后半句',
+        revising: '已更新指令',
+        checking: '核对结果',
+      }[data]
       $('voiceStage').hidden = !acceptsVoiceHints() || !!field.value || !stage
       $('voiceStage').textContent = t(stage) || ''
       break
@@ -831,6 +871,7 @@ if (native) {
   }
   $('provider').onchange()
   $('providerForm').oninput = () => {
+    $('prelocate').checked = false
     resetProbe()
     $('connectionError').hidden = true
   }
@@ -1014,9 +1055,10 @@ $('apply').onclick = async () => {
   try {
     const choice = $('mode').value
     const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
+    const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
     await call('configure', {
       region,
-      localOcr: $('localOcr').checked,
+      localOcr: !$('ocrBox').hidden && $('localOcr').checked,
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice === 'gemini' ? 'live' : choice,
@@ -1025,7 +1067,10 @@ $('apply').onclick = async () => {
       speed: $('speed').value,
       instructions: $('instructions').value,
       guide: $('guide').checked,
-      fastClicks: choice !== 'gemini' && $('fastClicks').checked,
+      fastClicks: !continuous && choice !== 'gemini' && $('fastClicks').checked,
+      continuous,
+      prelocate: continuous && canPrelocate() && $('prelocate').checked,
+      ...(continuous && { countdown: false }),
       verifyGoal,
       incremental: !verifyGoal && !$('incrementalBox').hidden && $('incremental').checked,
     })
@@ -1039,6 +1084,7 @@ $('apply').onclick = async () => {
 
 function changeRoute() {
   $('incremental').checked = false
+  $('continuous').checked = false
   notice()
 }
 
@@ -1072,13 +1118,18 @@ $('fastVoice').onclick = () => {
   if ($('fastVoice').hidden) return
   $('speed').value = 'fast'
   $('incremental').checked = true
-  refreshPreset()
+  notice()
   $('incremental').focus({ preventScroll: true })
   $('incrementalBox').scrollIntoView({ block: 'nearest' })
 }
-for (const id of ['incremental', 'speed']) $(id).onchange = refreshPreset
+for (const id of ['incremental', 'continuous', 'speed']) $(id).onchange = notice
 for (const id of ['mode', 'target', 'localOcr']) $(id).onchange = changeRoute
-for (const id of ['guide', 'fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
+for (const id of ['fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
+$('instructions').oninput = notice
+$('guide').onchange = () => {
+  $('continuous').checked = false
+  notice()
+}
 for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()

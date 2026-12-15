@@ -1,5 +1,151 @@
 import { frameLayout } from '../src/viewport.mjs'
 
+// Evidence belongs to one local comparison. Keep its quantized thumbnail out
+// of enumerable task data, provider prompts, logs and saved activity reports.
+const features = new WeakMap()
+const masked = 0x8000
+
+// Both capture paths paint the panel #e4e9ef. A single antialiased glyph
+// pixel often decodes to the same grey, especially on pale blue buttons.
+// Only treat the colour as a panel where it forms a solid neighbourhood.
+function panelColour(bytes, p, tolerance) {
+  return (
+    Math.abs(bytes[p] - 239) <= tolerance &&
+    Math.abs(bytes[p + 1] - 233) <= tolerance &&
+    Math.abs(bytes[p + 2] - 228) <= tolerance
+  )
+}
+
+function panelPixel(bytes, width, height, i) {
+  if (!panelColour(bytes, i * 4, 6)) return false
+  const x = i % width,
+    y = Math.floor(i / width)
+  let count = 0
+  for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
+    for (let col = Math.max(0, x - 1); col <= Math.min(width - 1, x + 1); col++) {
+      if (panelColour(bytes, (row * width + col) * 4, 3)) count++
+    }
+  }
+  return count >= 6
+}
+
+export function visualEvidence(nativeImage, frame) {
+  try {
+    const source = nativeImage.createFromDataURL(frame)
+    if (source.isEmpty()) return null
+    const size = source.getSize()
+    const scale = Math.min(1, 384 / size.width, 256 / size.height)
+    const width = Math.round(size.width * scale)
+    const height = Math.round(size.height * scale)
+    if (width < 12 || height < 12) return null
+    const small = scale < 1 ? source.resize({ width, height, quality: 'good' }) : source
+    const bytes = small.toBitmap({ scaleFactor: 1 })
+    if (bytes.length !== width * height * 4) return null
+    const colors = new Uint16Array(width * height)
+    for (let i = 0; i < colors.length; i++) {
+      const b = bytes[i * 4],
+        g = bytes[i * 4 + 1],
+        r = bytes[i * 4 + 2]
+      colors[i] = panelPixel(bytes, width, height, i)
+        ? masked
+        : ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+    }
+    const evidence = Object.freeze({ width, height, sourceWidth: size.width, sourceHeight: size.height })
+    features.set(evidence, colors)
+    return evidence
+  } catch {
+    return null
+  }
+}
+
+function comparable(a, b) {
+  return (
+    features.has(a) && features.has(b) && a.sourceWidth === b.sourceWidth && a.sourceHeight === b.sourceHeight
+  )
+}
+
+function distance(a, b) {
+  return (
+    8 *
+    Math.max(
+      Math.abs((a >> 10) - (b >> 10)),
+      Math.abs(((a >> 5) & 31) - ((b >> 5) & 31)),
+      Math.abs((a & 31) - (b & 31)),
+    )
+  )
+}
+
+function targetArea({ width, height }, action) {
+  const { x, y } = action ?? {}
+  if (![x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1000)) return null
+  const cx = Math.round((x * (width - 1)) / 1000)
+  const cy = Math.round((y * (height - 1)) / 1000)
+  const radius = Math.max(4, Math.round(Math.min(width, height) * 0.04))
+  return {
+    left: Math.max(0, cx - radius),
+    right: Math.min(width - 1, cx + radius),
+    top: Math.max(0, cy - radius),
+    bottom: Math.min(height - 1, cy + radius),
+  }
+}
+
+// Reject blank or obscured targets even when both frames are identical.
+// This is a local stability check, not a replacement for OCR or approval.
+export function inspectTarget(before, after, click) {
+  if (!comparable(before, after)) return false
+  const area = targetArea(before, click)
+  if (!area) return false
+  const a = features.get(before),
+    b = features.get(after)
+  let horizontal = 0,
+    vertical = 0
+  for (let y = area.top; y <= area.bottom; y++) {
+    for (let x = area.left; x <= area.right; x++) {
+      const i = y * before.width + x
+      if (a[i] === masked || b[i] === masked || distance(a[i], b[i]) >= 24) return false
+      if (x > area.left && distance(a[i], a[i - 1]) >= 48) horizontal++
+      if (y > area.top && distance(a[i], a[i - before.width]) >= 48) vertical++
+    }
+  }
+  return horizontal >= 4 && vertical >= 4
+}
+
+// A repaint at a target or a distributed content change can justify a new
+// model observation. Neither alone proves that the requested goal succeeded.
+export function compareEvidence(
+  before,
+  after,
+  action,
+  { delta = 32, targetFraction = 0.035, bodyFraction = 0.09 } = {},
+) {
+  if (!comparable(before, after)) return { changed: false, target: false, body: false, relevant: false }
+  const a = features.get(before),
+    b = features.get(after)
+  const { width, height } = before
+  const area = targetArea(before, action)
+  const bins = new Uint32Array(16)
+  let changedPixels = 0,
+    near = 0,
+    content = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (a[i] === masked || b[i] === masked || distance(a[i], b[i]) < delta) continue
+      changedPixels++
+      if (area && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) near++
+      // Ignore the outside edges for broad transitions (clocks, status bars).
+      if (x < width * 0.08 || x >= width * 0.92 || y < height * 0.08 || y >= height * 0.92) continue
+      bins[Math.floor((y * 4) / height) * 4 + Math.floor((x * 4) / width)]++
+      content++
+    }
+  }
+  const localSize = area ? (area.right - area.left + 1) * (area.bottom - area.top + 1) : 0
+  const target = near >= Math.max(6, localSize * targetFraction)
+  const pixels = width * height
+  const body = content >= bodyFraction * pixels && bins.filter((count) => count >= pixels * 0.003).length >= 4
+  return { changed: changedPixels >= 6, target, body, relevant: target || body }
+}
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {

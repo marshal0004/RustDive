@@ -1,7 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { endpointSilence } from '../desktop/speech.mjs'
+import { endpointSilence, SpeechLead } from '../desktop/speech.mjs'
 import { compareSpeech } from '../tools/benchmark-speech.mjs'
+
+test('quiet microphone startup yields at most one real stride before the first sound', () => {
+  for (const size of [0, 11, 2559, 2560, 2561, 95000]) {
+    const pcm = Float32Array.from({ length: size }, (_, n) => ((n % 29) - 14) * 0.0001)
+    const speech = new Float32Array([0.001, -0.002, -0.004, 0.25, 0, 0.3])
+    const input = new Float32Array([...pcm, ...speech])
+    for (const packet of [160, 317, 4096]) {
+      const lead = new SpeechLead()
+      for (let at = 0; at < size; at += packet) assert.equal(lead.take(pcm.subarray(at, at + packet)), null)
+      assert.deepEqual(lead.take(speech), input.slice(Math.max(0, size + 2 - 2560)))
+      assert.deepEqual(lead.take(new Float32Array([1])), new Float32Array([1]))
+    }
+  }
+})
 
 test('only explicit fast mode shortens trailing silence', () => {
   assert.equal(endpointSilence('fast'), 0.4)

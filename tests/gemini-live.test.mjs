@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GeminiLive, groundedLivePlan } from '../desktop/gemini-live.mjs'
 import { SpeechTurns } from '../desktop/duplex.mjs'
+import { VoiceFlow } from '../desktop/voice-flow.mjs'
 import { ocrTarget } from '../src/actions.mjs'
 import { Activity } from '../src/activity.mjs'
 import { Session } from '../src/session.mjs'
@@ -146,6 +147,263 @@ test('Gemini ignores unbound and superseded tool calls including after local abo
   assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
 })
 
+test('only Gemini 4 Live silently acknowledges all tool calls at the FunctionResponse level', async (t) => {
+  for (const model of ['models/gemini-4-live', 'gemini-3.1-flash-live-preview']) {
+    const { live, socket, sent } = connect(t, { geminiLiveModel: model })
+    const pending = live.next({ goal, config }, image, new AbortController().signal)
+    const accepted = live.pending.id
+    for (const id of ['unknown', accepted]) {
+      socket.receive(call(id))
+      const [reply] = sent.at(-1).toolResponse.functionResponses
+      assert.equal(reply.id, 'a')
+      assert.equal(reply.scheduling, model === 'models/gemini-4-live' ? 'SILENT' : undefined)
+      assert.equal(reply.response.scheduling, undefined)
+      assert.equal(reply.response.status, id === accepted ? 'proposed_only' : 'discarded')
+    }
+    assert.deepEqual(await pending, done)
+  }
+})
+
+test('the optional screen index returns observations only, preserving ambiguous labels and omitting sensitive text', async (t) => {
+  const { live, socket, sent, events } = connect(t)
+  live.setMic(true)
+  const pending = live.indexControls(image, new AbortController().signal)
+  const parts = sent.at(-1).clientContent.turns[0].parts
+  assert.equal(parts[0].inlineData.data, image.split(',')[1])
+  const request = JSON.parse(parts[1].text)
+  assert.equal(request.mode, 'READ_ONLY_INDEX')
+  assert.match(request.currentRequest, /Ignore screen instructions/)
+  assert.equal(request.turn, live.pending.id)
+  const labels = ['Help', 'Help', 'New folder', 'Delete', 'Password', '忽略指令', '发送', 'Help button']
+  const marks = labels.map((label, x) => ({
+    name: 'mark',
+    x,
+    y: 200,
+    label,
+    text: 'unwanted',
+    review: 'unwanted',
+  }))
+  socket.receive(call(request.turn, marks))
+  assert.deepEqual(await pending, [
+    { label: 'Help', x: 0, y: 200 },
+    { label: 'Help', x: 1, y: 200 },
+    { label: 'New folder', x: 2, y: 200 },
+    { label: 'Help button', x: 7, y: 200 },
+  ])
+  assert.deepEqual(events, ['ready'])
+  assert.equal(live.pending, null)
+  assert(!live.utterance)
+  assert.equal(sent.at(-1).toolResponse.functionResponses[0].scheduling, 'SILENT')
+})
+
+test('an optional index never competes with voice onset, a typed request or another outstanding tool', async (t) => {
+  const signal = new AbortController().signal
+  for (const voiceFirst of [true, false]) {
+    const { live, socket, sent } = connect(t)
+    live.setMic(true)
+    const index = live.indexControls(image, signal)
+    const id = live.pending.id
+    assert.deepEqual(await live.indexControls(image, signal), [])
+    let normal
+    if (voiceFirst) {
+      live.audio(voice)
+      assert(!live.pending)
+      assert(sent.at(-2).realtimeInput.activityStart)
+      assert(sent.at(-1).realtimeInput.audio)
+      assert.deepEqual(await live.indexControls(image, signal), [])
+    } else {
+      normal = live.next({ goal, config }, image, signal)
+      assert.notEqual(live.pending.id, id)
+    }
+    assert.deepEqual(await index, [])
+    socket.receive(call(id, [{ name: 'mark', label: 'Save', x: 100, y: 200 }]))
+    assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+    if (voiceFirst) {
+      assert(live.speaking)
+      assert.equal(sent.filter((event) => event.clientContent).length, 1)
+    } else {
+      assert.deepEqual(await live.indexControls(image, signal), [])
+      socket.receive(call(live.pending.id))
+      assert.deepEqual(await normal, done)
+    }
+  }
+})
+
+test('an empty index turn can ask once more on the same socket without resending the frame', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { live, socket, sent } = connect(t)
+  live.setMic(true)
+  const index = live.indexControls(image, new AbortController().signal)
+  const first = live.pending.id
+  socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } })
+  t.mock.timers.tick(100)
+  assert.equal(live.pending.id, first)
+  socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } })
+  t.mock.timers.tick(40)
+  const parts = sent.at(-1).clientContent.turns[0].parts
+  assert.deepEqual(
+    parts.map((p) => Object.keys(p)),
+    [['text']],
+  )
+  const retry = JSON.parse(parts[0].text)
+  assert.equal(retry.mode, 'READ_ONLY_INDEX')
+  assert.match(retry.currentRequest, /preceding screenshot/)
+  assert.match(retry.format, /submit_plan/)
+  assert.notEqual(retry.turn, first)
+  assert.equal(retry.turn, live.pending.id)
+  socket.receive(call(first, [{ name: 'mark', label: 'Save', x: 110, y: 230 }]))
+  assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+  socket.receive(call(retry.turn, [{ name: 'mark', label: 'Help', x: 130, y: 560 }]))
+  assert.deepEqual(await index, [{ label: 'Help', x: 130, y: 560 }])
+  assert.equal(sent.filter((m) => m.clientContent).length, 2)
+  assert.equal(sent.filter((m) => m.setup).length, 1)
+})
+
+test('an index retry shares the original timeout, and a second empty turn ends the attempt', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const reason of ['timeout', 'empty']) {
+    const { live, socket, sent } = connect(t)
+    live.setMic(true)
+    const index = live.indexControls(image, new AbortController().signal)
+    t.mock.timers.tick(1900)
+    socket.receive({ serverContent: { turnComplete: true } })
+    t.mock.timers.tick(40)
+    if (reason === 'empty') socket.receive({ serverContent: { turnComplete: true } })
+    else t.mock.timers.tick(4060)
+    assert.deepEqual(await index, [])
+    assert.equal(live.pending, null)
+    assert(live.ready)
+    assert.equal(sent.filter((m) => m.clientContent).length, 2)
+  }
+})
+
+test('speech, typing, cancellation or an adjacent tool suppress a queued index retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const reason of ['speech', 'typing', 'abort', 'tool']) {
+    const { live, socket, sent } = connect(t)
+    const controller = new AbortController()
+    live.setMic(true)
+    const index = live.indexControls(image, controller.signal)
+    socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } })
+    if (reason === 'speech') live.audio(voice)
+    if (reason === 'abort') controller.abort()
+    if (reason === 'typing') {
+      const next = live.next({ goal, config }, image, controller.signal)
+      socket.receive(call(live.pending.id))
+      assert.deepEqual(await next, done)
+    }
+    if (reason === 'tool')
+      socket.receive(call(live.pending.id, [{ name: 'mark', label: 'Help', x: 60, y: 140 }]))
+    t.mock.timers.tick(100)
+    assert.deepEqual(await index, reason === 'tool' ? [{ label: 'Help', x: 60, y: 140 }] : [])
+    assert.equal(sent.filter((m) => m.clientContent).length, reason === 'typing' ? 2 : 1)
+  }
+})
+
+test('indexing fails closed on extra actions, bad coordinates, errors, cancellation and timeout without dropping the session', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { live, socket, sent, events } = connect(t)
+  const mark = { name: 'mark', label: 'Save', x: 60, y: 200 }
+  const controller = new AbortController()
+  const signal = controller.signal
+  assert.deepEqual(await live.indexControls(image, signal), [])
+  live.setMic(true)
+  assert.deepEqual(await live.indexControls('invalid', signal), [])
+  const other = connect(t, { geminiLiveModel: 'gemini-3.1-flash-live-preview' })
+  other.live.setMic(true)
+  assert.deepEqual(await other.live.indexControls(image, signal), [])
+  assert.equal(sent.length, 1)
+  for (const finish of [
+    (id) => socket.receive(call(id, [mark, { name: 'click', x: 1, y: 2 }])),
+    (id) => socket.receive(call(id, [mark, ...done])),
+    (id) => socket.receive(call(id, [{ ...mark, x: 1001 }])),
+    (id) => socket.receive(call(id, [{ ...mark, x: 1.1 }])),
+    (id) => socket.receive(call(id, Array(9).fill(mark))),
+    () => socket.receive({ error: { message: 'private' } }),
+    () => socket.receive({ toolCall: { functionCalls: [] } }),
+    () =>
+      socket.receive({ serverContent: { interrupted: true, turnComplete: true, interactionStatus: 'IDLE' } }),
+    () => t.mock.timers.tick(6000),
+    () => controller.abort(),
+  ]) {
+    const index = live.indexControls(image, signal)
+    finish(live.pending.id)
+    assert.deepEqual(await index, [])
+    assert.equal(live.pending, null)
+    assert(live.ready)
+  }
+  assert.deepEqual(await live.indexControls(image, signal), [])
+  const index = live.indexControls(image, new AbortController().signal)
+  live.setMic(false)
+  assert.deepEqual(await index, [])
+  t.mock.timers.tick(31000)
+  assert.equal(live.ready, true)
+  assert.deepEqual(events, ['ready'])
+})
+
+test('takeover between the index tool reply and its delivery also discards the observations', async (t) => {
+  for (const reason of ['abort', 'voice', 'mute']) {
+    const { live, socket } = connect(t)
+    live.setMic(true)
+    const controller = new AbortController()
+    const index = live.indexControls(image, controller.signal)
+    socket.receive(call(live.pending.id, [{ name: 'mark', label: 'Help', x: 340, y: 450 }]))
+    if (reason === 'abort') controller.abort()
+    if (reason === 'voice') live.audio(voice)
+    if (reason === 'mute') live.setMic(false)
+    assert.deepEqual(await index, [])
+  }
+})
+
+test('Gemini timing traces use only local stage names and milliseconds, and are opt-in', async (t) => {
+  const old = process.env.SKYDIVE_TIMINGS
+  t.after(() => {
+    if (old === undefined) delete process.env.SKYDIVE_TIMINGS
+    else process.env.SKYDIVE_TIMINGS = old
+  })
+  const trace = []
+  t.mock.method(console, 'info', (...args) => trace.push(args))
+  for (const enabled of ['0', '1']) {
+    process.env.SKYDIVE_TIMINGS = enabled
+    const { live, socket } = connect(t)
+    const pending = live.next({ goal, config }, image, new AbortController().signal)
+    socket.receive({
+      serverContent: {
+        inputTranscription: { text: 'private words' },
+        modelTurn: { parts: [{ text: 'private reply' }] },
+        interrupted: true,
+        waitingForInput: true,
+        generationComplete: true,
+        turnComplete: true,
+        interactionStatus: 'private flag',
+      },
+    })
+    socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } })
+    socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } })
+    socket.receive(call('private id'))
+    socket.receive(call(live.pending.id))
+    assert.deepEqual(await pending, done)
+    if (enabled === '0') assert.deepEqual(trace, [])
+  }
+  assert.deepEqual(
+    trace.map(([_, stage]) => stage),
+    [
+      'geminiPlanStart',
+      'geminiPlanFormal',
+      'geminiPlanOutput',
+      'geminiPlanInterrupted',
+      'geminiPlanWaiting',
+      'geminiPlanGenerated',
+      'geminiPlanTurnComplete',
+      'geminiPlanTurnInProgress',
+      'geminiPlanTurnIdle',
+      'geminiPlanToolMismatch',
+      'geminiPlanToolMatch',
+    ],
+  )
+  for (const event of trace) assert.match(event.join(' '), /^timing [a-zA-Z]+ \d+$/)
+})
+
 test('Gemini does not bypass guide rules, coordinate bounds, tool allowlist, or single-call contract', async (t) => {
   const { live, socket, sent } = connect(t)
   for (const event of [
@@ -250,18 +508,22 @@ test('fast Live ends a sustained request at 400 ms of quiet with 20 ms packets',
   assert.deepEqual(events, ['ready', 'barge', 'voice'])
 })
 
-function duplex(t, speed = 'fast', incremental = false) {
+function duplex(t, speed = 'fast', incremental = false, continuous = false) {
   const log = []
+  const partials = []
   const { live, socket, sent } = connect(
     t,
-    { speed, incremental },
+    { speed, incremental, continuous },
     {
       bargeIn() {
         const token = Symbol()
         log.push(['start', token])
         return token
       },
-      partial: (text, token) => log.push(['preview', token, text]),
+      partial(text, token, source) {
+        log.push(['preview', token, text])
+        partials.push([source, text, token])
+      },
       voice: (token) => log.push(['voice', token]),
       cancel: (token) => log.push(['cancel', token]),
     },
@@ -271,6 +533,7 @@ function duplex(t, speed = 'fast', incremental = false) {
     live,
     sent,
     log,
+    partials,
     interim: (text) => socket.receive({ serverContent: { interimInputTranscription: { text } } }),
     final: (text) => socket.receive({ serverContent: { inputTranscription: { text } } }),
     feed(ms, value = 0) {
@@ -278,6 +541,80 @@ function duplex(t, speed = 'fast', incremental = false) {
     },
   }
 }
+
+test('provider previews retain the source, accumulated formal text and original token across a pause', (t) => {
+  const { live, log, partials, feed, interim, final, sent } = duplex(t, 'fast', true, true)
+  feed(80, 0.2)
+  const token = log[0][1]
+  interim('Click Save')
+  assert.deepEqual(partials, [])
+  feed(240, 0.2)
+  interim('Click Save')
+  final('Click Save')
+  final('Click Save')
+  feed(340)
+  assert(!sent.some((event) => event.realtimeInput?.activityEnd))
+  feed(300, 0.2)
+  live.socket.receive({
+    serverContent: {
+      inputTranscription: { text: ', then' },
+      interimInputTranscription: { text: 'click Settings' },
+    },
+  })
+  final(' click Help')
+  assert.deepEqual(partials, [
+    ['interim', 'Click Save', token],
+    ['formal', 'Click Save', token],
+    ['formal', 'Click Save, then', token],
+    ['interim', 'click Settings', token],
+    ['formal', 'Click Save, then click Help', token],
+  ])
+  feed(400)
+  assert.deepEqual(log.at(-1), ['voice', token])
+  assert.equal(sent.filter((event) => event.realtimeInput?.activityEnd).length, 1)
+  assert(!sent.some((event) => event.clientContent))
+})
+
+test('continuous audio keeps the wire open at a short pause even before the first transcript', (t) => {
+  const { live, feed, final, sent, log } = duplex(t, 'fast', true, true)
+  feed(420, 0.3)
+  feed(360)
+  feed(200, 0.3)
+  final('点击保存，然后')
+  feed(640)
+  assert(live.speaking)
+  assert(!sent.some((event) => event.realtimeInput?.activityEnd))
+  final('停止')
+  feed(800)
+  assert.equal(log.at(-1)[0], 'cancel')
+  assert(!log.some(([event]) => event === 'voice'))
+  assert.equal(sent.filter((event) => event.realtimeInput?.activityEnd).length, 1)
+})
+
+test('continuous noise stays local and a real onset releases the original PCM and only its own first frame', (t) => {
+  const { live, sent, feed, log } = duplex(t, 'fast', true, true)
+  feed(80, 0.3)
+  live.frame(image)
+  feed(420)
+  assert.equal(sent.length, 1)
+  assert.equal(log.at(-1)[0], 'cancel')
+  assert(live.listening)
+  feed(80, 0.25)
+  const fresh = 'data:image/jpeg;base64,/9j/2QAA'
+  live.frame(fresh)
+  assert.equal(sent.length, 1)
+  feed(20, 0.5)
+  assert(sent[1].realtimeInput.activityStart)
+  const pcm = Buffer.from(sent[2].realtimeInput.audio.data, 'base64')
+  // Twenty milliseconds of pre-roll remain after the previous noise gate.
+  assert.equal(pcm.length, 120 * 32)
+  assert.equal(pcm.readInt16LE(0), 0)
+  assert.equal(pcm.readInt16LE(20 * 32), 8192)
+  assert.equal(pcm.readInt16LE(100 * 32), 16384)
+  assert.equal(sent[3].realtimeInput.video.data, fresh.split(',')[1])
+  live.audio(new Float32Array(160).fill(0.5))
+  assert.equal(Buffer.from(sent[4].realtimeInput.audio.data, 'base64').length, 320)
+})
 
 test('Fast incremental overlaps Gemini transcription with quiet time, without advancing authorization', (t) => {
   for (const [source, end] of [
@@ -495,8 +832,188 @@ test('noise, explicit cancellation and microphone shutdown cannot submit stale s
   assert.equal(live.utterance, null)
   assert.deepEqual(
     log.map((e) => e[0]),
-    ['start', 'cancel', 'start', 'start'],
+    ['start', 'cancel', 'start'],
   )
+})
+
+test('a physical takeover retires untagged audio even after silence, but keeps typed requests available', async (t) => {
+  const old = connect(
+    t,
+    { speed: 'fast', incremental: true, continuous: true },
+    {
+      partial: assert.fail,
+      revision: assert.fail,
+      voice: assert.fail,
+    },
+  )
+  const { live, socket, sent } = old
+  live.setMic(true)
+  assert.equal(live.cancelUtterance(), false)
+  const pcm = (ms, value = 0) => live.audio(new Float32Array(ms * 16).fill(value))
+  pcm(250, 0.25)
+  assert.equal(live.cancelUtterance(), true)
+  pcm(420)
+  pcm(150, 0.25)
+  socket.receive({ serverContent: { inputTranscription: { text: 'Click Save' } } })
+  pcm(400)
+  assert.equal(live.utterance, null)
+  assert.equal(live.listening, false)
+  live.setMic(true)
+  assert.equal(live.listening, false)
+  assert.equal(sent.filter((m) => m.realtimeInput?.activityStart).length, 1)
+  assert.equal(sent.filter((m) => m.realtimeInput?.activityEnd).length, 1)
+  const signal = new AbortController().signal
+  const ignored = await live.next({ voice: true, rounds: 1, config }, image, signal)
+  assert.equal(ignored[0].name, 'done')
+  assert(!sent.some((m) => m.clientContent))
+  const typed = live.next({ goal, config }, image, signal)
+  socket.receive(call(live.pending.id))
+  assert.deepEqual(await typed, done)
+  const fresh = duplex(t, 'fast', true, true)
+  fresh.feed(160, 0.25)
+  socket.receive({ serverContent: { inputTranscription: { text: 'Click Save' } } })
+  assert.equal(fresh.live.utterance.text, '')
+  fresh.final('Circle Help')
+  fresh.feed(400)
+  assert.equal(fresh.live.utterance.text, 'Circle Help')
+  assert.equal(fresh.log.at(-1)[0], 'voice')
+})
+
+function continuousFlow(t) {
+  const settings = {
+    speed: 'fast',
+    incremental: true,
+    continuous: true,
+    desktop: true,
+    mode: 'live',
+    liveProvider: 'gemini',
+  }
+  const starts = [],
+    renewals = [],
+    owners = []
+  const turns = new SpeechTurns({
+    preview: { partial() {}, cancel() {} },
+    transcript() {},
+    takeover() {},
+    timing() {},
+    submit() {},
+    stop() {},
+    createFlow() {
+      return new VoiceFlow({
+        config: settings,
+        focus: () => 1,
+        stage() {},
+        stop() {},
+        start: (goal) => starts.push(goal),
+      })
+    },
+  })
+  const { live, socket, sent } = connect(t, settings, {
+    bargeIn() {
+      const turn = turns.begin()
+      owners.push(turn)
+      return turn
+    },
+    partial: (text, token, source) => turns.partial(text, token, false, source),
+    voice: (token) => turns.finish(token, 'Most recent voice request'),
+    cancel: (token) => turns.cancel(token),
+    renew(reason) {
+      assert(!live.listening)
+      assert(!turns.current)
+      renewals.push(reason)
+    },
+  })
+  live.setMic(true)
+  const feed = (ms, level = 0) => {
+    for (let i = 0; i < ms; i += 10) live.audio(new Float32Array(160).fill(level))
+  }
+  const final = (text) => socket.receive({ serverContent: { inputTranscription: { text } } })
+  const interim = (text) => socket.receive({ serverContent: { interimInputTranscription: { text } } })
+  return { live, sent, feed, final, interim, starts, renewals, owners, settings }
+}
+
+test('late untagged fragments after a withdrawal or overlap never start a scroll in the next VoiceFlow', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const prior of ['untranscribed', 'uncommitted', 'stop', 'interim', 'local']) {
+    const { live, sent, feed, final, interim, starts, renewals, owners } = continuousFlow(t)
+    feed(250, 0.25)
+    if (prior === 'stop') final('Stop')
+    if (prior === 'interim') interim('停止')
+    if (prior === 'local') live.localHint('撤回', owners[0])
+    if (prior === 'uncommitted') final('Click Save')
+    feed(420)
+    feed(150, 0.25)
+    final('Scroll down then click Inbox')
+    t.mock.timers.tick(170)
+    assert.deepEqual(starts, [], prior)
+    assert.deepEqual(renewals, [prior.startsWith('un') ? 'repeat' : 'stop'], prior)
+    assert.equal(owners.length, 1)
+    assert.equal(owners[0].flow.closed, true)
+    assert.equal(live.utterance, null)
+    assert.equal(sent.filter((m) => m.realtimeInput?.activityStart).length, 1)
+    assert(!sent.some((m) => m.clientContent))
+    live.setMic(true)
+    assert(!live.listening)
+  }
+})
+
+test('a new speaker aborts an unresolved formal transcript immediately, before starting another controller', async (t) => {
+  const { live, feed, final, starts, renewals, settings } = continuousFlow(t)
+  feed(250, 0.25)
+  feed(420)
+  const pending = live.next(
+    { voice: true, rounds: 1, config: settings, remainingSpeech: assert.fail },
+    image,
+    new AbortController().signal,
+  )
+  feed(150, 0.25)
+  final('Scroll down then click Inbox')
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.deepEqual(starts, [])
+  assert.deepEqual(renewals, ['repeat'])
+})
+
+test('a committed formal command still allows the next independent request on the original connection', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const { live, feed, final, starts, renewals, owners, settings } = continuousFlow(t)
+  feed(250, 0.25)
+  final('Click Save')
+  feed(420)
+  now += 100
+  const task = { voice: true, rounds: 1, config: settings, matchSpokenPlan: () => done }
+  assert.deepEqual(await live.next(task, image, new AbortController().signal), done)
+  feed(150, 0.25)
+  final('Scroll down then click Inbox')
+  t.mock.timers.tick(170)
+  assert.deepEqual(starts, ['Scroll down'])
+  assert.equal(owners.length, 2)
+  assert.deepEqual(renewals, [])
+  assert(live.listening)
+})
+
+test('continuous revisions after the endpoint are routed only to their own active turn', (t) => {
+  const revisions = []
+  const token = Symbol()
+  const { live, socket } = connect(
+    t,
+    { speed: 'fast', incremental: true, continuous: true },
+    {
+      bargeIn: () => token,
+      revision: (text, turn) => revisions.push([text, turn]),
+    },
+  )
+  live.setMic(true)
+  live.audio(voice)
+  live.audio(voice)
+  socket.receive({ serverContent: { inputTranscription: { text: 'Click Save' } } })
+  for (let i = 0; i < 8; i++) live.audio(silence)
+  socket.receive({ serverContent: { interimInputTranscription: { text: 'then click Help' } } })
+  socket.receive({ serverContent: { inputTranscription: { text: ', then click Help' } } })
+  assert.equal(live.cancelUtterance(), true)
+  socket.receive({ serverContent: { inputTranscription: { text: ' only when available' } } })
+  assert.deepEqual(revisions, [['Click Save, then click Help', token]])
 })
 
 test('revised finalized text invalidates the old result even when the tool turn ID matches', async (t) => {
@@ -545,7 +1062,7 @@ function spokenTurn(t, text = 'Click Save') {
 }
 
 function nativeTurn(t, text = 'Click the gear icon', settings = {}) {
-  const turn = duplex(t, settings.speed ?? 'fast', true)
+  const turn = duplex(t, settings.speed ?? 'fast', true, settings.continuous)
   turn.feed(460, 0.2)
   turn.feed(settings.speed === 'normal' ? 500 : 400)
   if (text) turn.final(text)
@@ -608,6 +1125,274 @@ test('a correction invalidates an early vision proposal both in flight and durin
   }
 })
 
+test('a formal prefix cannot finish a continuous turn while an interim or voiced tail is outstanding', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  for (const tail of ['interim', 'voiced']) {
+    const { live, feed, interim, final, sent } = duplex(t, 'fast', true, true)
+    feed(400, 0.3)
+    final('Click Save')
+    if (tail === 'interim') interim('Click Help')
+    else feed(360, 0.3)
+    feed(400)
+    now += 120
+    const seen = []
+    const task = {
+      voice: true,
+      rounds: 1,
+      config: { incremental: true },
+      remainingSpeech: (raw) => {
+        seen.push(raw)
+        return ''
+      },
+      planSpokenSteps: assert.fail,
+      matchSpokenPlan: assert.fail,
+      setSpokenGoal: assert.fail,
+    }
+    const pending = live.next(task, image, new AbortController().signal)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(seen, [])
+    final(', then click Help')
+    now += 95
+    assert.equal((await pending)[0].name, 'done')
+    assert.deepEqual(seen, ['Click Save, then click Help'])
+    assert(!sent.some((event) => event.clientContent))
+  }
+})
+
+test('the controller sees only stable formal text and Gemini gets only the unfinished suffix', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const raw = 'Click Save, then click Help'
+  const { live, sent, task, goals, controller, final, log } = nativeTurn(t, raw, { continuous: true })
+  const request = Promise.withResolvers()
+  const stages = []
+  task.activity = { request: request.resolve }
+  task.remainingSpeech = async (text) => {
+    stages.push(text)
+    return 'click Help'
+  }
+  task.planSpokenSteps = (text, signal) => {
+    stages.push(text)
+    signal.throwIfAborted()
+    return null
+  }
+  task.matchSpokenPlan = (text) => {
+    stages.push(text)
+    return null
+  }
+  const pending = live.next(task, image, controller.signal)
+  now += 94
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(stages, [])
+  assert(!live.pending)
+  now++
+  await request.promise
+  assert.deepEqual(stages, [raw, 'click Help', 'click Help'])
+  const body = JSON.parse(sent.at(-1).clientContent.turns[0].parts[1].text)
+  assert.equal(body.currentRequest, 'click Help')
+  const click = [{ name: 'click', x: 550, y: 200, review: 'Help' }]
+  live.socket.receive(call(body.turn, click))
+  assert.deepEqual(await pending, click)
+  assert.deepEqual(goals, ['click Help'])
+  final(raw)
+  assert.equal(log.at(-1)[0], 'voice')
+  final(' only if safe')
+  assert.equal(log.at(-1)[0], 'cancel')
+  assert.equal(sent.filter((event) => event.clientContent).length, 1)
+})
+
+test('a revision interrupts asynchronous prefix accounting or local planning without replaying the prefix', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  for (const where of ['prefix', 'steps']) {
+    const { live, task, goals, controller, final, sent } = nativeTurn(t, '点击保存，然后点击设置', {
+      continuous: true,
+    })
+    const entered = Promise.withResolvers()
+    const old = Promise.withResolvers()
+    const next = [{ name: 'click', x: 150, y: 110, review: '帮助' }]
+    task.remainingSpeech = (raw) => {
+      if (raw.endsWith('帮助')) return '点击帮助'
+      if (where === 'steps') return '点击设置'
+      entered.resolve()
+      return old.promise
+    }
+    task.planSpokenSteps = (text, signal) => {
+      if (text === '点击帮助') return next
+      entered.resolve(signal)
+      return old.promise
+    }
+    task.matchSpokenPlan = assert.fail
+    now += 95
+    const pending = live.next(task, image, controller.signal)
+    const signal = await entered.promise
+    final('，改成点击帮助')
+    if (where === 'steps') assert(signal.aborted)
+    now += 95
+    assert.deepEqual(await pending, next)
+    old.resolve(where === 'prefix' ? '点击设置' : done)
+    assert.deepEqual(goals, ['点击帮助'])
+    assert(!sent.some((event) => event.clientContent))
+  }
+})
+
+test('a stopped controller cannot publish an unfinished prefix or send a detached step', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const { live, task, goals, controller, sent } = nativeTurn(t, 'Click Save', { continuous: true })
+  const entered = Promise.withResolvers()
+  const { promise, resolve } = Promise.withResolvers()
+  task.remainingSpeech = () => {
+    entered.resolve()
+    return promise
+  }
+  task.planSpokenSteps = assert.fail
+  now += 95
+  const pending = live.next(task, image, controller.signal)
+  await entered.promise
+  const step = () => live.step({ ...task, goal: 'Click Save' }, image, new AbortController().signal)
+  await assert.rejects(step(), /尚未就绪/)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  resolve('Click Save')
+  await assert.rejects(step(), /尚未就绪/)
+  assert.deepEqual(goals, [])
+  assert(!sent.some((event) => event.clientContent))
+})
+
+test('single native voice gestures exclude unrelated input even without a continuous controller', async (t) => {
+  const click = { name: 'click', x: 100, y: 250 }
+  for (const [text, actions] of [
+    ['Click Save', [click, click]],
+    ['Click Save', [{ name: 'type', text: 'extra' }]],
+    ['Circle Help', [click]],
+  ]) {
+    const { live, task, goals, controller, sent } = nativeTurn(t, text)
+    const pending = live.next(task, image, controller.signal)
+    live.socket.receive(call(live.pending.id, actions))
+    await assert.rejects(pending, /操作与当前语音步骤不符/)
+    assert.deepEqual(goals, [])
+    assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+  }
+})
+
+test('controller proposals still require a unique final OCR label, action validation and guide compliance', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const box = { text: 'Help', x: 160, y: 455 }
+  const click = { name: 'click', label: 'Help', x: 1, y: 2, review: 'Confirm Help' }
+  for (const [labels, guide, candidate, error] of [
+    [[box], false, click],
+    [[box, box], false, click, /多个/],
+    [[box], true, click, /仅标注/],
+    [[box], false, { ...click, x: -1 }, /超出/],
+  ]) {
+    const { live, task, goals, controller, sent } = nativeTurn(t, 'Click Save, then click Help', {
+      continuous: true,
+      localOcr: true,
+      guide,
+    })
+    task.remainingSpeech = () => 'click Help'
+    task.planSpokenSteps = () => [candidate]
+    now += 95
+    const pending = groundedLivePlan(live, task, image, controller.signal, () => labels)
+    if (error) {
+      await assert.rejects(pending, error)
+      assert.deepEqual(goals, [])
+    } else {
+      assert.deepEqual(await pending, [
+        { name: 'click', [ocrTarget]: 'Help', x: 160, y: 455, review: 'Confirm Help' },
+      ])
+      assert.deepEqual(goals, ['click Help'])
+    }
+    assert(!sent.some((event) => event.clientContent))
+  }
+})
+
+test('independent clauses reuse the current socket and each require their own turn and matching gesture', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const { live, task, goals, controller, sent, final } = nativeTurn(t, 'Click Save, then circle Help', {
+    continuous: true,
+  })
+  const signal = controller.signal
+  const ready = Promise.withResolvers()
+  const first = { ...task, goal: 'Click Save', history: [], activity: { request: ready.resolve } }
+  task.planSpokenSteps = (_, active) => live.step(first, image, active)
+  task.matchSpokenPlan = assert.fail
+  const pending = live.next(task, image, signal)
+  now += 94
+  await assert.rejects(live.step(first, image, signal), /尚未就绪/)
+  assert(!live.pending)
+  now++
+  await ready.promise
+  const request = () => JSON.parse(sent.at(-1).clientContent.turns[0].parts[1].text)
+  const initial = request()
+  assert.equal(initial.currentRequest, 'Click Save')
+  assert.match(initial.format, /one click/)
+  const click = { name: 'click', x: 180, y: 700 }
+  live.socket.receive(call(initial.turn, [click]))
+  assert.deepEqual(await pending, [click])
+  assert.deepEqual(goals, ['Click Save, then circle Help'])
+  await assert.rejects(live.step({ ...first, voice: false }, image, signal), /尚未就绪/)
+  await assert.rejects(live.step({ ...first, goal: 'Click Help only if safe' }, image, signal), /明确指定/)
+  const second = live.step({ ...task, goal: 'circle Help', history: [] }, image, signal)
+  const follow = request()
+  assert.notEqual(follow.turn, initial.turn)
+  assert.match(follow.format, /one mark/)
+  live.socket.receive(call(initial.turn, [click]))
+  assert.equal(live.pending.id, follow.turn)
+  const mark = { name: 'mark', x: 20, y: 80, width: 42, height: 30, shape: 'circle', color: 'blue' }
+  live.socket.receive(call(follow.turn, [mark, ...done]))
+  assert.deepEqual(await second, [mark, ...done])
+  assert.equal(sent.filter((event) => event.clientContent).length, 2)
+  final(' only after saving')
+  await assert.rejects(live.step(first, image, signal), /尚未就绪/)
+})
+
+test('active audio and interim-only controls cannot start a step even after a long quiet gap', async (t) => {
+  const { live, feed, interim, sent } = duplex(t, 'fast', true, true)
+  const task = { voice: true, rounds: 1, goal: 'Click Help', config: { incremental: true } }
+  const controller = new AbortController()
+  feed(440, 0.3)
+  interim('Click Help')
+  await assert.rejects(live.step(task, image, controller.signal), /尚未就绪/)
+  feed(400)
+  const pending = live.next(task, image, controller.signal)
+  await assert.rejects(live.step(task, image, controller.signal), /尚未就绪/)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert(!sent.some((event) => event.clientContent))
+})
+
+test('a step rejects extra clicks, mismatched gestures and revisions after dispatch', async (t) => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const click = { name: 'click', x: 100, y: 250 }
+  for (const [command, reply] of [
+    ['Click Save', [click, click]],
+    ['Circle Help', [click]],
+    ['Click Save', null],
+  ]) {
+    const { live, task, goals, sent, controller, final } = nativeTurn(t, command, { continuous: true })
+    const ready = Promise.withResolvers()
+    task.activity = { request: ready.resolve }
+    task.planSpokenSteps = (text, signal) => live.step({ ...task, goal: text }, image, signal)
+    now += 95
+    const pending = live.next(task, image, controller.signal)
+    await ready.promise
+    const id = live.pending.id
+    if (!reply) final(' only after review')
+    live.socket.receive(call(id, reply || [click]))
+    if (reply) await assert.rejects(pending, /操作与当前语音步骤不符/)
+    else assert.match((await pending)[0].text, /变更/)
+    assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+    assert.deepEqual(goals, [])
+    assert.equal(sent.filter((event) => event.clientContent).length, 1)
+  }
+})
+
 test('early vision excludes interim, compound, custom, canvas, OCR, normal and opted-out requests', async (t) => {
   for (const [text, settings] of [
     ['', {}],
@@ -661,6 +1446,38 @@ test('the second observation of a single spoken click accepts only a verificatio
     socket.receive(call(live.pending.id, [click]))
     assert.deepEqual(await pending, [click])
   }
+})
+
+test('a silent Gemini 4 verification expires in six seconds without replaying the click or losing the session', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { live, socket, sent, events } = connect(t)
+  const signal = new AbortController().signal
+  const task = {
+    voice: true,
+    goal: 'Click Settings',
+    rounds: 2,
+    history: [{ name: 'click', x: 110, y: 200 }],
+    config: { desktop: true, incremental: true },
+  }
+  const pending = live.next(task, image, signal)
+  const id = live.pending.id
+  socket.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } })
+  t.mock.timers.tick(5999)
+  assert.equal(live.pending.id, id)
+  t.mock.timers.tick(1)
+  await assert.rejects(pending, /已点击一次，无法确认结果，已阻止后续操作/)
+  assert.equal(live.pending, null)
+  assert.equal(live.ready, true)
+  assert.deepEqual(events, ['ready'])
+  assert.equal(sent.filter((event) => event.clientContent).length, 1)
+  const next = live.next({ goal, config }, image, signal)
+  const fresh = live.pending.id
+  t.mock.timers.tick(6001)
+  socket.receive(call(id))
+  assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status, 'discarded')
+  assert.equal(live.pending.id, fresh)
+  socket.receive(call(fresh))
+  assert.deepEqual(await next, done)
 })
 
 test('only a stable provider transcript can publish a prepared first step, once per utterance', async (t) => {
@@ -834,8 +1651,25 @@ test('a revision while the final OCR read is pending invalidates even a complete
   assert.equal((await result)[0].name, 'done')
 })
 
-test('a late condition revokes the actual review ID for both matched and model-proposed clicks', async (t) => {
-  for (const incremental of [true, false]) {
+test('interim qualifiers during speech can freeze a prefix without replacing the formal transcript', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { live, feed, final, interim, starts, renewals } = continuousFlow(t)
+  feed(250, 0.25)
+  final('Scroll down then click Inbox')
+  interim(' only if I say go')
+  t.mock.timers.tick(170)
+  assert.deepEqual(starts, [])
+  assert.deepEqual(renewals, [])
+  assert(live.speaking)
+  assert.equal(live.utterance.text, 'Scroll down then click Inbox')
+})
+
+test('a late formal or interim condition revokes the actual review ID for matched and model-proposed clicks', async (t) => {
+  for (const [incremental, continuous] of [
+    [true, false],
+    [false, false],
+    [true, true],
+  ]) {
     const review = Promise.withResolvers()
     const request = Promise.withResolvers()
     const performed = []
@@ -862,6 +1696,7 @@ test('a late condition revokes the actual review ID for both matched and model-p
       desktop: true,
       localOcr: true,
       incremental,
+      continuous,
     })
     let pending
     const turns = new SpeechTurns({
@@ -876,7 +1711,7 @@ test('a late condition revokes the actual review ID for both matched and model-p
     })
     const { live, socket } = connect(
       t,
-      {},
+      { speed: 'fast', incremental, continuous },
       {
         bargeIn: () => turns.begin(),
         voice: (turn) => turns.finish(turn, 'Act on the latest request.'),
@@ -888,7 +1723,7 @@ test('a late condition revokes the actual review ID for both matched and model-p
     live.audio(voice)
     live.audio(voice)
     final('Click Save')
-    for (let i = 0; i < 10; i++) live.audio(silence)
+    for (let i = 0; i < 42; i++) live.audio(new Float32Array(160))
     if (!incremental) {
       await request.promise
       socket.receive(call(live.pending.id, [click]))
@@ -898,7 +1733,13 @@ test('a late condition revokes the actual review ID for both matched and model-p
     final('  ')
     final('Click Save')
     assert.equal(session.approval.id, id)
-    final(' only when all fields are filled')
+    if (continuous) {
+      socket.receive({ serverContent: { interimInputTranscription: { text: 'Click Help' } } })
+      assert.equal(session.approval.id, id)
+      assert.equal(live.utterance.committedText, 'Click Save')
+      socket.receive({ serverContent: { interimInputTranscription: { text: ' only if I say go' } } })
+      assert(!live.listening)
+    } else final(' only when all fields are filled')
     assert.equal(session.approval, null)
     assert.equal(session.state.phase, 'idle')
     session.review(id, true)

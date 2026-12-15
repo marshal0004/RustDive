@@ -12,7 +12,10 @@ import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
 import { Session, defaults } from '../src/session.mjs'
-import { snapshot } from './capture.mjs'
+import { snapshot, visualEvidence, compareEvidence, inspectTarget } from './capture.mjs'
+import { VisualStream } from './visual-stream.mjs'
+import { VoiceFlow, supportsFlow } from './voice-flow.mjs'
+import { voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
@@ -20,7 +23,8 @@ import { screenRows, textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
-import { planDeepSeek } from './deepseek-vision.mjs'
+import { indexDeepSeek, planDeepSeek } from './deepseek-vision.mjs'
+import { ControlIndex } from './control-index.mjs'
 import { planValen } from './valen-decision.mjs'
 import { createGoalVerifier, planWithGoalCheck } from './goal-check.mjs'
 import { planAnthropic } from './anthropic.mjs'
@@ -29,8 +33,17 @@ import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 
-const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, shell, systemPreferences } =
-  electron
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  desktopCapturer,
+  globalShortcut,
+  ipcMain,
+  screen,
+  shell,
+  systemPreferences,
+} = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
 const goalVerifier = createGoalVerifier(base)
@@ -130,19 +143,89 @@ function timing(stage, start) {
 // Only a digest crosses the observation boundary. Never cache a previous frame as new evidence.
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 async function observeFrame(task, signal, compact) {
-  return task.observeAfterInput(async () => {
-    const frame = await image(signal, compact)
-    // A cleared canvas preview can survive for one compositor frame. Read
-    // again only on mismatch. Reuse still requires an exact digest match.
-    const draft = !control && currentDraft(task)
-    if (draft?.route === 'vision' && draft.job?.target && draft.job.scene !== digest(frame))
-      return image(signal, compact)
-    return frame
-  }, digest)
+  let after = task.inputAt ?? -Infinity
+  const previous = task.history.at(-1)
+  const checking = task.priorEvidence && previous?.name === 'click'
+  let evidence,
+    relevant = !checking
+  const frame = await task.observeAfterInput(
+    async () => {
+      const frame = await recentImage(signal, compact, after)
+      after = performance.now()
+      // A cleared canvas preview can survive for one compositor frame. Read
+      // again only on mismatch. Reuse still requires an exact digest match.
+      const draft = !control && currentDraft(task)
+      if (draft?.route === 'vision' && draft.job?.target && draft.job.scene !== digest(frame))
+        return image(signal, compact)
+      return frame
+    },
+    digest,
+    (sample) => {
+      if (!checking) return true
+      evidence = visualEvidence(electron.nativeImage, sample)
+      const change = compareEvidence(task.priorEvidence, evidence, previous)
+      relevant = change.relevant
+      task.targetUpdated = change.target
+      return relevant
+    },
+  )
+  if (checking && !relevant) throw Error('未能确认目标变化，请检查屏幕')
+  if (control && task.flow && !task.config.localOcr) {
+    const next = evidence || visualEvidence(electron.nativeImage, frame)
+    if (!next) throw Error('屏幕帧已过期，请重新下令')
+    task.recordEvidence(next)
+  }
+  return frame
 }
 
 const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
 const sampler = new FrameSampler()
+let initialFrame
+const targets = new ControlIndex({
+  focus: focusToken,
+  async capture(signal) {
+    initialFrame = signal
+    try {
+      return await image(signal, true)
+    } finally {
+      if (initialFrame === signal) {
+        initialFrame = null
+        if (!needsFrame()) send('endCapture')
+      }
+    }
+  },
+  describe: (frame) => visualEvidence(electron.nativeImage, frame),
+  read: (frame, signal) =>
+    session.config.mode === 'live'
+      ? live instanceof GeminiLive
+        ? live.indexControls(frame, signal)
+        : []
+      : indexDeepSeek(selectModel(config, 'deepseek'), frame, signal),
+  trace(name, value) {
+    if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', name, Math.round(value))
+  },
+})
+const stream = new VisualStream({
+  capture: image,
+  digest,
+  focus: focusToken,
+  wants: () =>
+    !!(
+      control &&
+      session.config.continuous &&
+      session.state.phase !== 'review' &&
+      ((session.controller && session.task?.flow) || (mic && turns.current && !turns.current.committed)) &&
+      (session.config.mode !== 'live' || needsFrame())
+    ),
+})
+function recentImage(signal, compact = false, after = -Infinity) {
+  return stream.active
+    ? stream.read(signal, { after, maxAge: after === -Infinity ? 110 : 360 })
+    : image(signal, compact)
+}
+function startStream(turn) {
+  if (control && session.config.continuous) stream.start(turn, !session.config.localOcr)
+}
 const fingerprint = (value) => digest(JSON.stringify(value))
 
 // Reuse only a first-turn proposal belonging to this very speech activity.
@@ -175,19 +258,29 @@ function prepareSpeech(turn) {
   // history. Only prelocate in this case, never plan against old history.
   const interrupted = !!session.task
   return new IncrementalPlan({
-    route, settings, timing,
-    focus: () => control ? focusToken() : 'canvas',
+    route,
+    settings,
+    timing,
+    focus: () => (control ? focusToken() : 'canvas'),
     hint: (text) => receiver?.localHint(text, turn),
     stage: (stage) => send('voiceStage', stage),
-    preview: (a) => control ? mark(a) : send('voicePreview', a),
-    async read(signal) {
+    preview: (a) => (control ? mark(a) : send('voicePreview', a)),
+    async read(signal, intent) {
+      if (settings.prelocate && intent && !intent.desired) {
+        const goal = (intent.gesture === 'mark' ? 'Mark ' : 'Click ') + intent.label
+        if (targets.hasCandidate(goal)) {
+          const frame = await recentImage(signal, true)
+          const indexed = targets.matchesFrame(goal, frame)
+          if (indexed || route === 'vision') return { indexed, frame, id: digest(frame) }
+        }
+      }
       if (route === 'gemini' && control && !settings.localOcr) {
         void sendLiveFrame()
         return null
       }
       if (route !== 'vision') return textScene(signal)
       const [frame, controls] = await Promise.all([
-        image(signal, settings.speed === 'fast'),
+        recentImage(signal, settings.speed === 'fast'),
         control ? undefined : request('controls', null, signal),
       ])
       return { frame, id: digest(frame), controls }
@@ -195,13 +288,72 @@ function prepareSpeech(turn) {
     plan(goal, scene, signal, activity) {
       if (interrupted) return null
       const draft = {
-        goal, config: settings, history: [], rounds: 1, memory, activity, voice: true, controls: scene.controls,
+        goal,
+        config: settings,
+        history: [],
+        rounds: 1,
+        memory,
+        activity,
+        voice: true,
+        controls: scene.controls,
       }
       return route === 'text'
         ? textPlan(provider, draft, scene.labels, signal)
         : planDeepSeek(provider, draft, scene.frame, signal)
     },
   })
+}
+
+// A known step is a fresh interpretation of this scene. Coordinates from
+// an earlier click cannot be replayed on a new window or a changed display.
+async function unitPlan(task, frame, signal) {
+  const flow = task.flow
+  const unit = flow.units[flow.index]
+  if (!unit) return [{ name: 'done', text: '已完成' }]
+  if (unit.gesture === 'other') {
+    if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', 'voiceTailStep', flow.index + 1)
+    flow.tail = { goal: unit.goal, offset: task.history.length }
+    return null
+  }
+  if (unit.gesture === 'scroll') return flow.issue(unit, [{ name: 'scroll', dy: unit.dy }])
+  if (!control) {
+    const controls = await request('controls', null, signal)
+    const target = controls[unit.target]
+    if (!target || (unit.desired && controls.selected === unit.target))
+      throw Error('无法确认后续步骤，请重新下令')
+    return flow.issue(
+      unit,
+      [{ name: unit.gesture, x: target.x, y: target.y, width: target.width, height: target.height }],
+      controls,
+    )
+  }
+  const step = { ...task, goal: unit.goal, rounds: 1, history: [] }
+  const indexed = task.config.prelocate && targets.lookup(unit.goal, frame)
+  if (indexed) return flow.issue(unit, [indexed])
+  if (flow.index && task.config.prelocate && targets.hasCandidate(unit.goal)) {
+    // During a repaint, Chromium may still show the previous review marker.
+    // Recheck once against a later frame before paying for another proposal.
+    const after = performance.now()
+    await new Promise((resolve) => setTimeout(resolve, 105))
+    signal.throwIfAborted()
+    frame = await observeFrame({ ...task, inputAt: after }, signal, true)
+    signal.throwIfAborted()
+    const recovered = targets.lookup(unit.goal, frame)
+    if (recovered) {
+      timing('targetRecovered', after)
+      return flow.issue(unit, [recovered])
+    }
+  }
+  let actions
+  if (flow.live && task.config.localOcr) {
+    const labels = await ocr.scan(frame, signal, config.ocrLang)
+    actions = [resolveLabel(unit, labels)]
+  } else if (flow.live) {
+    if (!flow.ended) throw Error('目标已变化，请重新下令')
+    actions = await live.step(step, frame, signal)
+  } else actions = await planDeepSeek(selectModel(config, task.config.modelSlot), step, frame, signal)
+  signal.throwIfAborted()
+  return flow.issue(unit, actions)
 }
 
 const host = {
@@ -213,10 +365,61 @@ const host = {
     const labels = await ocr.scan(await image(signal), signal, config.ocrLang)
     return resolveLabel(command, labels)
   },
+  async recheck(before, a, signal) {
+    mark({ name: 'clearPreview' })
+    // Approval may have been open for minutes. Clear the overlay, acquire
+    // a fresh frame after approval, and fail closed if the target moved.
+    // Do not start a new video stream underneath the approval marker.
+    // A cached compositor frame may still contain our own overlay.
+    session.update('thinking', '正在核对目标…', { checkingTarget: true })
+    for (const ms of [36, 115, 160]) {
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      signal.throwIfAborted()
+      if (session.config.mode === 'live') send('endCapture')
+      const frame = await image(signal, true)
+      signal.throwIfAborted()
+      const current = visualEvidence(electron.nativeImage, frame)
+      if (inspectTarget(before, current, a)) return
+      if (process.env.SKYDIVE_TIMINGS === '1') {
+        const beforeOk = inspectTarget(before, before, a),
+          afterOk = inspectTarget(current, current, a)
+        console.info('timing', 'targetCheck', Number(beforeOk) * 10 + Number(afterOk))
+      }
+    }
+    throw Error('目标已变化，请重新下令')
+  },
   async plan(task, signal) {
+    const flow = task.flow
+    let feedback
+    if (flow) {
+      if (flow.issued)
+        flow.acknowledge(task.history.at(-1), control ? null : await request('controls', null, signal))
+      if (
+        !flow.ended &&
+        flow.index >= flow.ready &&
+        task.priorEvidence &&
+        task.history.at(-1)?.name === 'click'
+      ) {
+        // Verify the click while the user finishes the next clause. A
+        // long pause still requires a fresh frame for the next proposal.
+        const at = performance.now()
+        const [sample] = await Promise.all([observeFrame(task, signal, true), flow.wait(signal)])
+        signal.throwIfAborted()
+        if (performance.now() - at <= 110) feedback = sample
+      } else await flow.wait(signal)
+      if (flow.finalText) task.useGoal(flow.finalText)
+      if (flow.tail) {
+        task = {
+          ...task,
+          goal: flow.tail.goal,
+          history: task.history.slice(flow.tail.offset),
+          rounds: task.rounds - flow.tail.offset,
+        }
+      }
+    }
     const started = performance.now()
-    const previous = !control && task.history.length === 1 && task.history[0].name === 'click'
-      ? currentDraft(task, 2) : null
+    const previous =
+      !control && task.history.length === 1 && task.history[0].name === 'click' ? currentDraft(task, 2) : null
     const provider = selectModel(config, task.config.modelSlot)
     if (task.config.mode === 'vision' && provider.textOnly) {
       const scene = await textScene(signal, task)
@@ -242,9 +445,46 @@ const host = {
       timing('inference', start)
       return actions
     }
-    const frame = await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr)
+    const frame =
+      feedback ?? (await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr))
     timing('capture', started)
     signal.throwIfAborted()
+    // A literal click can be acknowledged locally after actual driver
+    // dispatch and a persistent change at that location. Do not infer a
+    // higher-level outcome (sent, saved, etc.) from a repaint.
+    if (
+      flow?.confirmedSingle &&
+      task.targetUpdated &&
+      task.history.length === 1 &&
+      task.history[0].name === 'click' &&
+      voiceLabel(task.goal)?.gesture === 'click' &&
+      !voiceLabel(task.goal).desired &&
+      !task.config.instructions
+    ) {
+      const started = performance.now()
+      await new Promise((resolve) => setTimeout(resolve, 54))
+      const stable = await recentImage(signal, true, started + 36)
+      signal.throwIfAborted()
+      const point = task.history[0]
+      const second = visualEvidence(electron.nativeImage, stable)
+      if (
+        compareEvidence(task.priorEvidence, second, point).target &&
+        !compareEvidence(visualEvidence(electron.nativeImage, frame), second, point).target
+      ) {
+        timing('targetConfirmed', started)
+        return [{ name: 'done', text: '已单击，目标区域已更新' }]
+      }
+    }
+    if (
+      flow &&
+      !flow.tail &&
+      (!flow.ended || flow.sequence) &&
+      !(flow.live && flow.ended && !flow.finalText)
+    ) {
+      const actions = await unitPlan(task, frame, signal)
+      if (actions) return actions
+      task = { ...task, goal: flow.tail.goal, history: [], rounds: 1 }
+    }
     if (previous?.expected) {
       const confirmed = previous.confirm(task.goal, await request('controls', null, signal))
       signal.throwIfAborted()
@@ -252,11 +492,21 @@ const host = {
     }
     if (task.config.mode === 'live') {
       if (!live?.ready) throw Error('实时连接还未就绪')
-      const input = control ? task : { ...task, controls: geometry }
+      const input = control ? { ...task } : { ...task, controls: geometry }
+      if (flow && flow.ended && !flow.finalText) {
+        input.rounds = 1
+        input.remainingSpeech = (text) => flow.finalize(text)
+        input.planSpokenSteps = (text, active) => {
+          if (flow.sequence) return unitPlan(task, frame, active)
+          const indexed = task.config.prelocate && targets.lookup(text, frame)
+          return indexed ? [indexed] : null
+        }
+      }
       const draft = currentDraft(task)
       // Share the exact final OCR result between matching and click binding.
       let reading
-      const readLabels = (still = frame, active = signal) => (reading ??= ocr.scan(still, active, config.ocrLang))
+      const readLabels = (still = frame, active = signal) =>
+        (reading ??= ocr.scan(still, active, config.ocrLang))
       if (draft && (task.config.localOcr || !control)) {
         input.matchSpokenPlan = async (text, token, matchSignal) => {
           if (token !== turns.current || token?.draft !== draft || !draft.canMatch(text)) return null
@@ -266,11 +516,21 @@ const host = {
           return draft.match(text, scene, matchSignal)
         }
       }
+      if (flow?.tail && task.rounds === 1 && task.config.localOcr) input.voice = false
       if (task.config.liveProvider === 'gemini' && task.config.localOcr)
         return groundedLivePlan(live, input, frame, signal, readLabels)
-      return live.next(input, frame, signal)
+      return flow?.tail && task.rounds === 1
+        ? live.propose(input, frame, signal)
+        : live.next(input, frame, signal)
     }
     const draft = currentDraft(task)
+    if (flow && task.rounds === 1 && task.config.prelocate) {
+      const indexed = targets.lookup(task.goal, frame)
+      if (indexed) {
+        draft?.cancel()
+        return indexed.name === 'mark' ? [indexed, { name: 'done', text: '已标注' }] : [indexed]
+      }
+    }
     if (draft?.route === 'vision') {
       const controls = control ? undefined : await request('controls', null, signal)
       const prepared = await draft.match(task.goal, { id: digest(frame), controls }, signal)
@@ -298,6 +558,7 @@ const host = {
       if (!control) throw Error('桌面控制已退出')
       mark({ name: 'clearPreview' })
       await control.perform(a, cfg, signal, assertFocus)
+      if (stream.active) stream.invalidate()
       timing(a.name, started)
       return
     }
@@ -319,6 +580,7 @@ const host = {
       })
   },
   cancel() {
+    session.task?.flow?.cancel()
     const draft = turns.current?.draft
     if (draft && session.task?.activity === draft.activity) draft.cancel()
     sampler.cancel()
@@ -330,6 +592,8 @@ const host = {
 }
 
 const session = new Session(host, (state) => {
+  if (state.checkingTarget || !['thinking', 'running'].includes(state.phase)) stream.stop()
+  else if (session.task?.flow) startStream(turns.current)
   // Growing the panel before the fresh screenshot would invalidate a valid
   // draft by changing the mask. Only the first planning status stays inline.
   const draft = control && state.phase === 'thinking' && session.task && currentDraft(session.task)
@@ -353,6 +617,26 @@ const preview = new DuplexPreview({
 const turns = new SpeechTurns({
   preview,
   prepare: prepareSpeech,
+  createFlow(turn) {
+    const settings = session.config
+    if (!settings.continuous || !turn.draft) return
+    startStream(turn)
+    return new VoiceFlow({
+      config: settings,
+      focus: () => (control ? focusToken() : 'canvas'),
+      canLocate: (unit) => {
+        const current = stream.peek({ maxAge: 900 })
+        return current && targets.matchesFrame(unit.goal, current.frame)
+      },
+      start(text) {
+        if (turn !== turns.current || !mic || turn.committed) return turn.flow.cancel()
+        turn.draft.cancel()
+        session.submit(text, { voice: true, voiceActivity: turn.draft.activity, flow: turn.flow })
+      },
+      stop: () => session.stop('指令已更改，请核对已执行的步骤'),
+      stage: (value) => send('voiceStage', value),
+    })
+  },
   incomplete: () => session.stop('指令不完整，请补充'),
   timing,
   takeover: () => {
@@ -362,7 +646,12 @@ const turns = new SpeechTurns({
   transcript: (text, final) => send('transcript', { text, final }),
   submit: (text) => {
     const draft = turns.current?.draft
-    const result = session.submit(text, { voice: true, voiceActivity: draft?.activity })
+    const flow = turns.current?.flow
+    const result = session.submit(flow?.finalText || text, {
+      voice: true,
+      voiceActivity: draft?.activity,
+      flow,
+    })
     if (draft && session.task?.activity !== draft.activity) draft.cancel()
     return result
   },
@@ -370,6 +659,9 @@ const turns = new SpeechTurns({
 })
 
 function stopMic() {
+  targets.clear()
+  stream.stop()
+  if (session.task?.flow && session.controller) session.stop()
   if (mic && live instanceof GeminiLive) renewVoice = true
   turns.reset()
   sampler.cancel()
@@ -395,13 +687,15 @@ function closeRealtime() {
 // Physical takeover or a typed command must not be followed by a stale
 // speech commit. Stop a local decoder with queued PCM, even before partial #1.
 function supersedeSpeech() {
+  targets.clear()
+  stream.stop()
   turns.reset()
   sampler.cancel()
   if (!live) {
     if (mic) stopMic()
     return
   }
-  if (mic) live.cancelUtterance()
+  if (mic && live.cancelUtterance() === true) stopMic()
   if (!session.controller) send('endCapture')
 }
 
@@ -545,7 +839,7 @@ function connectRealtime(provider, settings = session.config) {
   const Backend = provider === 'gemini' ? GeminiLive : Live
   const connection = Promise.withResolvers()
   const instance = new Backend(
-    { ...config, speed: settings.speed, incremental: settings.incremental },
+    { ...config, speed: settings.speed, incremental: settings.incremental, continuous: settings.continuous },
     {
       ready: () => {
         if (live !== instance) return
@@ -564,8 +858,14 @@ function connectRealtime(provider, settings = session.config) {
         })
         return turn
       },
-      partial: (text, turn) => {
-        if (live === instance && mic) turns.partial(text, turn)
+      partial: (text, turn, source) => {
+        if (live === instance && mic) turns.partial(text, turn, false, source)
+      },
+      revision: (text, turn) => {
+        if (live === instance && mic && turn === turns.current) turn.flow?.revisionAfterEndpoint(text)
+      },
+      renew: () => {
+        if (live === instance && mic) stopMic()
       },
       voice: (turn) => {
         if (live === instance && mic) turns.finish(turn, 'Act on the most recent spoken request.')
@@ -644,6 +944,14 @@ async function configure(options, notify = true) {
     { ...settings, incremental: options.incremental === true },
     { textOnly },
   )
+  settings.continuous = options.continuous === true && !!supportsFlow(settings)
+  settings.prelocate =
+    options.prelocate === true &&
+    settings.continuous &&
+    settings.desktop &&
+    !settings.guide &&
+    !settings.localOcr
+  if (settings.continuous) settings.fastClicks = settings.countdown = false
   try {
     if (settings.desktop) {
       control = new Control(electron, win, {
@@ -704,7 +1012,11 @@ async function startMic(inStudio = false) {
     }
     if (!live.ready && !(await opening.promise)) return
     if (run !== voiceRun || !live?.ready) return
-    if (live instanceof GeminiLive && (session.config.localOcr || session.config.incremental) && modelFiles(config.voicePath)) {
+    if (
+      live instanceof GeminiLive &&
+      (session.config.localOcr || session.config.incremental) &&
+      modelFiles(config.voicePath)
+    ) {
       // Start loading while the renderer opens the microphone. The
       // optional decoder must never delay connection or the Gemini stream.
       speech.start({ path: config.voicePath, speed: session.config.speed, onText() {} })
@@ -722,7 +1034,9 @@ async function startMic(inStudio = false) {
     speech.start({
       path: config.voicePath,
       speed: session.config.speed,
-      lookahead: session.config.incremental && session.config.modelSlot === 'deepseek',
+      lookahead:
+        session.config.modelSlot === 'deepseek' &&
+        (session.config.continuous ? 'continuous' : session.config.incremental),
       onError() {
         if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
       },
@@ -743,6 +1057,7 @@ async function startMic(inStudio = false) {
   }
   if (run !== voiceRun) return
   mic = true
+  if (session.config.prelocate && !inStudio && !session.controller) void targets.warm()
   return live?.sampleRate ?? (live ? 24000 : 16000)
 }
 
@@ -751,7 +1066,8 @@ function needsFrame() {
     session.config.mode === 'live' &&
     !!live?.ready &&
     session.state.phase !== 'review' &&
-    (!!session.controller || (mic && live.speaking))
+    (!!session.controller ||
+      (mic && (live.speaking || (session.config.prelocate && initialFrame && !initialFrame.aborted))))
   )
 }
 function permissionHandlers() {
@@ -820,7 +1136,12 @@ function register() {
       live.audio(chunk)
       if (turns.current?.hints) speech.push(chunk)
     } else {
-      if (onset?.push(chunk) && session.controller) session.takeOver('正在听你的新指令')
+      if (
+        onset?.push(chunk) &&
+        session.controller &&
+        !(session.task?.flow?.started && !session.task.flow.ended)
+      )
+        session.takeOver('正在听你的新指令')
       speech.push(chunk)
     }
   })
@@ -833,7 +1154,11 @@ function register() {
         case 'doctor':
           return await runDoctor({ systemPreferences, config })
         case 'openSettings':
-          if (process.platform === 'darwin' && typeof data === 'string' && Object.values(MAC_SETTINGS_URLS).includes(data)) {
+          if (
+            process.platform === 'darwin' &&
+            typeof data === 'string' &&
+            Object.values(MAC_SETTINGS_URLS).includes(data)
+          ) {
             await shell.openExternal(data)
           }
           break
@@ -977,8 +1302,13 @@ function sendLiveFrame() {
   const receiver = live
   return sampler.sample({
     focus: focusToken,
-    wants: () => live === receiver && !preview.current?.shown && !turns.current?.draft?.shown && needsFrame() && receiver.wantsFrame(),
-    capture: image,
+    wants: () =>
+      live === receiver &&
+      !preview.current?.shown &&
+      !turns.current?.draft?.shown &&
+      needsFrame() &&
+      receiver.wantsFrame(),
+    capture: (signal) => recentImage(signal),
     deliver: (frame) => receiver.frame(frame),
     fault: () => fault('实时画面不可用'),
   })

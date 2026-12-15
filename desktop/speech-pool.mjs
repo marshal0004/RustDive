@@ -31,7 +31,7 @@ export class SpeechPool {
         })
       }
       Atomics.store(this.active, 0, generation)
-      this.worker.postMessage({ type: 'start', generation, lookahead: lookahead && speed === 'fast' })
+      this.worker.postMessage({ type: 'start', generation, lookahead: speed === 'fast' && lookahead })
     } catch (error) {
       this.fail(this.worker, error)
     }

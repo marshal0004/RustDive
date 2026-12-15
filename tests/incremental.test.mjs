@@ -51,6 +51,21 @@ function setup(t, overrides = {}) {
   return { draft, calls, marks, stages, hints, tick }
 }
 
+test('a verified warm label can give feedback before the endpoint but never authorizes a click', async (t) => {
+  const { draft, calls, marks, stages, tick } = setup(t, {
+    settings: { ...settings, modelSlot: 'deepseek', localOcr: false, continuous: true, prelocate: true },
+    route: 'vision',
+    read: async (_signal, intent) => ({ id: 'scene', indexed: intent.label === 'Sunset' }),
+  })
+  draft.partial('Click Sunset')
+  await tick()
+  assert.equal(stages.at(-1), 'located')
+  draft.seal('Click Sunset')
+  assert.equal(await draft.match('Click Sunset', { id: 'scene' }, signal), null)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(marks, [])
+})
+
 test('single-model speech requires explicit consent and an eligible route', () => {
   assert.equal(singleBrainRoute(settings, { textOnly: true }), 'text')
   assert.equal(singleBrainRoute({ ...settings, modelSlot: 'alternate' }, { textOnly: true }), 'text')

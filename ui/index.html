@@ -128,6 +128,14 @@
       <div id="incrementalBox" hidden>
         <label class="setting" for="incremental">单脑 · 边说边规划<input type="checkbox" id="incremental" autocomplete="off" aria-describedby="incrementalNote"></label>
         <p id="incrementalNote"></p>
+        <div id="continuousBox" hidden>
+          <label class="setting" for="continuous">逐句执行<input type="checkbox" id="continuous" autocomplete="off" aria-describedby="continuousNote"></label>
+          <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。</p>
+          <div id="prelocateBox" hidden>
+            <label class="setting" for="prelocate">提前定位屏幕控件<input type="checkbox" id="prelocate" autocomplete="off" aria-describedby="prelocateNote"></label>
+            <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。</p>
+          </div>
+        </div>
       </div>
       <label class="setting" id="quickBox" for="quick" hidden>本地快捷指令<input type="checkbox" id="quick" checked></label>
       <div class="setting" id="voiceBox" hidden>

@@ -11,7 +11,11 @@ import { voiceIntent } from '../desktop/voice-intent.mjs'
 
 const usage = [
   'node tools/check-single-brain.mjs --audio click-sunset.wav [--baseline] [--env .env --route text|vision|gemini]',
+  '  [--continuous] [--sequence dusk,forest,star]',
   'Use a synthetic "Click Sunset" WAV with trailing silence. Default: local DeepSeek fixture and installed speech pack.',
+  '--continuous enables continuous execution in the practice canvas with vision or gemini. Omit it for the same sequence without continuous execution.',
+  '--sequence lists expected DOM targets in order (sea, dusk, forest, star, reset, title). Multi-step trials require --env.',
+  'steps records each actual DOM click relative to the last audible packet and the interval since the previous click. A negative offset means speech was still in progress.',
   '--baseline keeps the same fast settings and leaves incremental planning off.',
   '--env enables a billable provider test. Text sends the transcript and practice controls. DeepSeek Vision also receives images. Gemini Live receives audio and canvas frames.',
   'ms reports elapsed times from the microphone button. timings reports individual app durations.',
@@ -62,7 +66,13 @@ async function meterAudio({ ipcMain, BrowserWindow }, url) {
     pcm.voicedPackets++
   }
   ipcMain.on('pcm', observe)
-  return async () => {
+  return async (playbackMs = 0) => {
+    // If a model reports done prematurely, keep listening through the end
+    // of the recording. Otherwise the last packet would be truncated.
+    if (playbackMs && events.firstPcm != null) {
+      const remaining = events.firstPcm + playbackMs + 250 - performance.now()
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining))
+    }
     ipcMain.off('pcm', observe)
     const after = await sync()
     const { offset, rtt } = before.rtt < after.rtt ? before : after
@@ -73,10 +83,19 @@ async function meterAudio({ ipcMain, BrowserWindow }, url) {
   }
 }
 
-function addAudioMetrics({ pcm, events }, start) {
+function addAudioMetrics({ pcm, events }, start, clicks, dispatches) {
   report.pcm = pcm
   const ms = report.ms
   for (const [name, time] of Object.entries(events)) ms[name] = time - start
+  report.steps = clicks.map(({ target, time }, i) => ({
+    target,
+    dispatchFromLastVoiceMs:
+      ms.lastVoice != null && dispatches[i] != null ? Math.round(dispatches[i] - ms.lastVoice) : null,
+    fromLastVoiceMs: ms.lastVoice != null ? Math.round(time - ms.lastVoice) : null,
+    intervalMs: i ? Math.round(time - clicks[i - 1].time) : null,
+    beforeSpeechEnd: ms.lastVoice != null ? time < ms.lastVoice : null,
+  }))
+  report.clickedBeforeSpeechEnd = ms.lastVoice != null ? report.steps.some((s) => s.beforeSpeechEnd) : null
   // Subtract before rounding. In particular, no assumed ASR silence window
   // or microphone startup delay contributes to the end-of-speech latency.
   for (const origin of ['firstVoice', 'lastVoice']) {
@@ -180,10 +199,20 @@ async function environment(path, route) {
   return env
 }
 
-async function run({ audio, env, route = 'text', baseline = false }) {
+async function run({ audio, env, route = 'text', baseline = false, continuous = false, sequence = 'dusk' }) {
   check(audio && ['text', 'vision', 'gemini'].includes(route) && (route === 'text' || env), 'arguments')
+  const expected = sequence.split(',').map((key) => key.trim())
+  check(
+    (env || sequence === 'dusk') &&
+      (!continuous || (!baseline && ['vision', 'gemini'].includes(route))) &&
+      expected.every((key) => ['sea', 'dusk', 'forest', 'star', 'reset', 'title'].includes(key)),
+    'arguments',
+  )
   report.route = env ? route : 'mock'
   report.incremental = !baseline
+  report.continuous = continuous
+  report.expected = expected
+  report.completed = false
   report.stage = 'audio fixture'
   const wave = await readFile(audio)
   check(
@@ -233,6 +262,7 @@ async function run({ audio, env, route = 'text', baseline = false }) {
   await $('speed').selectOption('fast')
   check(!(await $('incremental').isChecked()), 'default consent')
   if (!baseline) await $('incremental').check()
+  if (continuous) await $('continuous').check()
   await $('apply').press('Enter')
   await $('settings').waitFor({ state: 'hidden' })
   const { settings } = await boot()
@@ -240,16 +270,25 @@ async function run({ audio, env, route = 'text', baseline = false }) {
   check(
     !settings.desktop &&
       settings.incremental === !baseline &&
+      !!settings.continuous === continuous &&
       !settings.verifyGoal &&
       settings.speed === 'fast',
     'single-model consent',
   )
   check((await page.locator('.poster').getAttribute('data-theme')) === 'sea', 'initial canvas')
+  const playbackMs =
+    continuous || expected.length > 1
+      ? await page.evaluate(async (wav) => {
+          const ctx = new OfflineAudioContext(1, 1, 16000)
+          const data = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0))
+          return (await ctx.decodeAudioData(data.buffer)).duration * 1000
+        }, wave.toString('base64'))
+      : 0
   report.stage = 'PCM clock sync'
   const meter = await app.evaluateHandle(meterAudio, page.url())
   report.stage = 'speech'
   await page.evaluate(() => {
-    const trace = (window.trace = { ms: {}, clicks: 0 })
+    const trace = (window.trace = { ms: {}, hits: [], dispatches: [], doneCount: 0 })
     let start
     const at = (name) => (trace.ms[name] ??= performance.now() - start)
     document.querySelector('#mic').addEventListener(
@@ -263,9 +302,9 @@ async function run({ audio, env, route = 'text', baseline = false }) {
     document.querySelector('#scene').addEventListener(
       'click',
       (event) => {
-        trace.clicks++
-        if (event.target.closest('[data-target]')?.dataset.target !== 'dusk') trace.wrongTarget = true
-        at('click')
+        const time = performance.now() - start
+        trace.ms.click ??= time
+        trace.hits.push({ target: event.target.closest('[data-target]')?.dataset.target ?? null, time })
       },
       true,
     )
@@ -275,13 +314,17 @@ async function run({ audio, env, route = 'text', baseline = false }) {
       if (op === 'voiceStage' && data === 'planning') at('earlyRequest')
       if (op === 'voicePreview' && data.name === 'mark') at('preview')
       if (op === 'request' && data.op === 'perform' && data.value.action.name === 'click') {
-        at('dispatch')
+        const time = performance.now() - start
+        trace.ms.dispatch ??= time
+        trace.dispatches.push(time)
         if (document.querySelector('#ink .preview')) trace.stalePreview = true
       }
       if (op === 'state' && data.phase === 'done') {
         at('done')
+        trace.doneCount++
         trace.requests = data.report?.requests?.length
       }
+      if (op === 'state' && data.phase === 'idle' && data.text) trace.interrupted = 'stopped'
       if (op === 'state' && ['error', 'paused', 'review'].includes(data.phase)) trace.interrupted = data.phase
     })
   })
@@ -290,43 +333,77 @@ async function run({ audio, env, route = 'text', baseline = false }) {
     .waitForFunction(
       () =>
         window.trace.ms.done != null ||
+        window.trace.interrupted ||
         ['error', 'review', 'paused'].includes(document.querySelector('#feedback').dataset.phase),
       null,
-      { timeout: 60000 },
+      { timeout: 60000 * Math.min(expected.length, 3) },
     )
     .then(
       () => true,
       () => false,
     )
-  const { wallStart, start, ...trace } = await page.evaluate(() => window.trace)
-  Object.assign(report, trace)
-  const measurement = await meter.evaluate((stop) => stop())
+  const measurement = await meter.evaluate((stop, duration) => stop(duration), playbackMs)
   await meter.dispose()
-  addAudioMetrics(measurement, start)
+  const { wallStart, start, hits, dispatches, ...trace } = await page.evaluate(() => window.trace)
+  Object.assign(report, trace)
+  report.clicks = hits.length
+  report.wrongTarget = hits.some(({ target }, i) => target !== expected[i])
+  const ordered = hits.every(
+    ({ time }, i) =>
+      dispatches[i] <= time && (!i || hits[i - 1].time <= dispatches[i]) && time <= trace.ms.done,
+  )
+  addAudioMetrics(measurement, start, hits, dispatches)
   const ms = report.ms
   // The localhost fixture records when the POST actually arrives, including
   // in baseline mode where no pre-endpoint planning event is emitted.
   if (firstReceipt != null) ms.fixtureReceived = firstReceipt - wallStart
-  check(finished && ms.done != null, 'speech or planner failed')
-  check(report.pcm.voicedPackets > 0 && Number.isFinite(ms.lastVoice), 'no audible PCM received')
-  check(!report.stalePreview && !report.wrongTarget && report.clicks === 1, 'unexpected canvas action')
   check(
-    ms.endpoint <= ms.dispatch && ms.dispatch <= ms.click && ms.click <= ms.done,
-    'action before endpoint',
+    finished && ms.done != null && report.doneCount === 1 && !report.interrupted,
+    'speech or planner failed',
   )
-  check((await page.locator('.poster').getAttribute('data-theme')) === 'dusk', 'Sunset not selected')
+  check(report.pcm.voicedPackets > 0 && Number.isFinite(ms.lastVoice), 'no audible PCM received')
+  check(
+    !report.stalePreview &&
+      !report.wrongTarget &&
+      hits.length === expected.length &&
+      dispatches.length === hits.length,
+    'unexpected canvas action',
+  )
+  check(
+    ordered &&
+      ms.lastVoice <= ms.done &&
+      ms.endpoint <= ms.done &&
+      (continuous || ms.endpoint <= ms.dispatch),
+    'invalid speech or action order',
+  )
+  let theme = 'sea'
+  let favorite = false
+  for (const target of expected) {
+    if (['sea', 'dusk', 'forest'].includes(target)) theme = target
+    if (target === 'star') favorite = !favorite
+    if (target === 'reset') {
+      theme = 'sea'
+      favorite = false
+    }
+  }
+  check(
+    (await page.locator('.poster').getAttribute('data-theme')) === theme &&
+      (await $('star').getAttribute('aria-pressed')) === String(favorite) &&
+      (await $('feedback').getAttribute('data-phase')) === 'done',
+    'unexpected final canvas state',
+  )
   if (baseline) {
     check(
       ms.preview == null && ms.earlyRequest == null && report.timings.earlyMatch == null,
       'unexpected early plan in baseline',
     )
-  } else if (route !== 'gemini') {
+  } else if (route !== 'gemini' && !continuous && sequence === 'dusk') {
     check(
       ms.firstPartial <= ms.preview && ms.preview <= ms.earlyRequest && ms.earlyRequest < ms.endpoint,
       'missing early plan',
     )
     check(report.timings.earlyMatch != null, 'draft not reused')
-  } else {
+  } else if (route === 'gemini' && !continuous) {
     check(
       ms.earlyRequest == null && (ms.preview == null || ms.preview <= ms.endpoint),
       'unexpected Gemini draft',
@@ -339,6 +416,7 @@ async function run({ audio, env, route = 'text', baseline = false }) {
     )
   if ((await $('mic').getAttribute('aria-pressed')) === 'true') await $('mic').press('Enter')
   report.stage = 'passed'
+  report.completed = true
 }
 
 try {
@@ -346,6 +424,8 @@ try {
     options: {
       audio: { type: 'string' },
       baseline: { type: 'boolean' },
+      continuous: { type: 'boolean' },
+      sequence: { type: 'string' },
       env: { type: 'string' },
       route: { type: 'string' },
       help: { type: 'boolean' },

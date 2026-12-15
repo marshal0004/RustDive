@@ -327,6 +327,66 @@ test('an explicit model wait is not followed by another fixed observation delay'
 })
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+test('continuous approval is bound to fresh evidence until dispatch, including asynchronous takeover', async () => {
+  for (const outcome of ['move', 'takeover', 'deny', 'approve']) {
+    const evidence = Object.freeze({ width: 64 })
+    const gate = Promise.withResolvers()
+    let checks = 0
+    const { session, actions } = harness(
+      {
+        focusToken: () => 2,
+        async plan(task) {
+          await task.observeAfterInput(async () => String(task.rounds), String)
+          if (task.history.length) return [done]
+          task.recordEvidence(evidence)
+          return [click]
+        },
+        async recheck(before, proposal) {
+          checks++
+          assert.equal(before, evidence)
+          assert.equal(proposal.name, 'click')
+          if (outcome === 'move') throw Error('目标已变化')
+          await gate.promise
+        },
+      },
+      { desktop: true, mode: 'vision', speed: 'fast', countdown: false, continuous: true },
+    )
+    const work = session.submit('Click Sunset', { voice: true, flow: {} })
+    await tick()
+    assert.equal(session.state.phase, 'review')
+    const id = session.state.id
+    session.review(id, outcome !== 'deny')
+    await tick()
+    assert.deepEqual(actions, [])
+    if (outcome === 'takeover') session.takeOver()
+    gate.resolve()
+    await work
+    session.review(id, true)
+    assert.equal(checks, outcome === 'deny' ? 0 : 1)
+    assert.equal(actions.length, outcome === 'approve' ? 1 : 0)
+    assert.equal(
+      session.state.phase,
+      { move: 'error', takeover: 'paused', deny: 'idle', approve: 'done' }[outcome],
+    )
+  }
+})
+
+test('after an early prefix the full revised task survives a remaining-goal callback', async () => {
+  const flow = { finalText: 'Click Sunset then click Help' }
+  const { session } = harness(
+    {
+      async plan(task) {
+        task.useGoal(flow.finalText)
+        task.setSpokenGoal('click Help')
+        return [done]
+      },
+    },
+    { mode: 'live', liveProvider: 'gemini', continuous: true },
+  )
+  await session.submit('Click Sunset', { voice: true, flow })
+  assert.equal(session.memory[0].goal, flow.finalText)
+})
+
 test('resume can review the same field edit if takeover preceded its first dispatch', async () => {
   const type = { name: 'type', text: 'sample' }
   const { session, actions } = harness(

@@ -3,8 +3,18 @@ import { cancelled, unfinished } from './voice-intent.mjs'
 // Exactly one utterance may submit a task. A draft can prepare but never submit.
 // Keep its identity after commit so a late withdrawal can stop that same task.
 export class SpeechTurns {
-  constructor({ preview, takeover, transcript, submit, stop, timing, prepare, incomplete }) {
-    Object.assign(this, { preview, takeover, transcript, submit, stop, timing, prepare, incomplete })
+  constructor({ preview, takeover, transcript, submit, stop, timing, prepare, incomplete, createFlow }) {
+    Object.assign(this, {
+      preview,
+      takeover,
+      transcript,
+      submit,
+      stop,
+      timing,
+      prepare,
+      incomplete,
+      createFlow,
+    })
   }
 
   begin(hints) {
@@ -12,6 +22,7 @@ export class SpeechTurns {
     this.takeover()
     const turn = (this.current = { start: performance.now(), committed: false, hints })
     turn.draft = this.prepare?.(turn)
+    turn.flow = this.createFlow?.(turn)
     // Some providers only transcribe after speech ends. An installed local
     // decoder can preview during speech, but can never finalize a cloud turn.
     hints?.start((text) => {
@@ -52,7 +63,7 @@ export class SpeechTurns {
     this.finish(turn, text)
   }
 
-  partial(text, turn, localHint = false) {
+  partial(text, turn, localHint = false, source = 'asr') {
     if (!turn || turn !== this.current || turn.committed) return
     if (!localHint) this.releaseHints(turn)
     if (!turn.heard) {
@@ -60,6 +71,8 @@ export class SpeechTurns {
       turn.heard = true
     }
     this.transcript(text, false)
+    turn.flow?.update(text, localHint ? 'hint' : source)
+    if (turn.flow?.started || turn.flow?.closed) return
     if (turn.draft) turn.draft.partial(text, localHint)
     else this.preview.partial(text)
   }
@@ -72,19 +85,22 @@ export class SpeechTurns {
     this.preview.cancel()
     this.transcript('', true)
     this.timing('speechEndpoint', turn.start)
+    turn.flow?.finish(text)
+    if (turn.flow?.started || turn.flow?.closed) return
     this.submit(text)
   }
 
   cancel(turn) {
     if (!turn || turn !== this.current) return
     this.reset()
-    if (turn.committed) this.stop()
+    if (turn.committed || turn.flow?.started) this.stop()
   }
 
   reset() {
     if (!this.current) return
     clearTimeout(this.current.wait)
     this.releaseHints(this.current)
+    this.current.flow?.cancel()
     this.current.draft?.cancel()
     this.current = null
     this.preview.cancel()

@@ -28,6 +28,33 @@ export function endpointSilence(speed) {
 const rate = 16000
 const padding = new Float32Array(rate * 1.2)
 
+// Keep one encoder stride of very quiet lead-in, independent of the delay
+// between opening the mic and speaking. Preserve the actual consonant onset.
+// This is only used before the first sound. Pauses inside a turn go to the
+// recognizer unchanged, and no synthetic silence contributes to endpointing.
+export class SpeechLead {
+  #tail = new Float32Array(rate * 0.16)
+  #count = 0
+
+  take(samples) {
+    const at = samples.findIndex((sample) => Math.abs(sample) >= 0.003)
+    const quiet = at < 0 ? samples : samples.subarray(0, at)
+    const n = Math.min(quiet.length, this.#tail.length)
+    if (n) {
+      this.#tail.copyWithin(0, n)
+      this.#tail.set(quiet.subarray(quiet.length - n), this.#tail.length - n)
+      this.#count = Math.min(this.#tail.length, this.#count + n)
+    }
+    if (at < 0) return null
+    const onset = new Float32Array(this.#count + samples.length - at)
+    onset.set(this.#tail.subarray(this.#tail.length - this.#count))
+    onset.set(samples.subarray(at), this.#count)
+    this.#tail.fill(0)
+    this.#count = 0
+    return onset
+  }
+}
+
 // Use a disposable stream of the same recognizer to ask what a short,
 // uninterrupted command would mean if speech ended here. Keep microphone
 // samples out of JS history. Only the primary stream may emit a final.
@@ -37,7 +64,7 @@ class ShortCommandHint {
   used = false
   text = ''
 
-  push(decoder, samples, prefix, emit) {
+  push(decoder, samples, prefix, emit, continuous) {
     let energy = 0
     for (const value of samples) energy += value * value
     if (energy >= samples.length * 0.01 ** 2) {
@@ -80,7 +107,10 @@ class ShortCommandHint {
     if (this.used) this.stream = null
     // Real silence must reach Fast's ordinary threshold before flushing the
     // primary decoder's remaining lookahead. No synthetic time counts here.
-    if (this.text && !this.flushed && this.quiet >= rate * endpointSilence('fast')) {
+    // A long phrase can use the primary recognizer's own prefix to flush
+    // acoustic lookahead. It still needs a real pause and its own endpoint.
+    const spoken = continuous && prefix && this.voiced >= rate * 0.24
+    if ((this.text || spoken) && !this.flushed && this.quiet >= rate * endpointSilence('fast')) {
       this.flushed = true
       return true
     }
@@ -110,11 +140,13 @@ export class Speech {
 
   setLookahead(enabled) {
     this.lookahead = this.fast && enabled
+    this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
     this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
   reset() {
     this.stream = this.recognizer.createStream()
+    this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
     this.last = ''
     this.hint = this.lookahead ? new ShortCommandHint() : null
   }
@@ -122,8 +154,11 @@ export class Speech {
   push(samples) {
     if (!samples.length) return
     const { recognizer: decoder, stream } = this
-    stream.acceptWaveform({ sampleRate: 16000, samples })
-    if (this.hint?.push(decoder, samples, this.last, this.onText))
+    const onset = this.lead ? this.lead.take(samples) : samples
+    if (!onset) return
+    this.lead = null
+    stream.acceptWaveform({ sampleRate: rate, samples: onset })
+    if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous'))
       stream.acceptWaveform({ sampleRate: rate, samples: padding })
     while (decoder.isReady(stream)) {
       decoder.decode(stream)

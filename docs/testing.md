@@ -53,6 +53,62 @@ The test requires one click on Sunset, a changed theme and task completion. Use 
 
 Compare `ms.click - ms.endpoint` separately for delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records receipt in `ms.fixtureReceived`. `requests` counts planner calls and excludes the Live media stream. To compare revisions, use the same meter and settings on both. The `--baseline` flag instead turns off incremental planning within the current build. See [replay results](performance.md#last-voiced-packet-to-first-action).
 
+## Continuous voice on a private X11 desktop
+
+This optional [Electron replay](../tools/benchmark-voice-desktop.mjs) sends **real pointer clicks** to a six-button test window. Use a non-root Linux account and a fresh, empty Xvfb display owned by that account. Install the X11 dependencies above and FFmpeg with Flite. Run `npm run voice:install` for DeepSeek Vision. Keep `DEEPSEEK_API_KEY` or `GEMINI_API_KEY` in a private `.env` outside version control.
+
+**Both routes are billable.** DeepSeek receives images and text. Gemini Live receives images and synthetic audio. With `--prelocate`, opening the virtual microphone sends a screenshot of the entire test display before speech. The 5.8 seconds of leading silence allow prelocation to run. The WAV ends with nine seconds of silence.
+
+```sh
+mkdir -p out
+ffmpeg -f lavfi -i "flite=text='Click Sunset then click Forest then click Inbox':voice=rms" \
+  -af 'adelay=5800:all=1,apad=pad_dur=9' -ar 16000 -ac 1 out/steps.wav
+xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
+  xcompmgr -n &
+  SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs \
+    --route vision --env .env --audio out/steps.wav --layout 0 \
+    --sequence Sunset,Forest,Inbox --continuous --prelocate'
+```
+
+Change `--route vision` to `--route gemini` for Gemini Live. Keep the WAV and layout fixed. Omit `--prelocate` to test continuous execution alone. Omit both switches to keep Fast and early planning but wait for the final command. Add `--baseline` to that last run to turn early planning off too.
+
+The script simulates approval separately for each in-order, in-bounds proposal. Only the first two steps may receive approval before the endpoint. Require exit code zero and `completed: true`. Check `steps` for the actual targets, order and intervals, and `duplicateClicks` for repeats. A negative `fromLastVoiceMs.click` means the first trusted click arrived before the last voiced packet (RMS ≥ 0.01). Compare `reviewBeforeSpeechEnd` and `clickedBeforeSpeechEnd` to distinguish a proposal from an actual click. Timings include simulated approval and exclude human reaction time.
+
+For a correction, generate “Click Sunset then click Search actually click Help” and pass `--sequence Sunset,Help`. For the longer request use “Click on the Sunset button then click on the Forest button then click on the Inbox button” and `--sequence Sunset,Forest,Inbox --layout 5`.
+
+To reproduce the [single-click measurements](performance.md#desktop-measurements), replace the sequence argument with `--label Sunset` and the recording with “Click Sunset”. Repeat with Settings, Calendar, Search, Menu and Help. The six positions run from layout 0 through 5. Repeat those layouts with the list rotated left by one, three and four places for 24 trials per provider. Regenerate the WAV for the matching spoken label. Keep misses, timeouts and unapproved trials in the denominator.
+
+For a negative control, append `--displace` to a single-label continuous run. The harness hides the button after validating its location and before accepting the review. The expected result is `blocked: true`, zero clicks and exit code zero. A blocked test has `completed: false` by design.
+
+### Check local ASR alignment
+
+Use the three-click WAV from the previous example with the installed speech pack. This offline check changes only the leading silence. It counts how often the recognizer returns all three target words in order, without printing a transcript. Run it on each revision with the same WAV and model.
+
+```sh
+node --input-type=module <<'JS'
+import { execFileSync } from 'node:child_process'
+import { Speech } from './desktop/speech.mjs'
+const raw = execFileSync('ffmpeg', ['-loglevel','error','-i','out/steps.wav',
+  '-ar','16000','-ac','1','-f','f32le','-'], { maxBuffer: 4000000 })
+const pcm = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
+const first = pcm.findIndex(x => Math.abs(x) > 0.01)
+if (first < 6400) throw Error('Use the clip with leading silence')
+let result, hits = 0
+const asr = new Speech(process.env.SKYDIVE_ASR_DIR, (text, final) => {
+  if (final) result = text
+}, 'fast')
+asr.setLookahead('continuous')
+for (let i = 0; i < 16; i++) {
+  asr.reset()
+  result = ''
+  for (let n = first - 16 * (240 + 10.5 * i); n < pcm.length && !result; n += 160)
+    asr.push(pcm.slice(n, n + 160))
+  if (/sunset.*forest.*inbox/i.test(result)) hits++
+}
+console.log({ hits, trials: 16 })
+JS
+```
+
 ## Gemini Live replay
 
 This optional check sends a synthetic voice command and a JPEG to Google and can incur charges. It does not capture your screen or microphone. It validates a proposed click without executing it. Use a private configuration file containing `GEMINI_API_KEY`. Keep the file out of version control.

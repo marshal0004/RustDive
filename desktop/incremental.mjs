@@ -121,9 +121,16 @@ export class IncrementalPlan {
   async prepare(job, text) {
     if (this.sealed || !this.valid(job)) return null
     const signal = job.controller.signal
-    const observation = await this.read(signal)
+    const observation = await this.read(signal, job.intent)
     if (this.sealed || !this.valid(job) || !observation) return null
     job.scene = observation.id
+    // A warm visual match is feedback only. Avoid painting into the next
+    // screenshot or sending the same label to the model a second time.
+    if (observation.indexed) {
+      this.stage('located')
+      this.timing('earlyTarget', job.start)
+      return null
+    }
     job.target = locate(job.intent, observation)
     if (job.target) {
       const { x, y } = job.target
