@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="https://huggingface.co/spaces/Valen-Team/Open-Skydive?lang=zh"><img src="https://img.shields.io/badge/HF_Space-Open_Skydive-FFD21E?style=flat&amp;logo=huggingface&amp;logoColor=white&amp;labelColor=1E232C" alt="Hugging Face Space: Open Skydive"></a>
   <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/在线试玩-零下载打开-00866F?style=flat&amp;labelColor=1E232C" alt="零下载一键在线试玩"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="最新版本"></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS、Windows、Linux"></a>
@@ -16,7 +17,7 @@
 
 <p align="center"><strong>开源、跨平台的 OpenAI Skydive 替代实现。</strong><br>支持 macOS、Windows 与 Linux，用语音或文字控制桌面并实时画圈标注——内置免 Key 的 Valen-Decision 图标定位与风险门控、中英文离线语音及 MCP 服务。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://valen-team.github.io/open-skydive/demo/"><b>在线试玩</b></a> · <a href="#comparison">特性对比</a> · <a href="#download">下载</a> · <a href="#mcp">MCP 接入</a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; · &nbsp; <a href="https://huggingface.co/spaces/Valen-Team/Open-Skydive?lang=zh"><b>HF Space</b></a> · <a href="https://valen-team.github.io/open-skydive/demo/"><b>在线试玩</b></a> · <a href="#comparison">特性对比</a> · <a href="#download">下载</a> · <a href="#mcp">MCP 接入</a> · <a href="#first-run">快速上手</a> · <a href="docs/getting-started.zh-CN.md">安装后指南</a> · <a href="#privacy">模型与隐私</a> · <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a></p>
 
 <p align="center">
   <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="语音选中上午场，确认点击。报名人数增至 18 人，鼠标接管并暂停保存。"></a>
