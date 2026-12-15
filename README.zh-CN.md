@@ -197,7 +197,7 @@ Codex、Cursor 配置与本机回环桥接（`SKYDIVE_MCP_PORT` / `SKYDIVE_MCP_T
 | 其他模型 ID（Responses） | 指令、近期记录和每次决策时的截图。 |
 | OpenAI Realtime | 发送指令，开启麦克风后持续传输音频，包括静音时段。只有检测到讲话或任务正在进行时才采样画面，等待确认时停止采样。此模式直连 OpenAI，尚未实测在线端点。 |
 
-使用 DeepSeek Flash 文本规划时，可在设置中启用「用 Valen 核对任务结果」。动作改变界面后，Valen 会收到任务目标和当前 OCR 文字或画布状态，并可在规划模型准备下一步时先确认任务完成。Valen 超时或证据不足时，交回规划模型处理。此选项默认关闭。可通过 [`.env.example`](.env.example) 中的环境变量指定 Valen 模型和地址。运行 `npm run test:dual-brain` 可复现[画布演示](docs/testing.md)。
+使用 DeepSeek Flash 文本规划时，包括 `deepseek-v4.1-flash-1017` 等带四位数字后缀的模型，可在设置中启用「用决策模型核对任务结果」。动作改变界面后，核验模型会收到任务目标和当前 OCR 文字或画布状态，并可在规划模型准备下一步时先确认任务完成。核验超时或证据不足时，交回规划模型处理。此选项默认关闭。启用时默认使用 Valen，也可通过 [启动环境](.env.example) 中的 `SKYDIVE_GOAL_DECIDER=jev` 和 `TYPESAFE_API_KEY` 选择 Jev。运行 `npm run test:dual-brain` 可复现[画布演示](docs/testing.md)。
 
 OCR 文字也可能包含敏感信息。请使用可信服务和测试数据，费用及数据留存取决于服务商。X11 输入文字会临时使用剪贴板，并尽量恢复原有纯文本。
 

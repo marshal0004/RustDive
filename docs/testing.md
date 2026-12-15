@@ -72,7 +72,7 @@ ffmpeg -i out/workflows/agenda-raw.mp4 -i out/agenda.wav \
   -c:v copy -c:a aac -b:a 96k -shortest -movflags +faststart out/agenda.mp4
 ```
 
-The **quotes** test requires a configured DeepSeek text provider. It sends cropped OCR labels, the goal and action history and can incur API charges. Use the default `deepseek-v4.1-flash` for this workflow. Any other primary model ID uses screenshots. Set up only the designated test windows on the display.
+The **quotes** test requires a configured DeepSeek text provider. It sends cropped OCR labels, the goal and action history and can incur API charges. Use `deepseek-v4.1-flash` or the same ID followed by a hyphen and four digits, such as `deepseek-v4.1-flash-1017`. Other primary IDs, including eight-digit suffixes, use screenshots. Set up only the designated test windows on the display.
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x900x24" sh -c \

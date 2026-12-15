@@ -15,12 +15,13 @@ import { snapshot } from './capture.mjs'
 import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
-import { practiceControlNames, screenRows, textPlan } from './text-model.mjs'
+import { screenRows, textPlan } from './text-model.mjs'
 import { infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
-import { planValen, planWithValenCheck } from './valen-decision.mjs'
+import { planValen } from './valen-decision.mjs'
+import { createGoalVerifier, planWithGoalCheck } from './goal-check.mjs'
 import { planAnthropic } from './anthropic.mjs'
 import { isLoopbackUrl, planChatVision } from './chat-vision.mjs'
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
@@ -31,7 +32,7 @@ const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, scre
   electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
-const goalVerifier = base.valenUrl ? selectModel(base, 'valen') : null
+const goalVerifier = createGoalVerifier(base)
 let config = base,
   setup,
   installing = false
@@ -161,11 +162,11 @@ const host = {
       let actions
       if (task.config.verifyGoal && goalVerifier) {
         const visibleState = controls
-          ? { theme: practiceControlNames[controls.selected], title: controls.currentTitle, favorite: controls.favorite }
+          ? { theme: controls.themeLabel, title: controls.currentTitle, favorite: controls.favorite }
           : labels?.length
             ? { ocrRows: screenRows(labels).map((row) => row.map(([, text]) => text)) }
             : null
-        actions = await planWithValenCheck({ provider: goalVerifier, task, visibleState, plan, signal })
+        actions = await planWithGoalCheck({ verifier: goalVerifier, task, visibleState, plan, signal })
       } else actions = await plan(signal)
       timing('inference', start)
       return actions
@@ -690,7 +691,7 @@ function capabilities() {
     mode: session.config.mode,
     settings: session.config,
     ...modelMenu(config),
-    goalVerifier: goalVerifier ? { endpoint: goalVerifier.valenUrl.origin } : null,
+    goalVerifier: goalVerifier ? { name: goalVerifier.name, endpoint: goalVerifier.endpoint } : null,
     live: !!config.realtimeKey,
     voice: !!modelFiles(config.voicePath),
     hotkey: shortcut,

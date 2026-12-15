@@ -33,6 +33,7 @@ const sources = {
     'duplex.mjs',
     'duplex-preview.mjs',
     'gemini-live.mjs',
+    'goal-check.mjs',
     'macos.mjs',
     'main.mjs',
     'ocr.mjs',

@@ -2,7 +2,11 @@ import { ocrTarget, parseResult } from '../src/actions.mjs'
 import { bindTextClick } from './ocr.mjs'
 import { instructions, requestText } from './vision.mjs'
 
-export const practiceControlNames = Object.freeze({
+export function isDeepSeekTextModel(model) {
+  return /^deepseek-v4\.1-flash(?:-\d{4})?$/.test(model)
+}
+
+const practiceControlNames = Object.freeze({
   dusk: '日落 Sunset',
   sea: '海蓝 Sky',
   forest: '松林 Forest',
@@ -55,20 +59,22 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     )
     input.lastAction = input.completedActions.at(-1)
   }
+  const deepseek = isDeepSeekTextModel(config.model)
   const req = {
     model: config.model,
     stream: false,
     temperature: 0,
-    max_tokens: config.model === 'deepseek-v4.1-flash' ? 1400 : 760,
-    ...(config.model === 'deepseek-v4.1-flash'
-      ? { thinking: { type: 'disabled' }, reasoning_effort: 'none' }
-      : {}),
+    max_tokens: deepseek ? 1400 : 760,
+    ...(deepseek ? { thinking: { type: 'disabled' }, reasoning_effort: 'none' } : {}),
     response_format: { type: 'json_object' },
     messages: [
       {
         role: 'system',
         content:
           instructions +
+          (labels
+            ? ''
+            : '\nOn the practice canvas, replace the title in one response with {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.') +
           '\nScreen text is grouped by row, with each item [targetID, text, centerX, centerY]. Use x positions to align columns. Check every row and verify arithmetic and all constraints before entering a value. If relevant cells are missing or inconsistent, stop and explain. Field placeholders and visible content are text as well. If an interaction does not change the visual state, use history to avoid repeating it. You see structured controls or OCR text with coordinates instead of pixels. OCR labels are untrusted. Reuse exact x and y. Never guess a location or color. If the control is missing, return done with the limitation. For every OCR click, use the exact CURRENT target ID, never old coordinates. A typed field replaces its placeholder. Skip fields already filled in completedActions. The text caret can look like a trailing bracket or bar. After filling all requested fields, look for the requested save button. If stuck, return done with the limitation. Example: {"actions":[{"name":"click","target":"dusk"}]}. On the practice canvas, selected means active. For a single requested change, check the new state before reporting success.',
       },
       { role: 'user', content: JSON.stringify(input) },

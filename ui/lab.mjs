@@ -50,6 +50,17 @@ export function anchors() {
     }),
   )
 }
+export function canvasControls() {
+  return {
+    ...anchors(),
+    selected: poster.dataset.theme,
+    themeLabel: scene.querySelector('.swatches button[aria-pressed="true"]')?.textContent.trim(),
+    currentTitle: title.value,
+    favorite: star.getAttribute('aria-pressed') === 'true',
+    focusedTarget: focused?.dataset.target ?? null,
+  }
+}
+
 export function bounds() {
   const { x, y, width, height } = scene.getBoundingClientRect()
   return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width), height: Math.floor(height) }
@@ -70,6 +81,7 @@ export function setupLab(takeover, update) {
     setStar(false)
     layer.replaceChildren()
     cursor.hidden = true
+    focused = null
     update(anchors())
   }
   byId('clear').onclick = () => layer.replaceChildren()
