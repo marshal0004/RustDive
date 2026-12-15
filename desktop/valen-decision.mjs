@@ -1,5 +1,13 @@
+import { action, describe } from '../src/actions.mjs'
+
 export const DEFAULT_VALEN_URL = 'https://api.valen-team.workers.dev'
 export const DEFAULT_VALEN_MODEL = 'valen-2b'
+
+const MARK_INTENT =
+  /^(?:(?:圈出|标出|指出|高亮|标注)|(?:circle|mark|highlight|point(?:\s+out)?|show\s+me)\b)/i
+const TYPE_QUOTED =
+  /(?:(?:\b(?:then\s+|and\s+)?(?:type|enter|write)\b|(?:输入|填入|打字))\s*(?:"([^"\u0000-\u001f\u007f]{1,500})"|'([^'\u0000-\u001f\u007f]{1,500})'|“([^”\u0000-\u001f\u007f]{1,500})”|「([^」\u0000-\u001f\u007f]{1,500})」|『([^』\u0000-\u001f\u007f]{1,500})』))/i
+const VALID_GESTURES = new Set(['click', 'doubleClick', 'rightClick'])
 
 export function decisionsUrl(base = DEFAULT_VALEN_URL) {
   const url = new URL(base)
@@ -12,6 +20,39 @@ export function decisionsUrl(base = DEFAULT_VALEN_URL) {
 
 function clamp(n, min, max) {
   return Math.min(max, Math.max(min, n))
+}
+
+function cleanLabel(text) {
+  return String(text || '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .trim()
+    .slice(0, 60)
+}
+
+function validUnit(n) {
+  return Number.isFinite(n) && n >= 0 && n <= 1
+}
+
+function parseBox(ans) {
+  if (!ans || ans.type !== 'bbox') return null
+  if (!Array.isArray(ans.bbox) || ans.bbox.length !== 4 || !Array.isArray(ans.point) || ans.point.length !== 2) {
+    return null
+  }
+  const [x1, y1, x2, y2] = ans.bbox
+  const [px, py] = ans.point
+  if (![x1, y1, x2, y2, px, py].every(validUnit) || x2 <= x1 || y2 <= y1) return null
+  return {
+    x: Math.round(px * 1000),
+    y: Math.round(py * 1000),
+    width: Math.max(24, Math.round((x2 - x1) * 1000)),
+    height: Math.max(24, Math.round((y2 - y1) * 1000)),
+    confidence: Number.isFinite(ans.confidence) ? ans.confidence : 0,
+  }
+}
+
+function extractTypedText(goal) {
+  const m = TYPE_QUOTED.exec(goal)
+  return m ? m[1] || m[2] || m[3] || m[4] || m[5] || '' : ''
 }
 
 export async function askValen({
@@ -90,4 +131,158 @@ export async function locateWithValen({ image, target, ...opts }) {
     point: ans.point,
     confidence: ans.confidence,
   }
+}
+
+async function queryValen(provider, { image, text, questions }, signal, send) {
+  if (!provider?.valenUrl) throw Error('未配置 Valen-Decision 接口地址')
+  const headers = { 'Content-Type': 'application/json' }
+  if (provider.valenKey?.trim()) headers.Authorization = 'Bearer ' + provider.valenKey.trim()
+  const body = {
+    model: provider.model || DEFAULT_VALEN_MODEL,
+    input: [
+      {
+        role: 'user',
+        content: [
+          ...(text ? [{ type: 'input_text', text }] : []),
+          { type: 'input_image', image_url: image },
+        ],
+      },
+    ],
+    questions,
+  }
+  let res, data
+  try {
+    res = await send(String(provider.valenUrl), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+    })
+    if (res.ok) data = await res.json()
+  } catch (e) {
+    signal?.throwIfAborted()
+    throw Error(e.name === 'TimeoutError' ? 'Valen-Decision 30 秒内没有响应' : 'Valen-Decision 连接失败或响应无效')
+  }
+  signal?.throwIfAborted()
+  if (!res.ok) throw Error(`Valen-Decision 请求失败 (HTTP ${res.status})`)
+  if (!Array.isArray(data?.answers)) throw Error('Valen-Decision 返回了无效响应')
+  return data
+}
+
+// Single-pass System One planner:
+// - Round 1: locates bbox, classifies gesture, and scores risk in one /v1/decisions call.
+// - Post-action round: verifies completion via predicate on the new screenshot so Session
+//   never loops or repeats clicks after an action lands.
+export async function planValen(provider, task, image, signal, send = fetch) {
+  signal?.throwIfAborted()
+  if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
+    throw Error('Valen-Decision 截图无效')
+  }
+  const goal = String(task?.goal || '').trim()
+  if (!goal) throw Error('请提供要执行的指令')
+  const record = task?.activity?.request?.()
+
+  if (Array.isArray(task?.history) && task.history.length > 0) {
+    const doneSteps = task.history.map(describe).join('; ')
+    const data = await queryValen(
+      provider,
+      {
+        image,
+        text: `User request: ${goal}\nActions already taken: ${doneSteps}`,
+        questions: [
+          {
+            name: 'completed',
+            type: 'predicate',
+            instructions: `Based on the current screen after executing (${doneSteps}), has the user request "${goal.slice(0, 400)}" succeeded or taken visible effect?`,
+          },
+        ],
+      },
+      signal,
+      send,
+    )
+    record?.(data.usage)
+    const ans = data.answers.find((a) => a?.name === 'completed' && a?.type === 'predicate')
+    const prob = validUnit(ans?.probability) ? ans.probability : 0
+    return [
+      action({
+        name: 'done',
+        text:
+          prob >= 0.5
+            ? `已完成：${describe(task.history.at(-1))}`
+            : '已执行操作，请检查屏幕确认结果',
+      }),
+    ]
+  }
+
+  const extra = task?.config?.instructions ? ` (${String(task.config.instructions).trim()})` : ''
+  const targetInstructions = `${goal}${extra}`.slice(0, 2000)
+  const data = await queryValen(
+    provider,
+    {
+      image,
+      text: `User request: ${goal}`,
+      questions: [
+        { name: 'target', type: 'bbox', instructions: targetInstructions, image: 0 },
+        {
+          name: 'intent',
+          type: 'choice',
+          instructions: `Which single desktop action matches the user request "${goal.slice(0, 400)}"?`,
+          choices: [
+            { value: 'click', description: 'Single-click the target button, link, tab, input or icon' },
+            { value: 'doubleClick', description: 'Double-click the target file, folder or icon' },
+            { value: 'rightClick', description: 'Right-click the target to open a context menu' },
+            { value: 'mark', description: 'Only circle, point out or highlight the target without clicking' },
+            { value: 'done', description: 'The goal is already done or no matching target exists on screen' },
+          ],
+        },
+        {
+          name: 'risky',
+          type: 'predicate',
+          instructions:
+            'Would activating this target send a message, delete data, make a payment, submit a form, grant permissions, or enter credentials?',
+        },
+      ],
+    },
+    signal,
+    send,
+  )
+  record?.(data.usage)
+
+  const box = parseBox(data.answers.find((a) => a?.name === 'target' && a?.type === 'bbox'))
+  const intent = data.answers.find((a) => a?.name === 'intent' && a?.type === 'choice')?.choice
+  const riskyProb = data.answers.find((a) => a?.name === 'risky' && a?.type === 'predicate')?.probability
+  const guideOnly = Boolean(task?.config?.guide) || intent === 'mark' || MARK_INTENT.test(goal)
+
+  if (!box || (!guideOnly && !VALID_GESTURES.has(intent)) || box.confidence < (guideOnly ? 0.12 : 0.15)) {
+    return [action({ name: 'done', text: '未在当前画面找到匹配目标，请换个说法或手动操作' })]
+  }
+
+  const label = cleanLabel(goal)
+  if (guideOnly) {
+    const mark = action({
+      name: 'mark',
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      shape: 'box',
+      color: 'blue',
+      ...(label && { label }),
+    })
+    return [mark, action({ name: 'done', text: describe(mark) })]
+  }
+
+  // Fail closed on missing or malformed risk probability so high-risk clicks never bypass review.
+  const review = !validUnit(riskyProb)
+    ? 'Valen · Risk unknown'
+    : riskyProb >= 0.5
+      ? `Valen · Risk ${Math.round(riskyProb * 100)}%`
+      : undefined
+
+  const primary = action({ name: intent, x: box.x, y: box.y, ...(review && { review }) })
+  const list = [primary]
+  const typed = extractTypedText(goal)
+  if (typed) list.push(action({ name: 'type', text: typed }))
+  return list
 }

@@ -153,14 +153,14 @@ function report(e) {
 
 function modeChoice(settings) {
   if (settings.mode === 'live' && settings.liveProvider === 'gemini') return 'gemini'
-  if (settings.mode === 'vision' && ['alternate', 'deepseek'].includes(settings.modelSlot))
+  if (settings.mode === 'vision' && ['alternate', 'deepseek', 'valen'].includes(settings.modelSlot))
     return settings.modelSlot
   return settings.mode
 }
 
 function visionProfile(choice) {
   if (choice === 'vision') return caps
-  if (choice === 'alternate' || choice === 'deepseek') return caps[choice]
+  if (choice === 'alternate' || choice === 'deepseek' || choice === 'valen') return caps[choice]
 }
 
 function configure(settings) {
@@ -217,8 +217,13 @@ function notice() {
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
   if (model) {
-    const endpoint = mode === 'deepseek' ? model.endpoint : caps.endpoint
-    const recipient = mode === 'deepseek' ? 'DeepSeek (' + endpoint + ')' : endpoint
+    const endpoint = mode === 'deepseek' || mode === 'valen' ? model.endpoint : caps.endpoint
+    const recipient =
+      mode === 'deepseek'
+        ? 'DeepSeek (' + endpoint + ')'
+        : mode === 'valen'
+          ? 'Valen-Decision (' + endpoint + ')'
+          : endpoint
     if (model.textOnly) {
       const data = desktop
         ? en
@@ -283,6 +288,12 @@ function notice() {
         : '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。',
     )
   }
+  if (mode === 'valen')
+    parts.push(
+      en
+        ? 'No API key required on the default endpoint. High-risk clicks (send, delete, pay, credentials) always require approval.'
+        : '默认免费接口无需 API 密钥。发送、删除、付款或凭据等高风险点击始终需要确认。',
+    )
   if (mode === 'gemini' || mode === 'deepseek')
     parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
   if (!$('fastBox').hidden && $('fastClicks').checked)
@@ -584,11 +595,18 @@ function refreshModels() {
   const label = (profile) => (profile.textOnly ? 'OCR · ' : en ? 'Vision · ' : '视觉 · ') + profile.model
   primary.textContent = caps.vision ? label(caps) : t('视觉模型')
   if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
-  for (const provider of ['deepseek', 'gemini']) {
+  for (const provider of ['valen', 'deepseek', 'gemini']) {
     const option = $('mode').querySelector('[value=' + provider + ']')
     option.hidden = option.disabled = !caps[provider]
     if (caps[provider])
-      option.textContent = provider === 'deepseek' ? label(caps.deepseek) : 'Live · ' + caps.gemini.model
+      option.textContent =
+        provider === 'valen'
+          ? 'Valen · ' +
+            caps.valen.model +
+            (caps.valen.endpoint === 'https://api.valen-team.workers.dev' ? (en ? ' (Free)' : '（免费）') : '')
+          : provider === 'deepseek'
+            ? label(caps.deepseek)
+            : 'Live · ' + caps.gemini.model
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
@@ -800,7 +818,7 @@ $('apply').onclick = async () => {
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice === 'gemini' ? 'live' : choice,
-      modelSlot: choice === 'alternate' || choice === 'deepseek' ? choice : 'primary',
+      modelSlot: ['alternate', 'deepseek', 'valen'].includes(choice) ? choice : 'primary',
       liveProvider: choice === 'gemini' ? 'gemini' : 'openai',
       speed: $('speed').value,
       instructions: $('instructions').value,

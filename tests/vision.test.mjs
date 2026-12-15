@@ -72,6 +72,7 @@ test('switching is explicit, uses one endpoint and never changes the default OCR
     model: 'deepseek-v4.1-flash',
     textOnly: true,
     vision: true,
+    valen: { model: 'valen-2b', textOnly: false, endpoint: 'https://api.valen-team.workers.dev' },
     endpoint: 'https://example.invalid',
     alternate: { model: 'gpt-6-luna', textOnly: false },
   })
