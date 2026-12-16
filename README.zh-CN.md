@@ -14,7 +14,14 @@
 
 <p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文控制桌面，也可以打字。语音在本机识别，点击前由你确认。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#download">下载安装</a> · <a href="#first-run">立即体验</a> · <a href="#workflows">实录演示</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#download">下载安装</a> · <a href="#first-run">立即体验</a> · <a href="#product-demo">观看演示</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
+
+<a id="product-demo"></a>
+<p align="center">
+  <a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><img src="docs/media/open-skydive-demo-zh.gif" width="840" alt="一句语音打开 RIPPLE16 的电音模式，一条文字指令更改海报的底色、日期和贴纸"></a>
+  <br><a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><b>▶ 观看 26 秒有声演示</b></a>
+  <br><sub>实录剪辑，配中文字幕。录制时用合成语音下令，由脚本确认操作。海报用文字指令编辑。</sub>
+</p>
 
 <a id="download"></a>
 

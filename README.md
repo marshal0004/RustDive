@@ -14,7 +14,14 @@
 
 <p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#download">Download</a> · <a href="#first-run">Try it</a> · <a href="#workflows">Demos</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#download">Download</a> · <a href="#first-run">Try it</a> · <a href="#product-demo">Watch the demo</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
+
+<a id="product-demo"></a>
+<p align="center">
+  <a href="docs/media/open-skydive-demo-en.mp4?raw=true"><img src="docs/media/open-skydive-demo-en.gif" width="840" alt="A spoken command turns on Rave mode in RIPPLE16, then a typed request changes the color, date and sticker on a poster"></a>
+  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 26-second demo with sound</b></a>
+  <br><sub>Edited recordings with English captions. Voice clips use synthetic commands and automated approvals. The poster uses typed input.</sub>
+</p>
 
 <a id="download"></a>
 
