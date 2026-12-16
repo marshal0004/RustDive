@@ -12,6 +12,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
+<a id="product-demo"></a>
+<p align="center">
+  <a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><img src="docs/media/open-skydive-demo-zh.gif" width="840" alt="Open Skydive 演示预览：Chrome 设置双脑在说话结束前点击、RIPPLE16 打开电音模式、移动鼠标立即接管暂停"></a>
+  <br><a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><b>▶ 观看 80 秒有声演示</b></a>
+  <br><sub>实录剪辑，配中文字幕，涵盖 Chrome 设置双脑、RIPPLE16、Excalidraw、选座改口、LibreOffice Impress、JupyterLab 与鼠标接管。语音片段使用合成口令并由脚本自动确认，海报编辑由脚本提交本地指令。</sub>
+</p>
+
 <p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文控制桌面，也可以打字。语音在本机识别，点击前由你确认。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#first-run">第一次使用</a> · <a href="#download">下载安装</a> · <a href="#build">运行新版</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>

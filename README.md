@@ -12,6 +12,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
+<a id="product-demo"></a>
+<p align="center">
+  <a href="docs/media/open-skydive-demo-en.mp4?raw=true"><img src="docs/media/open-skydive-demo-en.gif" width="840" alt="Open Skydive demo preview: dual-brain click in Chrome Settings before speech ends, Rave mode in RIPPLE16, and mouse takeover pausing an action"></a>
+  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 80-second demo with sound</b></a>
+  <br><sub>Edited recordings with English captions, covering Chrome Settings, RIPPLE16, Excalidraw, Seats, LibreOffice Impress, JupyterLab and mouse takeover. Voice clips use synthetic commands and automated approvals. The poster edit uses scripted local commands.</sub>
+</p>
+
 <p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
