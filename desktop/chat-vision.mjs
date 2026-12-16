@@ -22,14 +22,16 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   if (!['http:', 'https:'].includes(url.protocol)) throw Error('未配置兼容视觉模型地址')
   const key = provider.chatKey?.trim() || ''
   if (!key && !isLoopbackUrl(url)) throw Error('远程视觉模型需要 API 密钥')
+  const model = typeof provider.model === 'string' ? provider.model.trim() : ''
+  if (!model) throw Error('未配置兼容视觉模型名称')
   if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
     throw Error('视觉模型截图无效')
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
-  const shortReview = task.reviewing && isDeepSeekTextModel(provider.model)
+  const shortReview = task.reviewing && isDeepSeekTextModel(model)
   const body = {
-    model: provider.model,
+    model,
     temperature: 0,
     max_tokens: shortReview ? 192 : 1400,
     ...(shortReview && { thinking: { type: 'disabled' } }),

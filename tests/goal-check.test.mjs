@@ -53,6 +53,41 @@ test('Jev receives the goal and evidence with its own credential and can finish 
   assert(pendingPlan.aborted)
 })
 
+test('Jev releases HTTP errors and cannot finish a task with invalid evidence', async () => {
+  const verifier = createGoalVerifier(loadConfig('/missing', {
+    SKYDIVE_GOAL_DECIDER: 'jev',
+    TYPESAFE_API_KEY: 'jev-test-key',
+  }))
+  const signal = new AbortController().signal
+  const task = { goal: 'Click Save', canVerifyGoal: () => true }
+  const visibleState = { screen: 'home' }
+  let cancelled = 0
+  const failure = () => new Response(new ReadableStream({
+    cancel() {
+      cancelled++
+      throw Error('connection closed')
+    },
+  }), { status: 503 })
+  await assert.rejects(verifier.decide({ goal: task.goal, visibleState }, signal, failure), /HTTP 503/)
+  assert.equal(cancelled, 1)
+
+  const fallback = [{ name: 'click', x: 100, y: 100 }]
+  for (const send of [
+    failure,
+    () => new Response('invalid-json'),
+    () => Response.json({ answers: { goal_status: {
+      type: 'choice', choice: 'complete', probabilities: { complete: '0.99' },
+    } } }),
+  ]) {
+    const actions = await planWithGoalCheck({
+      verifier, task, visibleState, signal, send,
+      plan: () => new Promise((resolve) => setImmediate(() => resolve(fallback))),
+    })
+    assert.deepEqual(actions, fallback)
+  }
+  assert.equal(cancelled, 2)
+})
+
 test('a late complete result cannot finish an aborted task', async () => {
   const controller = new AbortController()
   const planner = Promise.withResolvers()

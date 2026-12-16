@@ -9,9 +9,21 @@ import { ANTHROPIC_URL, planAnthropic } from '../desktop/anthropic.mjs'
 
 const IMAGE = 'data:image/jpeg;base64,AAAA'
 
+test('Chat rejects a missing model before sending a screenshot', async () => {
+  let sent = false
+  for (const model of [undefined, '  ', 123]) {
+    await assert.rejects(
+      planChatVision({ chatUrl: 'http://localhost/v1/chat/completions', model },
+        { config: {} }, IMAGE, new AbortController().signal, async () => { sent = true }),
+      /模型名称/,
+    )
+  }
+  assert.equal(sent, false)
+})
+
 test('Chat visual fallback only requests one independent target and can resolve its canvas ID', async () => {
   const actions = await planChatVision(
-    { chatUrl: 'http://localhost/v1/chat/completions', model: 'deepseek-v4.1-flash-1017' },
+    { chatUrl: 'http://localhost/v1/chat/completions', model: ' deepseek-v4.1-flash-1017 ' },
     {
       goal: 'Mark the title field', reviewing: true,
       controls: { title: { x: 300, y: 400 } },
@@ -20,7 +32,8 @@ test('Chat visual fallback only requests one independent target and can resolve 
     IMAGE,
     new AbortController().signal,
     async (_url, init) => {
-      const { max_tokens, messages, stream, thinking } = JSON.parse(init.body)
+      const { model, max_tokens, messages, stream, thinking } = JSON.parse(init.body)
+      assert.equal(model, 'deepseek-v4.1-flash-1017')
       assert.ok(max_tokens < 256)
       assert.deepEqual(thinking, { type: 'disabled' })
       assert.equal(stream, undefined)
