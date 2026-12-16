@@ -117,7 +117,9 @@ export function numberRegions(pixels, width, height, outline = false) {
 
 export function landmarks(nativeImage, frame, outline = false) {
   const source = nativeImage.createFromDataURL(frame)
+  if (source.isEmpty?.()) return null
   const { width, height } = source.getSize()
+  if (width < 1 || height < 1) return null
   const pixels = source.toBitmap({ scaleFactor: 1 })
   const points = numberRegions(pixels, width, height, outline)
   if (points.length < 2) return null

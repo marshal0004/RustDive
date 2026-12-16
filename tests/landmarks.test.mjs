@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { numberRegions } from '../desktop/landmarks.mjs'
+import { landmarks, numberRegions } from '../desktop/landmarks.mjs'
 import { indexDeepSeek, planDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { visualReviewer } from '../desktop/native-route.mjs'
 
@@ -99,4 +99,23 @@ test('prelocation maps only known IDs and ignores injected provider coordinates'
     { image, points: task.landmarks },
   )
   assert.deepEqual(list, [{ label: 'Reports', x: 424, y: 612 }, { label: 'News' }])
+})
+
+test('landmarks returns null for empty or zero-sized frames without reading bitmap', () => {
+  let bitmapCalls = 0
+  const empty = landmarks(
+    {
+      createFromDataURL: () => ({
+        isEmpty: () => true,
+        getSize: () => ({ width: 0, height: 0 }),
+        toBitmap: () => {
+          bitmapCalls++
+          return Buffer.alloc(0)
+        },
+      }),
+    },
+    'data:image/jpeg;base64,',
+  )
+  assert.equal(empty, null)
+  assert.equal(bitmapCalls, 0)
 })
