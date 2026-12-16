@@ -290,8 +290,13 @@ export class Session {
 
   holdVoiceInput() {
     if (!this.controller || !this.task) return
+    this.task.voiceEpoch = (this.task.voiceEpoch ?? 0) + 1
     const release = new AbortController()
-    const hold = (this.voiceHold = { task: this.task, signal: release.signal })
+    const previous = this.voiceHold
+    const hold = (this.voiceHold = { task: this.task, signal: release.signal, wake: () => release.abort() })
+    // A replacement hold must wake waiters on the previous signal so they
+    // follow the new owner instead of waiting on a retired speech segment.
+    previous?.wake()
     return () => {
       if (this.voiceHold === hold) this.voiceHold = null
       release.abort()
@@ -577,27 +582,42 @@ export class Session {
         } else if (crossCheck) await verifyTarget()
         signal.throwIfAborted()
         if (review || crossCheck) task.reviewer = null
-        if (cfg.fastDecision && isInput(a)) await this.waitForVoiceInput(task, signal)
-        if (task.flow?.hold) await task.flow.wait(signal, true)
-        if (cfg.fastDecision && !task.local && isInput(a)) {
-          assertFocus()
-          const current = await this.host.revalidatePlan(a, task, signal)
-          signal.throwIfAborted()
+        const guarded = cfg.fastDecision && isInput(a)
+        let epoch
+        if (guarded) {
+          let current
+          // A hold can start AND end while the verifier is looking at a
+          // screenshot. Re-read after release before trusting that target.
+          do {
+            await this.waitForVoiceInput(task, signal)
+            if (task.flow?.hold) await task.flow.wait(signal, true)
+            signal.throwIfAborted()
+            epoch = task.voiceEpoch
+            assertFocus()
+            current = task.local || (await this.host.revalidatePlan(a, task, signal))
+            signal.throwIfAborted()
+          } while (epoch !== task.voiceEpoch || this.voiceHold?.task === task)
           if (!current) {
             if (task.flow) throw Error('界面已变化，请重新下令')
             task.pending = []
             continue
           }
         } else if (review && task.evidence && clicks.has(a.name)) {
+          if (task.flow?.hold) await task.flow.wait(signal, true)
           assertFocus()
           await this.host.recheck?.(task.evidence, a, signal)
           signal.throwIfAborted()
         }
         this.update('running', describe(a), { kind: a.name })
-        if (cfg.fastDecision && isInput(a)) await this.waitForVoiceInput(task, signal)
         if (task.flow?.hold) await task.flow.wait(signal, true)
         signal.throwIfAborted()
-        assertFocus()
+        const assertDispatch = () => {
+          signal.throwIfAborted()
+          if (guarded && (epoch !== task.voiceEpoch || this.voiceHold?.task === task))
+            throw Error('指令未确认，已暂停操作')
+          assertFocus()
+        }
+        assertDispatch()
         // A takeover can discard an unapproved plan. Count the batch only at its first dispatch.
         if (signature !== undefined) {
           task.repeatedBatch = task.previousBatch === signature
@@ -607,7 +627,7 @@ export class Session {
         task.inputInFlight = isInput(a) ? a.name : null
         task.pending.shift()
         if (a.name === 'wait') await delay(a.ms, signal)
-        else await this.host.perform(a, cfg, signal, assertFocus)
+        else await this.host.perform(a, cfg, signal, assertDispatch)
         signal.throwIfAborted()
         if (!task.local && task.inputInFlight) {
           task.before = task.frame

@@ -1,4 +1,5 @@
-import { parseResult } from '../src/actions.mjs'
+import { parseResult, visibleOnly } from '../src/actions.mjs'
+import { readCompletion } from './action-stream.mjs'
 import { instructions, requestText } from './vision.mjs'
 import { enforceVerification, verifyOnly, verifyPrompt, voiceDraft, voiceIntent } from './voice-intent.mjs'
 
@@ -79,6 +80,38 @@ export async function indexDeepSeek(config, image, signal, send = fetch, map) {
   return requestImage(config, { config: {}, landmarks: map?.points }, map?.image ?? image, signal, send, true)
 }
 
+// Apply identical approval rules to temporary candidates and the final plan.
+function voiceReview(task, candidate) {
+  if (
+    candidate.name === 'click' &&
+    !candidate.review &&
+    task.voice &&
+    task.rounds === 1 &&
+    task.config.desktop &&
+    task.config.incremental
+  ) {
+    const label = voiceIntent(task.goal)?.label
+    candidate.review = label ? 'Voice · ' + label : '请核对语音指令的点击位置。'
+  }
+}
+
+// A rejected request has no generated plan. Never retry a partial response,
+// a generic provider failure or a network error (the outcome is unknown).
+async function rejectsStream(response, signal) {
+  if (![400, 422].includes(response.status)) return false
+  try {
+    const { error } = await readCompletion(response, signal)
+    const reason = String(error?.message ?? '')
+    return (
+      (error?.param === 'stream' && error?.code === 'unsupported_parameter') ||
+      (/\bstream(?:ing)?\b/i.test(reason) && /unsupported|not supported|does not support/i.test(reason))
+    )
+  } catch {
+    signal.throwIfAborted()
+    return false
+  }
+}
+
 async function requestImage(config, task, image, signal, send, indexing) {
   signal.throwIfAborted()
   const key = config.deepseekKey?.trim()
@@ -104,20 +137,45 @@ async function requestImage(config, task, image, signal, send, indexing) {
       },
     ],
   }
-  const record = task.activity?.request()
-  let res, data
-  try {
-    res = await send('https://api.deepseek.com/chat/completions', {
+  const streaming =
+    task.config.speed === 'fast' &&
+    typeof task.onStreamAction === 'function' &&
+    !indexing &&
+    !task.landmarks &&
+    !task.reviewing &&
+    !task.unit &&
+    !verifying
+  const notify = (candidate, index) => {
+    if (task.config.guide && !visibleOnly.has(candidate.name)) throw Error('仅标注模式下不能操作界面')
+    voiceReview(task, candidate)
+    task.onStreamAction(candidate, index)
+  }
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(indexing ? 4800 : 45000)])
+  let res, data, record
+  const request = (stream) => {
+    deadline.throwIfAborted()
+    record = task.activity?.request()
+    return send('https://api.deepseek.com/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify(body),
+      body: JSON.stringify(stream ? { ...body, stream: true } : body),
       redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(indexing ? 4800 : 45000)]),
+      signal: deadline,
     })
-    if (res.ok) data = await res.json()
+  }
+  try {
+    res = await request(streaming)
+    if (streaming && !res.ok && (await rejectsStream(res, deadline))) {
+      record?.()
+      res = await request(false)
+    }
+    if (res.ok) data = streaming ? await readCompletion(res, deadline, notify) : await res.json()
+    else res.body?.cancel().catch(() => {})
   } catch (e) {
     signal.throwIfAborted()
-    throw Error(e.name === 'TimeoutError' ? 'DeepSeek 45 秒内没有响应' : 'DeepSeek 连接失败或响应无效')
+    throw Error(
+      deadline.aborted || e?.name === 'TimeoutError' ? 'DeepSeek 请求超时' : 'DeepSeek 连接失败或响应无效',
+    )
   }
   signal.throwIfAborted()
   if (!res.ok) throw Error('DeepSeek 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
@@ -132,12 +190,6 @@ async function requestImage(config, task, image, signal, send, indexing) {
   const actions = parseResult(text)
   // The normal path also handles unrecognized ASR and discarded drafts.
   // It must never give a less certain click a countdown or a review bypass.
-  if (task.voice && task.rounds === 1 && task.config.desktop && task.config.incremental) {
-    const label = voiceIntent(task.goal)?.label
-    for (const action of actions) {
-      if (action.name === 'click' && !action.review)
-        action.review = label ? 'Voice · ' + label : '请核对语音指令的点击位置。'
-    }
-  }
+  for (const candidate of actions) voiceReview(task, candidate)
   return verifying ? enforceVerification(actions) : actions
 }

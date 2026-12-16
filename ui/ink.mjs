@@ -79,7 +79,12 @@ export function ink(layer, a, lifetime = 12000) {
     }
     box.append(close)
   }
-  if (layer.children.length >= 32) layer.firstElementChild.remove()
+  // A withdrawn streaming preview must not evict a confirmed annotation.
+  if (layer.children.length >= 32) {
+    if (a.preview) return
+    const oldest = layer.querySelector('.preview') || layer.firstElementChild
+    oldest.remove()
+  }
   layer.append(box)
   if (a.label) {
     const label = box.querySelector('span')

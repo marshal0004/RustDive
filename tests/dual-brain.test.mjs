@@ -171,3 +171,33 @@ test('background speech releases a pending action without replacing its task', a
   await Promise.all([routed, task])
   assert.deepEqual(performed, ['enter'])
 })
+
+test('a new utterance during pointer travel blocks mouse-down on the old approval', async () => {
+  let moved = false, pressed = false
+  const session = new Session({
+    focusToken: () => 'window-a',
+    plan(task) {
+      task.setReviewer(() => {})
+      return [click]
+    },
+    assessAction: (a) => ({ ...a, review: 'Confirm' }),
+    revalidatePlan: () => true,
+    perform(_action, _config, _signal, assertFocus) {
+      moved = true
+      const release = session.holdVoiceInput()
+      try {
+        assertFocus()
+        pressed = true
+      } finally {
+        release()
+      }
+    },
+  }, (state) => {
+    if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
+  })
+  session.config = { ...defaults, mode: 'vision', brain: 'dual', fastDecision: true, desktop: true, quick: false }
+  await session.submit('Open a draft')
+  assert.equal(moved, true)
+  assert.equal(pressed, false)
+  assert.equal(session.state.phase, 'error')
+})

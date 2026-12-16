@@ -8,10 +8,12 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 2. **Early planning.** The [incremental planner](../desktop/incremental.mjs) can send a stable transcript fragment with a current screenshot before the speaker stops. Each turn owns its own draft. A changed instruction, scene or foreground window can invalidate it. A discarded request may still incur charges. Microphone audio stays local.
 3. **Early execution.** A draft cannot click. The [step controller](../desktop/voice-flow.mjs) can release a clearly delimited prefix while the next instruction is being spoken. The final step waits for the recognizer's final result. Every desktop click needs manual approval in continuous mode.
 4. **Dual verification.** For a model-driven click, [Dual](../desktop/native-route.mjs) sends the current frame to the same model with the same credential, withholding the proposed point. For an explicit spoken click both requests can start in parallel. For a general task the second call starts alongside approval once there is a click proposal. Numbered targets require the same center. For continuous coordinates the second point must be within 24 horizontal and 18 vertical units of the proposal on 0–1000 axes. A 4.5-second timeout or an inconclusive result blocks the click. Two calls to the same model can agree on the wrong location. Local shortcuts bypass this model check and retain the desktop approval rules.
-5. **Takeover.** A new utterance invalidates pending actions from the old turn. Stop or Esc also mutes the microphone. A correction cannot undo an input already delivered to the desktop.
+5. **Takeover.** In decision mode, sustained voice activity can hold an old approval before the first transcript arrives. A new utterance transfers the hold to the classifier. A background verdict releases it. A missing verdict or stalled recognizer can pause work. The driver rechecks any target validated across a hold and blocks a mouse-down interrupted in flight. A correction cannot undo input already delivered.
 6. **Feedback.** The planner observes each interaction. A click and one field edit may stay together while the window remains unchanged. After input, observation starts immediately, with retries after 50 and 150 ms if needed. An unchanged screen blocks a new input or completion claim. An unrelated animation can still change the image digest.
 
 Set `SKYDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures the parallel check in Dual. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+
+Use `voiceToFirstPartial` and `voiceToHold` for latency from the first audible PCM packet. Audio activity is detected locally at 0.015 RMS for 50 ms, with 200 ms of quiet to rearm. These are detection thresholds. Noise can cause false holds, and ordinary continuation of the active utterance is handled by the semantic gate.
 
 ## Continuous execution
 
@@ -21,6 +23,31 @@ The desktop launch screen enables **Fast**, **Plan as you speak** and **Run each
 2. **Keep an up-to-date view.** The [local sampler](../desktop/visual-stream.mjs) keeps one frame, allows one capture in flight, and backs off from 100 to 800 ms on a static screen. It discards stale frames on input, focus changes or interruption. The local capture rate is independent of the number of model requests. With separate consent, opening the mic sends DeepSeek one screenshot for a read-only list of controls. This can incur charges before speech. Only unique eligible labels qualify. Match the current window and target pixels again within 30 seconds. A miss uses the same model and can take an extra round trip.
 3. **Check the result while hearing the next instruction.** A completed prefix stays in one task history. The app clears its marker and takes a fresh image after approval. A changed, hidden or blank target blocks the click. After dispatch, a local check looks for a change at the target or a broad transition. For intermediate steps, a faint selection outline paired with multiple changed rows also permits a fresh look at the next step. This weaker signal cannot confirm completion. A literal single click with a persistent target repaint can finish locally. A repaint cannot prove that a file was saved or a transaction succeeded. For the practice canvas, the app checks the actual selected state.
 4. **Revise the remaining steps.** “Click Sunset then click Search actually click Help” can replace the unissued last step. Changing an issued step, saying stop, losing focus or taking over can cancel the task. Completed input stays applied.
+
+### Rolling localization and streamed feedback
+
+When a step has been clicked and the expected screen change is visible, the sampler can wake as the next label emerges. A connector can start a single read-only lookup for this step. The speech controller still requires the next verb and a stable prefix, or a final transcript. It checks the exact frame digest, clause, step, window and age before reuse. A stale request can cost an additional model call. Click approval and the fresh target check still apply. The last clause still waits for the speech endpoint.
+
+DeepSeek Fast supports [streamed action feedback](../desktop/action-stream.mjs) for general desktop plans. Complete objects can preview shapes or start an independent target check while later objects arrive. The original task is the only owner of the input driver. A truncated response, changed target or failed revalidation cannot authorize input. Short landmark IDs and independent reviewers keep their compact responses. If a provider explicitly rejects streaming before transmitting a response, the client can retry once with a regular JSON request. It never retries a partially delivered stream. Numbered events can be deduplicated. Unnumbered fragments cannot in general be reordered or deduplicated safely.
+
+With timings enabled, `clauseLead` measures time from the start of a lookup to semantic release. `rollingStart` is relative to the ASR turn. Count `rollingMatch` to measure successful reuse after the first click. `firstStreamAction` measures the arrival of the first validated object from the start of a planning request. It is a preview metric, separate from click and verification.
+
+#### Browser replay, 2026-12-16
+
+[All timing rows](benchmarks/duplex-streaming.json) · [Reproduction](testing.md#voice-control-of-a-separate-chromium-browser)
+
+Six Single trials per version, three per task, using the same synthetic English speech, isolated Linux X11 desktop, DeepSeek Flash and scripted approval. The tasks were TodoMVC filters and Chrome settings navigation. Times are medians in milliseconds. Each duration is computed per trial before taking the median.
+
+| Interval | Main 41af203 | Development build |
+|---|---:|---:|
+| First audible packet to first click | 2,917 | 3,028.5 |
+| Last audible packet to second proposal | 755.5 | 120.5 |
+| Last audible packet to second click | 891 | 249 |
+| Last audible packet to verified third result | 1,949 | 1,396 |
+| First audible packet to verified third result | 6,093 | 5,515 |
+| Total model requests across six trials | 26 | 21 |
+
+Both versions produced all 18 expected trusted clicks in order. The baseline also invoked an unintended independent reviewer in Single, failing the runner's reviewer-count assertion on all six trials. The timing comparison uses verified browser events even on those runs. The development build passed all six checks, reused four second-step lookups, and showed a slower median first click. The comparison includes other local decision-routing changes and network variance. It does not isolate a single optimization. Pilot, Dual and final smoke tests are separate rows in the data. These small samples do not establish tail latency or performance on other platforms.
 
 ### Small controls and early image matching
 

@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
+import { Activity } from '../src/activity.mjs'
+
+const config = { deepseekKey: 'key-must-stay-private' }
+const image = 'data:image/jpeg;base64,AAAA'
+const task = {
+  goal: 'Fill in the field',
+  config: { desktop: true, speed: 'fast', incremental: true },
+  history: [],
+  memory: [],
+  rounds: 1,
+  onStreamAction() {},
+}
+const click = { name: 'click', x: 420, y: 700 }
+const first = '{"actions":[' + JSON.stringify(click)
+const body = first + ']}'
+const headers = { 'Content-Type': 'text/event-stream; charset=utf-8' }
+const run = (send, changes = {}, signal = new AbortController().signal) =>
+  planDeepSeek(config, { ...task, ...changes }, image, signal, send)
+const json = (content = body) => Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+const sse = (text) => new Response(text, { headers })
+const event = (content, finish_reason = null, extra = {}) =>
+  'data: ' +
+  JSON.stringify({
+    id: 'same-request',
+    choices: [{ index: 0, delta: { content }, finish_reason }],
+    ...extra,
+  }) +
+  '\r\n\r\n'
+const done = 'data: [DONE]\r\n\r\n'
+
+function live() {
+  let writer
+  let cancelled = false
+  const response = sse(
+    new ReadableStream({
+      start(controller) {
+        writer = controller
+      },
+      cancel() {
+        cancelled = true
+      },
+    }),
+  )
+  return {
+    response,
+    cancelled: () => cancelled,
+    push(text) {
+      // Delimiters, escape sequences and multi-byte characters can split anywhere.
+      for (const byte of Buffer.from(text)) writer.enqueue(Uint8Array.of(byte))
+    },
+  }
+}
+
+test(
+  'a complete reviewed candidate can start verification before the next action arrives',
+  { timeout: 2500 },
+  async () => {
+    const livePlan = live()
+    const seen = []
+    const firstPreview = Promise.withResolvers()
+    const activity = new Activity()
+    const result = run(
+      (_url, opts) => {
+        const wire = JSON.parse(opts.body)
+        assert.equal(wire.stream, true)
+        assert.equal(wire.thinking.type, 'disabled')
+        assert.doesNotMatch(opts.body, /key-must-stay-private/)
+        return livePlan.response
+      },
+      {
+        voice: true,
+        activity,
+        onStreamAction(candidate, index) {
+          seen.push([index, { ...candidate }])
+          candidate.y = 1
+          firstPreview.resolve()
+        },
+      },
+    )
+    livePlan.push(': keep-alive\r\n\r\n' + event(first.slice(0, -1)))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(seen, [])
+    livePlan.push(event('}'))
+    await firstPreview.promise
+    assert.equal(seen.length, 1)
+    assert.match(seen[0][1].review, /核对/)
+    assert.equal(livePlan.cancelled(), false)
+    const edit = { name: 'type', text: '表格 "示例" } { \\ 11' }
+    const tail = ',' + JSON.stringify(edit) + ']}'
+    const at = tail.indexOf('\\') + 1
+    livePlan.push(event(tail.slice(0, at)) + event(tail.slice(at)))
+    livePlan.push(event(null, 'stop', { usage: { prompt_tokens: 120, completion_tokens: 34 } }) + done)
+    const plan = await result
+    assert.deepEqual(plan, [{ ...click, review: seen[0][1].review }, edit])
+    assert.deepEqual(seen, [
+      [0, plan[0]],
+      [1, plan[1]],
+    ])
+    assert.equal(livePlan.cancelled(), true)
+    assert.deepEqual(activity.report().tokens, { input: 120, output: 34, total: 154 })
+  },
+)
+
+test('a replayed SSE event is ignored, a gap, conflicting replay or switched request stops the plan', async () => {
+  const seen = []
+  const start = 'id: 1\n' + event(first)
+  const tail = 'id: 2\n' + event(']}', 'stop')
+  const plan = await run(() => sse(start + start + tail + done), {
+    onStreamAction(candidate) {
+      seen.push(candidate)
+    },
+  })
+  assert.deepEqual(plan, [click])
+  assert.deepEqual(seen, plan)
+  for (const next of [
+    'id: 1\n' + event(']}', 'stop'),
+    'id: 3\n' + event(']}', 'stop'),
+    event(']}', 'stop', { id: 'different-request' }),
+    event(',' + JSON.stringify({ ...click, review: 'again' }) + ']}', 'stop'),
+  ])
+    await assert.rejects(
+      run(() => sse(start + next + done)),
+      /响应无效/,
+    )
+})
+
+test('stream errors, invalid plans and partial successes cannot become inputs or trigger retries', async () => {
+  const finished = event(body, 'stop')
+  for (const wire of [
+    event(body) + done,
+    finished,
+    finished + finished + done,
+    event(body, 'length') + done,
+    event(first, 'stop') + done,
+    event(body + 'junk', 'stop') + done,
+    event(body.slice(0, -1) + ',"actions":[]}', 'stop') + done,
+    event('{"actions":[{"name":"click","x":2000,"y":1}]}', 'stop') + done,
+    event(JSON.stringify({ actions: [{ name: 'done' }, click] }), 'stop') + done,
+    event(JSON.stringify({ actions: Array(9).fill({ name: 'clear' }) }), 'stop') + done,
+    event(' '.repeat(65537)) + finished + done,
+    'data: {"error":{"message":"key-must-stay-private"}}\n\n',
+    'data: private-frame\n\n',
+    'event: error\n\n' + finished + done,
+    'x'.repeat(2 * 1024 * 1024 + 1),
+  ]) {
+    let requests = 0
+    await assert.rejects(
+      run(() => {
+        requests++
+        return sse(wire)
+      }),
+      (error) => /响应无效/.test(error.message) && !/private/.test(error.message),
+    )
+    assert.equal(requests, 1)
+  }
+})
+
+test(
+  'cancellation stops a pending reader and prevents callbacks from the rest of a received packet',
+  { timeout: 2500 },
+  async () => {
+    for (const pending of [true, false]) {
+      const control = new AbortController()
+      const source = live()
+      let count = 0
+      const result = run(
+        () => source.response,
+        {
+          onStreamAction() {
+            count++
+            control.abort()
+          },
+        },
+        control.signal,
+      )
+      if (pending) {
+        await new Promise((resolve) => setImmediate(resolve))
+        control.abort()
+      } else {
+        source.push(event(first + ',{"name":"key","key":"tab"}]}', 'stop') + done)
+      }
+      await assert.rejects(result, { name: 'AbortError' })
+      assert.equal(source.cancelled(), true)
+      assert.equal(count, pending ? 0 : 1)
+    }
+  },
+)
+
+test('unsupported streaming can fall back once to JSON, but unrelated failures do not retry', async () => {
+  for (const rejection of [false, true]) {
+    const modes = []
+    let previews = 0
+    const plan = await run(
+      (_url, opts) => {
+        modes.push(JSON.parse(opts.body).stream)
+        if (rejection && modes.length === 1)
+          return Response.json({ error: { message: 'stream is not supported' } }, { status: 400 })
+        return json()
+      },
+      {
+        onStreamAction() {
+          previews++
+        },
+      },
+    )
+    assert.deepEqual(modes, rejection ? [true, undefined] : [true])
+    assert.deepEqual(plan, [click])
+    assert.equal(previews, 0)
+  }
+  let attempts = 0
+  await assert.rejects(
+    run(() => {
+      attempts++
+      return Response.json({ error: { message: 'bad frame' } }, { status: 400 })
+    }),
+    /HTTP 400/,
+  )
+  assert.equal(attempts, 1)
+})
+
+test('one-step, reviewer, tag, slow and non-subscribed routes keep ordinary JSON; guide stays read-only', async () => {
+  for (const route of [
+    { unit: true },
+    { reviewing: true },
+    { landmarks: [click], label: 'Help' },
+    { config: { speed: 'normal' } },
+    { onStreamAction: undefined },
+  ]) {
+    await run((_url, opts) => {
+      assert.equal(JSON.parse(opts.body).stream, undefined)
+      return json(route.landmarks ? '{"id":1}' : body)
+    }, route)
+  }
+  let calls = 0
+  await assert.rejects(
+    run(() => sse(event(body, 'stop') + done), {
+      config: { ...task.config, guide: true },
+      onStreamAction() {
+        calls++
+      },
+    }),
+  )
+  assert.equal(calls, 0)
+})
