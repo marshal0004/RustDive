@@ -171,6 +171,7 @@ export function openMac(platform, _display, api = macApi(platform)) {
       }
     },
     sample() {
+      if (closed) throw Error(inputError)
       const pos = screen.getCursorScreenPoint()
       const esc = Boolean(api.pressed(codes.escape))
       const n = api.counter()
@@ -206,13 +207,14 @@ export function openMac(platform, _display, api = macApi(platform)) {
         api.key(code, false, flags)
       }
     },
-    async type(text, signal) {
+    async type(text, signal, assertFocus) {
       const target = foreground()
       // Chunk on Unicode code points, never between surrogate pairs.
       const chars = Array.from(text)
       while (chars.length) {
         signal.throwIfAborted()
         guardFocus(target)
+        assertFocus?.()
         const chunk = chars.splice(0, 10).join('')
         const utf16 = Buffer.from(chunk, 'utf16le')
         try {

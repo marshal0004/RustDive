@@ -80,6 +80,7 @@ test('macOS pointer actions track button state, support right-drag and release o
   driver.close()
   assert.equal(env.closed, 1)
   assert.deepEqual(env.events.at(-1), ['button', 2, 30, 40, 0, 1])
+  assert.throws(() => driver.sample(), /Mac/)
   assert.throws(() => driver.move({ x: 5, y: 5 }))
 })
 
@@ -189,4 +190,20 @@ test('macOS preserves a user key pressed during a synthetic key down/up pair', (
   }
   driver.key('enter')
   assert.equal(driver.sample().typing, true)
+})
+
+test('macOS checks external approval callback before each text batch even when focus stays unchanged', async () => {
+  const { driver, env } = fixture()
+  let revoked = false
+  let checks = 0
+  const assertFocus = () => {
+    checks++
+    if (revoked) throw Error('voice takeover')
+  }
+  const pending = driver.type('1234567890rest', new AbortController().signal, assertFocus)
+  revoked = true
+  await assert.rejects(pending, /voice takeover/)
+  assert.equal(checks, 2)
+  assert.equal(env.events.length, 2)
+  assert.equal(env.events[0][1], '1234567890')
 })
