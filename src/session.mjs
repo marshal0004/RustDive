@@ -420,7 +420,7 @@ export class Session {
           const next =
             quick ??
             (task.local
-              ? planLocal(task.goal, this.host.anchors?.())
+              ? planLocal(task.goal, this.host.anchors?.(), { voice: task.voice })
               : await modelPlan(this.host, task, cfg, this.memory, signal))
           signal.throwIfAborted()
           task.pending = next
