@@ -28,6 +28,7 @@
     "voice:install": "node tools/voice-install.mjs",
     "build:demo": "node tools/build-demo.mjs",
     "package:installer": "node tools/build-installers.mjs",
+    "benchmark:streaming": "node tools/benchmark-streaming.mjs",
     "benchmark:x11": "node tools/benchmark-x11.mjs",
     "benchmark:speech": "node tools/benchmark-speech.mjs",
     "package:linux": "node tools/package-desktop.mjs",

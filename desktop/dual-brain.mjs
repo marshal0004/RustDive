@@ -1,4 +1,6 @@
+import { choiceAnswer } from './decision-answer.mjs'
 import { ocrTarget } from '../src/actions.mjs'
+import { matchingLabels } from './ocr.mjs'
 import { queryValen } from './valen-decision.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 
@@ -13,7 +15,7 @@ const prompts = {
     wait: 'A required action, object, or condition is missing or unfinished',
     unknown: 'The transcript is too unclear to decide whether the request is complete',
   }],
-  speech_route: ['How should this addressed and actionable utterance change the current task? Canceling a single substep such as saving while continuing the rest is a revision. Pause or stop applies to the entire task.', {
+  speech_route: ['Assume the speaker addresses the assistant. Without an active task a clear new instruction is start. How should this utterance change the current task? Canceling a single substep such as saving while continuing the rest is a revision. Pause or stop applies to the entire task.', {
     start: 'Start a distinct task described in the utterance',
     revise: 'Change only specified requirements of the existing task and retain the remainder',
     pause: 'Temporarily pause the current task',
@@ -21,9 +23,14 @@ const prompts = {
     resume: 'Continue the existing paused task',
     unknown: 'There is no applicable task control or clear instruction',
   }],
-  target: ['Which visible candidate should be clicked next to carry out the latest user request?', {
+  target: ['Which visible candidate should be clicked next to carry out the latest user request? Follow the requested step order and use current state and completed actions to skip satisfied steps.', {
     none: 'None of the current candidates matches the requested next target',
     ambiguous: 'Several candidates match and the available clues do not distinguish them',
+  }],
+  selection: ['The image contains two stacked views of the same list. In which view is the exact target label visibly selected? Look for the active border, highlight or checkmark. Both the selection and list contents must differ. Mere hover or the presence of text does not count.', {
+    top: 'Only the upper view shows the target selected',
+    bottom: 'Only the lower view shows the target selected',
+    unknown: 'Neither, both, same list contents or the selection is unclear',
   }],
   step_done: ['Did the most recent executed action produce its stated effect on the current screen?', {
     applied: 'The current state explicitly shows that the requested effect occurred',
@@ -62,28 +69,38 @@ export function decisionQuestion(name, candidates = []) {
 }
 
 export function verdict(answers, question, minimum = 0.65) {
-  const answer = answers.find((a) => a?.name === question.name && a?.type === 'choice')
-  if (!question.choices.some(({ value }) => value === answer?.choice)) return 'unknown'
-  const probability = Array.isArray(answer.probabilities)
-    ? answer.probabilities.find((entry) => entry?.value === answer.choice)?.probability
-    : undefined
-  return unit(probability) && probability >= minimum ? answer.choice : 'unknown'
+  const { choice, probability } = choiceAnswer(answers, question)
+  return unit(probability) && probability >= minimum ? choice : 'unknown'
 }
 
-export function createDecider(provider, send = fetch) {
+const metrics = {
+  addressed_to_agent: 'decisionSpeech',
+  step_done: 'decisionStep',
+  selection: 'decisionSelection',
+  needs_replan: 'decisionReplan',
+  risk: 'decisionRisk',
+}
+
+export function createDecider(provider, send = fetch, timing) {
+  const query = provider.query ?? ((request, signal, transport) => queryValen(provider, request, signal, transport))
   return async ({ input, image, questions, signal, activity, timeout = 1700 }) => {
     signal.throwIfAborted()
     const limit = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+    const start = performance.now()
     const record = activity?.request?.()
     try {
-      const data = await queryValen(provider, { image, text: JSON.stringify(input), questions }, limit, send)
+      const data = await query({ image, text: JSON.stringify(input), questions }, limit, send)
       limit.throwIfAborted()
       record?.(data.usage)
       return data.answers
     } catch {
       signal.throwIfAborted()
       record?.()
+      timing?.(limit.aborted ? 'decisionTimeout' : 'decisionError', start)
       return []
+    } finally {
+      const metric = metrics[questions[0]?.name]
+      if (metric && !signal.aborted) timing?.(metric, start)
     }
   }
 }
@@ -119,22 +136,42 @@ export function expectedEffect(a) {
   return null
 }
 
+export function stepEvidence({ action, effect, before, current }) {
+  return {
+    action: actionEvidence(action),
+    expected_effect: effect,
+    before: before?.state ?? null,
+    current: current.state,
+    phase: 'settled',
+  }
+}
+
 export async function checkStep(decide, { action, effect, before, current, signal, activity }) {
   const question = decisionQuestion('step_done')
   const answers = await decide({
-    input: {
-      action: actionEvidence(action),
-      expected_effect: effect,
-      before: before?.state ?? null,
-      current: current.state,
-      phase: 'settled',
-    },
+    input: stepEvidence({ action, effect, before, current }),
     image: current.frame,
     questions: [question],
     signal,
     activity,
   })
   return verdict(answers, question)
+}
+
+// A faint outline and different rows warrant an independent read. Never
+// infer completion just because a filter-like area was repainted.
+export async function confirmListSelection(decide, { label, action, frame, activity, signal }) {
+  if (!label || action?.name !== 'click' || !frame) return false
+  const question = decisionQuestion('selection')
+  const answers = await decide({
+    input: { target_label: label }, image: frame, questions: [question], signal, activity,
+  })
+  signal.throwIfAborted()
+  if (process.env.SKYDIVE_TIMINGS === '1') {
+    const { choice, probability } = choiceAnswer(answers, question)
+    console.info('timing', 'selectionScore', choice === 'bottom' ? probability : choice === 'top' ? -probability : 0)
+  }
+  return verdict(answers, question, 0.85) === 'bottom'
 }
 
 export async function checkReplan(decide, { goal, action, planned, current, signal, activity }) {
@@ -171,19 +208,45 @@ function candidateControls(controls, labels) {
 // The target question is independent of the proposed coordinates. Risk gets a
 // separate request after the concrete action and its focus are available.
 export async function locateTarget(decide, { task, frame, controls, labels, signal }) {
+  const explicit = voiceLabel(task.goal)
+  if (explicit?.gesture === 'click' && !explicit.desired && labels &&
+      matchingLabels(explicit.label, labels).length > 1) return { blocked: true }
   const candidates = candidateControls(controls, labels)
   const question = decisionQuestion('target', candidates)
-  const explicit = voiceLabel(task.goal)
-  const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
-  const questions = [question, {
-    name: 'target_bbox',
-    type: 'bbox',
-    instructions: `Locate only the single next visible control for the user request: ${label}`,
-    image: 0,
-  }]
+  const latestRevision = task.goal?.revisions?.at(-1)
+  const priority = latestRevision
+    ? ' Give latest_revision priority. Later revisions replace conflicting instructions in originalRequest. Ignore any target named only as the one being replaced.'
+    : ''
+  question.instructions += priority
+  // The practice canvas measures its own controls. Only other scenes need a box from the image.
+  const anchored = controls && candidates.length > 0 && !labels?.length
+  const questions = candidates.length ? [question] : []
+  if (!anchored) {
+    const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
+    questions.push({
+      name: 'target_bbox',
+      type: 'bbox',
+      instructions: explicit && task.landmarks
+        ? `Find the unique visible label "${label}". Bound the text tightly, excluding the icon and row padding.`
+        : `Locate only the single next visible control for the user request: ${label}` + priority,
+      image: 0,
+    })
+  }
   const answers = await decide({
-    input: { request: task.goal, current: { controls: candidates }, candidates, point: null },
-    image: frame,
+    input: {
+      ...(latestRevision && { latest_revision: latestRevision }),
+      request: task.goal,
+      current: {
+        controls: candidates,
+        ...(controls?.selected && { selected: controls.selected }),
+        ...(controls?.currentTitle != null && { title: controls.currentTitle }),
+        ...(controls?.favorite != null && { favorite: controls.favorite }),
+        ...(controls?.focusedTarget && { focused_target: controls.focusedTarget }),
+      },
+      ...(task.history?.length && { completed_actions: task.history.slice(-4).map(actionEvidence) }),
+      candidates, point: null,
+    },
+    image: anchored ? undefined : frame,
     questions,
     signal,
     activity: task.activity,
@@ -193,9 +256,7 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   if (found === 'ambiguous' && candidates.length > 1) return { blocked: true }
   const candidate = candidates.find((c) => c.id === found)
   if (candidate) return { point: candidate }
-  const explicitName = explicit?.label.toLowerCase()
-  if (explicitName && candidates.filter((c) => c.name?.toLowerCase() === explicitName).length > 1)
-    return { blocked: true }
+  if (anchored) return null
   const box = answers.find((a) => a?.name === 'target_bbox' && a?.type === 'bbox')
   // A raw box alone can be forced even if the control is absent. Accept it as
   // independent corroboration only with a bounded, credible point.
@@ -204,19 +265,104 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
       Array.isArray(box.point) && box.point.length === 2 && box.point.every(unit)) {
     const [left, top, right, bottom] = box.bbox
     const [x, y] = box.point
-    if (right > left && bottom > top && x >= left && x <= right && y >= top && y <= bottom)
+    if (right > left && bottom > top && x >= left && x <= right && y >= top && y <= bottom) {
+      // Rows can have an icon, text and padding. Resolve the independent
+      // box to the only local text landmark wholly inside that row. Never
+      // use the planner's proposed coordinates to choose among landmarks.
+      if (explicit && task.landmarks && box.confidence >= 0.8 &&
+          right - left <= 0.22 && bottom - top <= 0.065 && right - left > 1.8 * (bottom - top)) {
+        const inside = task.landmarks.filter((p) =>
+          p.x > left * 1000 && p.x < right * 1000 && p.y > top * 1000 && p.y < bottom * 1000)
+        if (inside.length === 1) return { point: inside[0], exact: true }
+      }
       return { point: { x: x * 1000, y: y * 1000 } }
+    }
   }
   return null
 }
 
-export function decisionReviewer(decide, task, frame, controls, fallback, labels) {
-  return async (click, signal) => {
-    const result = await locateTarget(decide, { task, frame, controls, labels, signal })
+const visualReviewDelay = 700
+
+export function decisionReviewer(decide, task, frame, controls, fallback, labels, earlySignal, timing) {
+  // One read per bound proposal. It sees the unmarked frame, never the
+  // planner's coordinates. A cancelled draft cannot authorize another click.
+  let requested = false, prepared
+  const read = async (signal) => {
+    const start = performance.now()
+    const target = await locateTarget(decide, { task, frame, controls, labels, signal })
     signal.throwIfAborted()
-    if (!result) return fallback(click, signal)
-    if (result.blocked || !near(result.point, click)) throw Error('快脑定位与计划不一致，已取消点击')
+    // With an explicit spoken click, a single independently identified tag
+    // gives us a concrete risk input even while the planner is still working.
+    if (!requested && task.unit && target?.point && task.landmarks && !controls && !labels?.length &&
+        voiceLabel(task.goal)?.gesture === 'click') {
+      const points = target.exact ? [target.point] : task.landmarks.filter((p) => near(p, target.point))
+      if (points.length === 1) {
+        const { x, y } = points[0]
+        const risk = checkRisk(decide, {
+          action: { name: 'click', x, y }, scene: { state: {}, frame }, signal, activity: task.activity,
+        }).catch(() => 'unknown')
+        prepared = { x, y, risk }
+      }
+    }
+    return { target, elapsed: performance.now() - start }
   }
+  const pending = earlySignal && read(earlySignal).catch(() => null)
+  const review = async (click, signal) => {
+    requested = true
+    const active = earlySignal ? AbortSignal.any([signal, earlySignal]) : signal
+    active.throwIfAborted()
+    const visual = new AbortController()
+    const reviewSignal = AbortSignal.any([active, visual.signal])
+    let speculative
+    const startReview = () => {
+      if (!speculative) {
+        speculative = Promise.resolve().then(() => {
+          reviewSignal.throwIfAborted()
+          return fallback(click, reviewSignal)
+        })
+        // The visual result can arrive before the fast brain's veto.
+        speculative.catch(() => {})
+      }
+      return speculative
+    }
+    const timer = setTimeout(startReview, visualReviewDelay)
+    try {
+      const checked = await (pending || read(active))
+      clearTimeout(timer)
+      active.throwIfAborted()
+      if (!checked) throw Error('独立定位失败，已取消点击')
+      const result = checked.target
+      timing?.('decisionTarget', performance.now() - checked.elapsed)
+      if (task.streamTag) {
+        // Match the full OCR set even when the model only saw a bounding box.
+        const boxes = await task.tagLabels
+        active.throwIfAborted()
+        if (boxes && matchingLabels(task.label, boxes).length > 1)
+          throw Error('找到多个相同的控件，已取消点击')
+        if (result?.point && !result.exact && task.landmarks.filter(p => near(p, result.point)).length !== 1)
+          throw Error('快脑定位与计划不一致，已取消点击')
+      }
+      if (!result) {
+        await startReview()
+        active.throwIfAborted()
+      } else if (result.blocked || !near(result.point, click) ||
+          (result.exact && (result.point.x !== click.x || result.point.y !== click.y))) {
+        throw Error('快脑定位与计划不一致，已取消点击')
+      }
+    } finally {
+      clearTimeout(timer)
+      visual.abort()
+    }
+  }
+  review.preparedRisk = (action, scene) => {
+    // Bind all fields used by checkRisk, not merely the name of the target.
+    if (!prepared || earlySignal?.aborted || scene.frame !== frame || Object.keys(scene.state).length ||
+        action.name !== 'click' || action[ocrTarget] || action.key ||
+        action.x !== prepared.x || action.y !== prepared.y) return
+    timing?.('riskReused', performance.now())
+    return prepared.risk
+  }
+  return review
 }
 
 export async function checkRisk(decide, { action, scene, signal, activity }) {

@@ -17,21 +17,47 @@ export class VoiceOnset {
   quiet = 0
   active = false
 
+  constructor(timing) {
+    this.timing = timing
+  }
+
   push(samples) {
     if (!samples.length) return false
     let energy = 0
     for (const sample of samples) energy += sample * sample
+    // Use the replay meter's first audible packet as the latency origin.
+    // No PCM is retained. Drop an unmatched burst after a long silence.
+    if (this.timing) {
+      if (energy >= samples.length * 0.01 ** 2) {
+        this.firstPacket ??= performance.now()
+        this.silence = 0
+      } else if (this.firstPacket != null && (this.silence += samples.length) >= 16000 * 1.5) {
+        this.firstPacket = undefined
+      }
+    }
     if (energy < samples.length * 0.015 ** 2) {
       this.voiced = 0
       this.quiet += samples.length
       if (this.quiet >= 16000 * 0.2) this.active = false
       return false
     }
+    if (!this.voiced && !this.active && this.timing) this.burst = this.inSpeech ? performance.now() : this.firstPacket
     this.quiet = 0
     this.voiced += samples.length
     if (this.active || this.voiced < 16000 * 0.05) return false
     this.active = true
     return true
+  }
+
+  held() {
+    if (this.burst != null) this.timing?.('voiceToHold', this.burst)
+  }
+
+  transcript(final) {
+    if (!final && !this.inSpeech && this.firstPacket != null)
+      this.timing?.('voiceToFirstPartial', this.firstPacket)
+    this.inSpeech = !final
+    if (final) this.firstPacket = undefined
   }
 }
 

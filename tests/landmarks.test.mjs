@@ -38,6 +38,14 @@ test('numbering uses separated patches with horizontal contrast and ignores flat
   ])
   assert.notDeepEqual(pixels, before)
   assert.deepEqual(pixels.subarray(id(0, 45)), before.subarray(id(0, 45)))
+  const outlined = Buffer.from(before)
+  assert.deepEqual(numberRegions(outlined, 200, 100, true), points)
+  for (const start of [30, 150]) {
+    assert.deepEqual([...outlined.subarray(id(start, 44), id(start, 44) + 3)], [176, 0, 110])
+    for (let y = 46; y <= 54; y++)
+      assert.deepEqual(outlined.subarray(id(start, y), id(start + 20, y)),
+        before.subarray(id(start, y), id(start + 20, y)))
+  }
 })
 
 test('a provider may only select one local ID and has no access to the private coordinate map', async () => {

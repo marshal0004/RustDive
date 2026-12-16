@@ -1,5 +1,7 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions } from './vision.mjs'
+import { requestPlan } from './action-stream.mjs'
+import { isDeepSeekTextModel } from './text-model.mjs'
 
 export function isLoopbackUrl(value) {
   try {
@@ -25,12 +27,14 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
+  const shortReview = task.reviewing && isDeepSeekTextModel(provider.model)
   const body = {
     model: provider.model,
     temperature: 0,
-    max_tokens: 1400,
+    max_tokens: shortReview ? 192 : 1400,
+    ...(shortReview && { thinking: { type: 'disabled' } }),
     messages: [
-      { role: 'system', content: instructions },
+      { role: 'system', content: task.reviewing ? reviewerInstructions : instructions },
       {
         role: 'user',
         content: [
@@ -40,28 +44,30 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       },
     ],
   }
-  const record = task?.activity?.request?.()
   const timeout = AbortSignal.timeout(45000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
   let res, data
   try {
-    res = await send(url.toString(), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      redirect: 'error',
-      signal: combined,
-    })
-    if (res.ok) data = await res.json()
+    const request = (options) =>
+      send(url.toString(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...body, ...options }),
+        redirect: 'error',
+        signal: combined,
+      })
+    ;({ res, data } = await requestPlan(task, combined, request, { protocol: 'chat' }))
   } catch (e) {
     signal?.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
   }
   signal?.throwIfAborted()
   if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
-  record?.(data?.usage)
   const choice = data?.choices?.[0]
-  if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason)) {
+  if (
+    choice?.message?.refusal ||
+    (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason))
+  ) {
     throw Error('模型没有完成响应')
   }
   const content = choice?.message?.content
@@ -72,5 +78,5 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         .join('')
     : content
   if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
-  return parseResult(text)
+  return parseResult(text, task.controls)
 }

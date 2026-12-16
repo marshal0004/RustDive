@@ -81,6 +81,7 @@ async function readTarget(plan, task, image, signal) {
         (typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal))
   const read = {
     goal,
+    latestRevision: task.goal?.revisions?.at(-1),
     activity: task.activity,
     history: unit ? [] : task.history.slice(-4),
     memory: [],

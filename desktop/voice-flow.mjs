@@ -3,6 +3,9 @@ import { cancelled, unfinished, voiceDraft, voiceLabel } from './voice-intent.mj
 // A clause must fit the entire grammar. Arbitrary dictation, conditionals,
 // quoted separators and an ambiguous "and" never open the input gate.
 const boundary = /\s*[,，。.]?\s*(?:然后再?|接着|随后|(?:\band\s+)?\bthen\b)\s*[,，]?\s*/iu
+// Punctuation left inside a clause can introduce a qualification or a
+// different addressee ("click Help, John"). Wait for the complete utterance.
+const uncertainContext = (parts) => parts.some((part) => /[,，:：]/u.test(part))
 const unsafe =
   /[「」“”"‘’？?;；\p{C}]|(?:如果|要是|先别|除非|不要|不想|等等|取消|停止|别点|并非|撤回|暂时|等一下|别再|只有|是否|的话|别动|改为|改成|换成|换为|不是)|\b(?:if|whether|unless|except|never|before|wait|without|not|don't|instead|actually|sorry|stop|cancel|until|maybe|ignore|or)\b/iu
 const nextVerb =
@@ -76,6 +79,24 @@ export function splitSpeech(text) {
   return units
 }
 
+// Keep confirmations and state changes on the full-context planner.
+const consequential =
+  /\b(?:yes|ok|accept|agree|continue|discard|destroy|empty|trash|erase|overwrite|replace|save|apply|grant|enable|disable|start|run|uninstall|disconnect|exit|purchase|order|cancel|proceed|allow|deny|reject|block|sign|archive)\b|同意|确认|继续|丢弃|放弃|销毁|清空|回收站|覆盖|替换|保存|应用更改|允许|拒绝|授权|启用|禁用|取消|执行|归档|购买|退出/iu
+
+// Only fully parsed, literal click requests can use frame-local control IDs.
+// Keep open-ended tails, edits, goals and mixed gestures on the full planner.
+export function literalClicks(task) {
+  const { config, goal, history } = task
+  if (task.voice || task.flow || typeof goal !== 'string' || !config.desktop || !config.fastDecision ||
+      config.speed !== 'fast' || config.modelSlot !== 'deepseek' || config.guide || config.instructions ||
+      config.quick === false || history.some(a => a.name !== 'click')) return
+  const units = splitSpeech(goal) ?? [voiceUnit(goal)]
+  if (history.length > units.length || units.some(unit =>
+      unit?.gesture !== 'click' || unit.desired || !unit.label || consequential.test(unit.label) ||
+      /(?: icon|图标)$/i.test(unit.label))) return
+  return units
+}
+
 export function supportsFlow(cfg) {
   return (
     cfg.incremental &&
@@ -98,8 +119,8 @@ export class VoiceFlow {
   closed = false
   started = false
   ended = false
-  constructor({ config, start, stop, stage, focus, canLocate, prepare }) {
-    Object.assign(this, { config, start, stop, stage, focus, canLocate, prepare })
+  constructor({ config, start, stop, stage, focus, canLocate, prepare, prime, timing }) {
+    Object.assign(this, { config, start, stop, stage, focus, canLocate, prepare, prime, timing })
     this.origin = focus()
   }
 
@@ -111,6 +132,9 @@ export class VoiceFlow {
 
   canStart(unit) {
     if (!unit || (this.config.guide && unit.gesture !== 'mark')) return false
+    // A partial addressee decision may only lead to a human-reviewed click.
+    // This applies to every prefix step, including a growing middle clause.
+    if (this.config.fastDecision && (!this.config.desktop || unit.gesture !== 'click')) return false
     if (!this.config.desktop) return !!unit.target && ['click', 'mark'].includes(unit.gesture)
     if (unit.gesture === 'scroll') return this.config.quick !== false
     // The step has a full boundary and a following verb by this point.
@@ -131,47 +155,110 @@ export class VoiceFlow {
     this.wake = null
   }
 
-  // A completed clause followed by a connector is enough to start a
-  // read-only lookup. Dispatch still requires the next verb, stability,
-  // foreground ownership, an identical image and the normal approvals.
-  previewClause(text) {
-    if (!this.prepare || this.started || typeof text !== 'string' || text.length > 480) return
+  // Keep a decision alive as the recognizer extends the second clause.
+  // Any change of the first instruction or a restriction invalidates it.
+  decisionPrefix(text) {
+    if (!this.config.desktop || this.started || this.closed || text.length > 480 || vetoSpeech(text)) return
     const parts = text.split(boundary)
-    const first = parts.length > 1 && !vetoSpeech(text) && voiceUnit(parts[0])
-    if (this.lookup && this.lookup.key !== first?.key) {
-      this.lookup.controller.abort()
-      this.lookup = null
-    }
-    if (this.attempted || first?.gesture !== 'click' || !this.canStart(first) || this.focus() !== this.origin)
+    if (parts.length < 2 || parts.length > 8 || uncertainContext(parts)) return
+    const first = voiceUnit(parts[0])
+    if (first?.gesture === 'click' && this.canStart(first)) return first.goal
+  }
+
+  // A driver ACK alone cannot unlock another lookup. Wait for the
+  // post-click observation, even if the user spoke several steps ahead.
+  observed(after, signal) {
+    if (!this.index || !Number.isFinite(after) || this.closed || this.ended || signal.aborted) return
+    this.observation = { after, signal }
+    this.previewClause(this.partial)
+  }
+
+  discardLookup() {
+    this.lookup?.controller.abort()
+    this.lookup = null
+  }
+
+  // One read-only request per step. Never queue inputs or inherit the
+  // previous step's evidence, even when two labels are identical.
+  previewClause(text) {
+    if (!this.prepare || this.issued || this.planning) return
+    const index = this.index
+    if (index && (!this.observation || this.observation.signal.aborted)) return this.discardLookup()
+    if (typeof text !== 'string' || text.length > 480 || vetoSpeech(text) || this.hold)
+      return this.discardLookup()
+    const parts = text.split(boundary)
+    if (parts.length > 8 || !this.completed.every((u, i) => voiceUnit(parts[i] || '')?.key === u.key))
+      return this.discardLookup()
+    const unit = parts[index] && voiceUnit(parts[index])
+    const sealed = parts.length > index + 1
+    if (this.lookup && (!sealed || this.lookup.key !== unit?.key)) this.discardLookup()
+    // An existing lookup must also retire when focus moves, even if
+    // this step has already spent its one speculative request.
+    if (this.focus() !== this.origin) return this.discardLookup()
+    if (this.attempted === index || this.ready > index || unit?.gesture !== 'click' || !this.canStart(unit))
       return
-    this.attempted = true
+    if (!sealed) {
+      if (index && this.primed !== index) {
+        this.primed = index
+        this.prime?.(this.observation.after)
+      }
+      return
+    }
+    this.attempted = index
     const controller = new AbortController()
     const start = performance.now()
-    const work = this.prepare(first, controller.signal)
-    if (work) this.lookup = { ...work, controller, start, key: first.key }
+    const signal = index ? AbortSignal.any([controller.signal, this.observation.signal]) : controller.signal
+    const entry = { index, controller, signal, start, key: unit.key }
+    this.lookup = entry
+    const attach = (work) => {
+      if (this.lookup !== entry) return
+      if (!work || signal.aborted) return this.discardLookup()
+      Object.assign(entry, work)
+    }
+    try {
+      const work = this.prepare(unit, signal, this.observation?.after)
+      if (work?.then) work.then(attach, () => attach(null))
+      else attach(work)
+    } catch {
+      this.discardLookup()
+    }
   }
 
   claim(unit, hash) {
     const found = this.lookup
     if (!found) return
     if (
+      found.index !== this.index ||
+      found.signal.aborted ||
       found.key !== unit.key ||
+      !found.hash ||
       found.hash !== hash ||
       performance.now() - found.start > 2200 ||
       this.focus() !== this.origin
     ) {
-      found.controller.abort()
-      this.lookup = null
-      return
+      return this.discardLookup()
     }
     this.lookup = null
     this.inflight = found.controller
     return found
   }
 
+  // The visible control changed before dispatch. Keep the spoken units and
+  // acknowledged prefix, discarding only the unexecuted proposal and reads.
+  discardProposal() {
+    this.discardLookup()
+    this.inflight?.abort()
+    this.inflight = null
+    this.issued = null
+    this.expected = null
+    this.planning = null
+    this.observation = null
+  }
+
   cancel() {
-    this.lookup?.controller.abort()
-    this.lookup = null
+    this.discardLookup()
+    this.partial = undefined
+    this.observation = null
     this.inflight?.abort()
     this.closed = true
     clearTimeout(this.timer)
@@ -192,8 +279,12 @@ export class VoiceFlow {
     )
   }
 
-  freeze() {
+  freeze({ discardLookup = false } = {}) {
     clearTimeout(this.timer)
+    if (discardLookup) {
+      this.discardLookup()
+      this.partial = undefined
+    }
     this.key = undefined
     this.ready = this.index
     this.stable = undefined
@@ -201,14 +292,35 @@ export class VoiceFlow {
 
   update(text) {
     if (this.closed || this.ended) return
+    this.partial = text
+    if (this.config.fastDecision && uncertainContext(text.split(boundary))) {
+      this.freeze({ discardLookup: true })
+      if (this.started) this.hold = true
+      return
+    }
     this.previewClause(text)
     const edit = amendSpeech(text)
     if (edit.pending && !cancelled(text) && !vetoSpeech(text.split(correctionMarker)[1] || '')) {
-      if (this.issued || this.planning) return this.reject()
       const prior = splitSpeech(edit.base)
       if (!this.matches(prior)) return this.reject()
+      if (this.issued || this.planning) {
+        // A slow lookup for the first clause can overlap a repair to
+        // the last one. Keep the gate closed until final recognition
+        // confirms both the repair and the identical earlier action.
+        if (!this.config.fastDecision || !prior || this.index >= prior.length - 1)
+          return this.reject()
+        this.awaitRepair = true
+        this.hold = true
+      }
       this.freeze()
       this.stage('revising')
+      return
+    }
+    if (this.awaitRepair) {
+      // A partial "but[ton]" may temporarily make the suffix invalid.
+      // No input can resume before finalize validates the entire request.
+      if (cancelled(text) || !this.matches(edit.text.split(boundary).map(voiceUnit)))
+        return this.reject()
       return
     }
     text = edit.text
@@ -216,7 +328,9 @@ export class VoiceFlow {
     // decision until the next packet disambiguates it. A real restriction,
     // changed prefix or ambiguous endpoint must still cancel the request.
     if (this.started && / but$/i.test(text)) {
-      const preceding = splitSpeech(text.slice(0, -4))
+      // A correction can itself end in the partial word "but[ton]".
+      // Check the amended prefix before deciding that the goal changed.
+      const preceding = splitSpeech(amendSpeech(text.slice(0, -4)).text)
       if (preceding && this.matches(preceding)) {
         if (!this.issued && !this.planning) return this.freeze()
         this.hold = true
@@ -274,10 +388,8 @@ export class VoiceFlow {
     if (this.closed) return
     this.ended = true
     this.hold = false
-    if (!this.started && this.lookup && splitSpeech(text)?.[0]?.key !== this.lookup.key) {
-      this.lookup.controller.abort()
-      this.lookup = null
-    }
+    this.partial = undefined
+    if (this.lookup && splitSpeech(text)?.[this.index]?.key !== this.lookup.key) this.discardLookup()
     if (!this.index && !this.issued && this.focus() !== this.origin) {
       this.reject()
       if (!this.started) this.stop()
@@ -296,7 +408,7 @@ export class VoiceFlow {
   finalize(text) {
     if (this.closed) throw changed()
     const edit = amendSpeech(text)
-    if (edit.pending) throw changed()
+    if (edit.pending || (this.awaitRepair && !edit.revised)) throw changed()
     if (edit.revised) {
       this.stage('revising')
       text = edit.text
@@ -356,6 +468,17 @@ export class VoiceFlow {
       this.planning = this.units[this.index]
       if (!this.planning || this.focus() !== this.origin) throw changed()
     }
+    if (this.lookup) this.timing?.('clauseLead', this.lookup.start)
+  }
+
+  async issueWhenReady(unit, actions, signal, controls) {
+    // A lookup can finish after the ASR endpoint froze the prefix but
+    // before the final decision. Never turn this short hold into a failure
+    // or release an action for a clause that has subsequently changed.
+    if (this.hold || (!this.ended && this.index >= this.ready)) await this.wait(signal)
+    signal.throwIfAborted()
+    if (this.planning && this.origin !== this.focus()) throw changed()
+    return this.issue(unit, actions, controls)
   }
 
   issue(unit, actions, controls) {
@@ -388,6 +511,9 @@ export class VoiceFlow {
       throw Error('未能确认目标变化，请检查屏幕')
     this.expected = null
     this.completed.push(this.issued)
+    this.discardLookup()
+    this.observation = null
+    this.inflight = null
     this.index++
     this.issued = null
   }

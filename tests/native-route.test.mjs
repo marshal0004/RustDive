@@ -119,7 +119,7 @@ test('every native planner sends an image to only the selected endpoint with its
       assert(cfg.incremental && cfg.continuous && !cfg.localOcr)
       const provider = selectModel(config, cfg.modelSlot)
       const run = nativePlanner(cfg.modelSlot, provider)
-      const [result] = await run({ ...task, config: cfg }, image, signal)
+      const [result] = await run({ ...task, config: cfg, onStreamAction() {} }, image, signal)
       assert.equal(result.name, 'done')
       assert.equal(requests.length, 1)
       const sent = requests.pop()
@@ -127,13 +127,14 @@ test('every native planner sends an image to only the selected endpoint with its
       assert.equal(sent.headers.get('authorization'), slot === 'anthropic' ? null : 'Bearer ' + credential)
       assert.equal(sent.headers.get('x-api-key'), slot === 'anthropic' ? credential : null)
       assert.equal(sent.body.model, provider.model)
+      assert.equal(sent.body.stream, slot !== 'valen' ? true : undefined)
       assert.match(JSON.stringify(sent.body), /QUJDRA==/)
       assert.doesNotMatch(JSON.stringify(sent.body), /key-(proxy|deepseek|anthropic|chat|valen)/)
     }
   }
 })
 
-test('a DeepSeek reviewer requests only a fast independent mark, without forwarding the proposed point', async (t) => {
+test('a DeepSeek reviewer uses a buffered independent mark, without forwarding the proposed point', async (t) => {
   let payload
   t.mock.method(globalThis, 'fetch', async (_url, request) => {
     payload = JSON.parse(request.body)
@@ -141,8 +142,9 @@ test('a DeepSeek reviewer requests only a fast independent mark, without forward
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
   })
   const planner = nativePlanner('deepseek', selectModel(config, 'deepseek'))
-  const check = visualReviewer(planner, task, image, signal)
+  const check = visualReviewer(planner, { ...task, config: { ...desktop, brain: 'dual' } }, image, signal)
   await check(click, signal)
+  assert.equal(payload.stream, undefined)
   assert.equal(payload.thinking.type, 'disabled')
   assert(payload.max_tokens < 256)
   const [prompt, frame] = payload.messages.at(-1).content
@@ -266,4 +268,15 @@ test('an aborted consumer cannot use an early or deferred response, even if the 
   }
   const cancelled = visualReviewer(async () => [mark], task, image, signal)
   await assert.rejects(cancelled(click, AbortSignal.abort()), { name: 'AbortError' })
+})
+
+test('an independent reviewer can distinguish the latest correction from the original target', async () => {
+  const goal = { originalRequest: 'Choose Sky', revisions: ['Select Forest', 'Use Sunset instead'] }
+  const review = visualReviewer(async (request) => {
+    assert.equal(request.latestRevision, goal.revisions.at(-1))
+    assert.equal(request.reviewing, true)
+    assert.equal(request.onStreamAction, undefined)
+    return [mark]
+  }, { ...task, goal, onStreamAction() {} }, image)
+  await review(click, signal)
 })

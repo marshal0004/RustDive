@@ -22,6 +22,7 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'action-stream.mjs',
     'anthropic.mjs',
     'bridge.mjs',
     'capture.mjs',
@@ -30,6 +31,8 @@ const sources = {
     'control.mjs',
     'control-index.mjs',
     'deepseek-vision.mjs',
+    'decision-answer.mjs',
+    'decision-provider.mjs',
     'doctor.mjs',
     'dual-brain.mjs',
     'duplex.mjs',
@@ -43,8 +46,10 @@ const sources = {
     'overlay.cjs',
     'picker.cjs',
     'preload.cjs',
+    'planning-watch.mjs',
     'probe.mjs',
     'native-route.mjs',
+    'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
     'speech-worker.mjs',
@@ -59,7 +64,7 @@ const sources = {
     'windows.mjs',
     'x11.mjs',
   ],
-  src: ['actions.mjs', 'activity.mjs', 'canvas-state.mjs', 'fast.mjs', 'local.mjs', 'session.mjs', 'viewport.mjs'],
+  src: ['actions.mjs', 'activity.mjs', 'canvas-state.mjs', 'fast.mjs', 'local.mjs', 'planning-turn.mjs', 'session.mjs', 'viewport.mjs'],
   ui: [
     'activity.mjs',
     'app.mjs',

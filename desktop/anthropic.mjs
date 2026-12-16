@@ -1,5 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions } from './vision.mjs'
+import { requestPlan } from './action-stream.mjs'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-4-5'
@@ -20,7 +21,7 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
     model: provider.model || DEFAULT_ANTHROPIC_MODEL,
     max_tokens: 1400,
     temperature: 0,
-    system: instructions,
+    system: task.reviewing ? reviewerInstructions : instructions,
     messages: [
       {
         role: 'user',
@@ -31,30 +32,29 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
       },
     ],
   }
-  const record = task?.activity?.request?.()
   const timeout = AbortSignal.timeout(45000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
   let res, data
   try {
-    res = await send(ANTHROPIC_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify(body),
-      redirect: 'error',
-      signal: combined,
-    })
-    if (res.ok) data = await res.json()
+    const request = (options) =>
+      send(ANTHROPIC_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({ ...body, ...options }),
+        redirect: 'error',
+        signal: combined,
+      })
+    ;({ res, data } = await requestPlan(task, combined, request, { protocol: 'anthropic' }))
   } catch (e) {
     signal?.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? 'Anthropic 45 秒内没有响应' : 'Anthropic 连接失败或响应无效')
   }
   signal?.throwIfAborted()
   if (!res.ok) throw Error('Anthropic 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
-  record?.(data?.usage)
   if (data?.stop_reason && !['end_turn', 'stop_sequence'].includes(data.stop_reason)) {
     throw Error('Anthropic 没有完成响应，已停止')
   }
@@ -65,5 +65,5 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
         .join('')
     : ''
   if (!text.trim()) throw Error('Anthropic 没有完成响应，已停止')
-  return parseResult(text)
+  return parseResult(text, task.controls)
 }
