@@ -73,7 +73,10 @@ export function action(input) {
       if (!Array.isArray(input.points) || input.points.length < 2 || input.points.length > 100) {
         throw Error('线条需要 2 到 100 个点')
       }
-      a.points = input.points.map((p) => [number(p[0]), number(p[1])])
+      a.points = input.points.map((p) => {
+        if (!Array.isArray(p) || p.length !== 2) throw Error('动作格式无效')
+        return [number(p[0]), number(p[1])]
+      })
       break
     case 'mark':
       a.width = number(input.width ?? 110, 4)
