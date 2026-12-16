@@ -27,12 +27,15 @@ const MIME_BY_EXT = {
 }
 
 function splitDataUrl(dataUrl) {
-  const m = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(String(dataUrl || ''))
-  if (!m) throw Error('Expected a base64 image data URL')
+  const m = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/]+=*)$/i.exec(String(dataUrl || ''))
+  if (!m) throw Error('Expected a base64 PNG, JPEG, or WebP image data URL')
   return { mimeType: m[1].toLowerCase(), data: m[2] }
 }
 
 async function readImageFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    throw Error('image_path must be a non-empty string')
+  }
   const mime = MIME_BY_EXT[extname(filePath).toLowerCase()]
   if (!mime) throw Error('Unsupported image extension (use .png, .jpg, .jpeg or .webp)')
   const st = await lstat(filePath)
@@ -89,8 +92,18 @@ export async function captureNative(signal) {
   }
 }
 
+function bridgeUrlFromEnv() {
+  const raw = process.env.SKYDIVE_MCP_PORT?.trim()
+  if (!raw) return ''
+  const port = Number(raw)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw Error('SKYDIVE_MCP_PORT must be an integer between 1 and 65535')
+  }
+  return `http://127.0.0.1:${port}`
+}
+
 export function createBridgeClient({
-  url = process.env.SKYDIVE_MCP_PORT ? `http://127.0.0.1:${process.env.SKYDIVE_MCP_PORT}` : '',
+  url = bridgeUrlFromEnv(),
   token = process.env.SKYDIVE_MCP_TOKEN || '',
   fetcher = fetch,
 } = {}) {
@@ -103,6 +116,7 @@ export function createBridgeClient({
     throw Error('Bridge URL must point to localhost / 127.0.0.1 / ::1')
   }
   const cleanToken = String(token || '').trim()
+  if (!cleanToken) throw Error('Bridge token is required when bridge URL is set')
   const origin = base.origin
   async function call(method, path, body, signal) {
     const headers = { authorization: `Bearer ${cleanToken}` }
@@ -380,6 +394,9 @@ export function createMcpServer({
     }
 
     if (name === 'skydive_act') {
+      if (args.actions !== undefined && args.command !== undefined) {
+        throw Error('Provide either actions or command, not both')
+      }
       const live = args.live === true
       const cmd = !args.actions && typeof args.command === 'string' ? args.command.trim() : ''
       if (live && cmd) {

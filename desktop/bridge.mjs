@@ -36,7 +36,11 @@ function readJson(req) {
       if (failed) return
       if (!chunks.length) return resolve({})
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return reject(Error('Expected a JSON object body'))
+        }
+        resolve(parsed)
       } catch {
         reject(Error('Invalid JSON body'))
       }
