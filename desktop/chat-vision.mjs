@@ -1,5 +1,5 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText, reviewerInstructions } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions, withScreenshotCoordinates } from './vision.mjs'
 import { requestPlan } from './action-stream.mjs'
 import { isDeepSeekTextModel } from './text-model.mjs'
 
@@ -30,13 +30,14 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const shortReview = task.reviewing && isDeepSeekTextModel(model)
+  const prompt = task.reviewing ? reviewerInstructions : instructions
   const body = {
     model,
     temperature: 0,
     max_tokens: shortReview ? 192 : 1400,
     ...(shortReview && { thinking: { type: 'disabled' } }),
     messages: [
-      { role: 'system', content: task.reviewing ? reviewerInstructions : instructions },
+      { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
       {
         role: 'user',
         content: [
