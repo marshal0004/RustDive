@@ -15,7 +15,18 @@ export function readBoxes(tsv) {
       width = w
       height = h
     }
-    if (level !== 5 || confidence < 45 || !fields[11]?.trim() || w <= 0 || h <= 0) continue
+    if (
+      level !== 5 ||
+      confidence < 45 ||
+      !fields[11]?.trim() ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      x < 0 ||
+      y < 0 ||
+      w <= 0 ||
+      h <= 0
+    )
+      continue
     const id = [block, para, line].join('/')
     const words = groups.get(id) ?? []
     words.push({ text: fields[11].trim(), x, y, w, h })
