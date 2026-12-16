@@ -121,7 +121,21 @@ export class VoiceFlow {
   ended = false
   constructor({ config, start, stop, stage, focus, canLocate, prepare, prime, timing }) {
     Object.assign(this, { config, start, stop, stage, focus, canLocate, prepare, prime, timing })
-    this.origin = focus()
+    this.origin = this.#readFocus()
+  }
+
+  #readFocus() {
+    try {
+      const id = this.focus()
+      if (Number.isFinite(id) || (typeof id === 'string' && id.trim())) return id
+    } catch {
+      // A foreground window can disappear between two ASR packets.
+    }
+  }
+
+  #sameFocus() {
+    // Two failed reads cannot establish that the window stayed the same.
+    return this.origin !== undefined && this.#readFocus() === this.origin
   }
 
   // An early unit can look like a whole command until its suffix arrives.
@@ -194,7 +208,7 @@ export class VoiceFlow {
     if (this.lookup && (!sealed || this.lookup.key !== unit?.key)) this.discardLookup()
     // An existing lookup must also retire when focus moves, even if
     // this step has already spent its one speculative request.
-    if (this.focus() !== this.origin) return this.discardLookup()
+    if (!this.#sameFocus()) return this.discardLookup()
     if (this.attempted === index || this.ready > index || unit?.gesture !== 'click' || !this.canStart(unit))
       return
     if (!sealed) {
@@ -234,7 +248,7 @@ export class VoiceFlow {
       !found.hash ||
       found.hash !== hash ||
       performance.now() - found.start > 2200 ||
-      this.focus() !== this.origin
+      !this.#sameFocus()
     ) {
       return this.discardLookup()
     }
@@ -260,6 +274,7 @@ export class VoiceFlow {
     this.partial = undefined
     this.observation = null
     this.inflight?.abort()
+    this.inflight = null
     this.closed = true
     clearTimeout(this.timer)
     this.notify()
@@ -372,7 +387,7 @@ export class VoiceFlow {
     if (prefix.length <= common) return
     this.timer = setTimeout(() => {
       if (this.closed || this.ended || key !== this.key) return
-      if (this.focus() !== this.origin) return this.reject()
+      if (!this.#sameFocus()) return this.reject()
       this.ready = prefix.length
       this.stable = prefix
       this.notify()
@@ -390,7 +405,7 @@ export class VoiceFlow {
     this.hold = false
     this.partial = undefined
     if (this.lookup && splitSpeech(text)?.[this.index]?.key !== this.lookup.key) this.discardLookup()
-    if (!this.index && !this.issued && this.focus() !== this.origin) {
+    if (!this.index && !this.issued && !this.#sameFocus()) {
       this.reject()
       if (!this.started) this.stop()
       return
@@ -463,10 +478,10 @@ export class VoiceFlow {
     signal.throwIfAborted()
     if (this.closed) throw changed()
     if (dispatch) return
-    if (this.index === 0 && this.focus() !== this.origin) throw changed()
+    if (this.index === 0 && !this.#sameFocus()) throw changed()
     if (!this.ended) {
       this.planning = this.units[this.index]
-      if (!this.planning || this.focus() !== this.origin) throw changed()
+      if (!this.planning || !this.#sameFocus()) throw changed()
     }
     if (this.lookup) this.timing?.('clauseLead', this.lookup.start)
   }
@@ -477,7 +492,7 @@ export class VoiceFlow {
     // or release an action for a clause that has subsequently changed.
     if (this.hold || (!this.ended && this.index >= this.ready)) await this.wait(signal)
     signal.throwIfAborted()
-    if (this.planning && this.origin !== this.focus()) throw changed()
+    if (this.planning && !this.#sameFocus()) throw changed()
     return this.issue(unit, actions, controls)
   }
 
