@@ -10,7 +10,8 @@ function endpoint(base, suffix) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw Error('模型地址必须为 HTTP(S) 基础地址')
   }
-  url.pathname = url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
+  url.pathname =
+    url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
   return url
 }
 
@@ -25,7 +26,7 @@ export function loadConfig(file, env = process.env) {
   // Keep the two providers' credentials isolated, even if both are configured.
   const proxy = Boolean(opts.BASE_URL)
   const responses = endpoint(opts.BASE_URL || opts.OPENAI_BASE_URL || 'https://api.openai.com', 'responses')
-  const token = proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY
+  const token = (proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY)?.trim()
   const model = opts.SKYDIVE_MODEL || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
   const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
   const profile = (name) => ({
@@ -33,17 +34,20 @@ export function loadConfig(file, env = process.env) {
     textOnly: isDeepSeekTextModel(name),
     effort: opts.SKYDIVE_EFFORT ?? (name === 'gpt-6-luna' ? 'low' : undefined),
   })
-  const realtime = endpoint('https://api.openai.com', 'realtime')
-  realtime.protocol = 'wss:'
-  realtime.searchParams.set('model', opts.SKYDIVE_REALTIME_MODEL || 'gpt-realtime-2.1')
   const valenEnabled = opts.VALEN_DISABLED !== '1'
-  const valenUrl = valenEnabled ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions') : null
+  const valenUrl = valenEnabled
+    ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions')
+    : null
   const valenModel = opts.VALEN_MODEL?.trim() || DEFAULT_VALEN_MODEL
   const anthropicKey = opts.ANTHROPIC_API_KEY?.trim() || ''
   const anthropicModel = opts.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL
   const customChat = Boolean(opts.CHAT_BASE_URL?.trim())
   const openrouterKey = opts.OPENROUTER_API_KEY?.trim() || ''
-  const chatBase = customChat ? opts.CHAT_BASE_URL.trim() : openrouterKey ? 'https://openrouter.ai/api/v1' : ''
+  const chatBase = customChat
+    ? opts.CHAT_BASE_URL.trim()
+    : openrouterKey
+      ? 'https://openrouter.ai/api/v1'
+      : ''
   const chatUrl = chatBase ? endpoint(chatBase, 'chat/completions') : null
   const chatKey = customChat ? opts.CHAT_API_KEY?.trim() || '' : openrouterKey
   const chatModel = customChat
@@ -55,10 +59,6 @@ export function loadConfig(file, env = process.env) {
     alternate: alternate && alternate !== model ? profile(alternate) : null,
     ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
     token,
-    realtime,
-    realtimeKey: opts.OPENAI_API_KEY,
-    geminiKey: opts.GEMINI_API_KEY?.trim(),
-    geminiLiveModel: 'gemini-4-live',
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
     anthropicKey,
     anthropicModel,
@@ -74,11 +74,27 @@ export function loadConfig(file, env = process.env) {
   }
 }
 
+const chatReady = (config) => Boolean(config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl)))
+
+// Choose a configured image model for the launch form. An available public
+// endpoint alone is not consent to share a screenshot.
+export function defaultVisionSlot(config) {
+  if (config.deepseekKey) return 'deepseek'
+  if (config.token && !config.textOnly) return 'primary'
+  if (config.token && config.alternate && !config.alternate.textOnly) return 'alternate'
+  if (config.anthropicKey) return 'anthropic'
+  if (chatReady(config)) return 'chat'
+  return null
+}
+
 // Primary and alternate share one endpoint. Native profiles have their own
 // isolated credential and never inherit a proxy token. Only a settings change
 // can select another model. A failed text request must never trigger a screenshot.
 export function selectModel(config, slot = 'primary') {
-  if (slot === 'primary') return config
+  if (slot === 'primary' || (slot === 'alternate' && config.alternate)) {
+    const { model, textOnly, effort } = slot === 'primary' ? config : config.alternate
+    return { model, textOnly, effort, responses: config.responses, token: config.token }
+  }
   if (slot === 'valen' && config.valenUrl)
     return {
       model: config.valenModel || DEFAULT_VALEN_MODEL,
@@ -92,7 +108,7 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       anthropicKey: config.anthropicKey,
     }
-  if (slot === 'chat' && config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl)))
+  if (slot === 'chat' && chatReady(config))
     return {
       model: config.chatModel,
       textOnly: false,
@@ -105,7 +121,6 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       deepseekKey: config.deepseekKey,
     }
-  if (slot === 'alternate' && config.alternate) return { ...config, ...config.alternate }
   throw Error('所选模型未配置，请检查设置')
 }
 
@@ -122,18 +137,16 @@ export function modelMenu(config) {
     ...(config.anthropicKey && {
       anthropic: { ...describe(selectModel(config, 'anthropic')), endpoint: 'https://api.anthropic.com' },
     }),
-    ...(config.chatUrl &&
-      (config.chatKey || isLoopbackUrl(config.chatUrl)) && {
-        chat: {
-          ...describe(selectModel(config, 'chat')),
-          endpoint: config.chatUrl.origin,
-          local: isLoopbackUrl(config.chatUrl),
-        },
-      }),
+    ...(chatReady(config) && {
+      chat: {
+        ...describe(selectModel(config, 'chat')),
+        endpoint: config.chatUrl.origin,
+        local: isLoopbackUrl(config.chatUrl),
+      },
+    }),
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
     }),
-    ...(config.geminiKey && { gemini: { model: config.geminiLiveModel } }),
     endpoint: config.responses.origin,
   }
 }

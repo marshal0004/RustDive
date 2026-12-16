@@ -2,9 +2,17 @@
 
 [简体中文](getting-started.zh-CN.md) · [Project home](../README.md)
 
-Follow these steps in **Open Skydive 0.4.0**. [Choose your installer and verify the download](packaging.md).
+The [published v0.4.0 installers](packaging.md) open on the practice canvas shown below. To use the new launch screen and execution modes, [run the current source](../README.md#build).
 
-Launch **Open Skydive**. Select **EN** at the top if needed. Start by typing on the practice canvas. You can do this without an account, an API key or desktop permissions. The standalone HTML runs page exercises only. Use the installed app for speech, model connections and control of other windows.
+### Quick start in the current desktop build
+
+1. For the entire main display, enter your **DeepSeek API key** on the launch screen. For a smaller capture area, choose **More settings** first, configure the connection there, then use **Select area**. Keep **Single** for direct planning or choose **Dual** to have the same model independently check click locations with the same key. A disagreement or timeout blocks the click. The second request can add latency and cost.
+2. For voice control, select **Download speech pack** once. Audio stays on your computer. You can type without a speech pack.
+3. Open a test page with a visible Search control. Verify the provider and select **Allow screenshots and desktop control** to share your main display. If you chose a smaller region, confirm the selected area in Settings. Focus the test page, press the microphone and say “Scroll down, then mark Search.” A clear first step can run as you finish the request. Check each desktop click before approving. Press **Esc twice within one second** to exit.
+
+**Locate screen controls in advance** is optional. With this enabled, DeepSeek receives a screenshot when the mic opens, even before speech starts.
+
+For an offline exercise, choose **Open practice canvas**. No account, key or desktop permission is required. The standalone HTML supports page exercises only. The following screenshots show the earlier v0.4.0 interface.
 
 ![Practice canvas with Moon Beat at the upper right and Set up speech at the bottom](media/start-en.jpg)
 
@@ -42,14 +50,9 @@ A selection limits screenshots and pointer targets. Typing still goes to the foc
 
 ## 4. Let a model see the screen
 
-On the canvas, choose **Connect model** or **Settings → Model connection**, select a provider and enter your **API key**. These two options fill in the model ID automatically.
+From the practice canvas, choose **Connect model** or **Settings → Model connection**. Enter the key for your chosen image provider. On the new launch screen use **More settings**. Native vision sends screenshots, instructions, transcript fragments and recent actions to the selected endpoint. The microphone stream stays local.
 
-| Provider | What it receives |
-| --- | --- |
-| **DeepSeek Vision** | A screenshot, instructions and recent actions each turn. Speech uses the local pack for transcription. |
-| **Google · Gemini Live** | Images and task context during speech or tasks. With the mic on, detected speech includes brief surrounding audio. No speech pack needed. Desktop clicks require approval. |
-
-Select **Test connection**. The app sends a fixed text prompt or opens a Gemini Live test session. It sends no images or audio and saves no key. Charges may apply. On success, select **Use connection**. Start with **Practice canvas**, review the disclosure and click **Allow canvas screenshots**. For Gemini, wait for **Realtime connected**. Enter `Circle Favorite` and check the result. For other windows, use **Control desktop → Select area**, review the selection and click **Allow screenshots & control**.
+Select **Test connection**. This sends a fixed short text request, saves no key and sends no images or audio. The provider may charge. Select **Use connection**, choose **Practice canvas**, review the disclosure and click **Allow canvas screenshots**. Enter `Circle Favorite` and verify the marked location. For another window, choose **Control desktop → Select area** and check the selected region before sharing.
 
 ![Test connection and Use connection buttons in Model connection](media/connection-en.jpg)
 

@@ -30,10 +30,11 @@ The Apple graph command takes a JSON object with an `inventory_evidence` array a
 
 | Public behavior | Open Skydive |
 | --- | --- |
-| Speak or type and redirect a task | Local streaming speech recognition or public Realtime audio. A newer request cancels the previous action queue. |
+| Speak or type and redirect a task | Streaming speech recognition runs locally. Stable clauses can start a step while the user continues speaking. A newer request cancels the previous action queue. |
 | Take over with input | Pointer activity or external keyboard activity interrupts work. Resume is explicit. Stop invalidates outstanding approvals. Double Escape within one second exits control. |
 | On-screen teaching | A click-through layer draws labels, ellipses, rectangles, arrows and paths. Guide mode rejects actuating actions. |
-| Continuous observation | Realtime can send changed image samples while listening and acting. The Responses path samples one frame per decision. Text mode sends OCR boxes or structured practice controls. |
+| Continuous observation | Local capture during a voice task supplies a recent frame for each visual decision. With separate consent, DeepSeek Vision can index controls when the mic opens. |
+| Independent click check | Dual requests a fresh localization from the same model using the same screenshot. A mismatch or timeout cancels the click. |
 | Sensitive actions | Default desktop review for clicks, text, key presses and drags. Navigation and scrolling may run immediately. |
 
-The implementation is independent. Public Realtime transports PCM and sampled images over WebSocket here. It uses server VAD and requests an action after an utterance is committed. Local speech sends a request after an endpoint. The original streaming inference stack, safety classifiers, model, internal network protocol, exact timings and mid-utterance action generation remain unknown. No official speedup is claimed.
+These are design choices in [Open Skydive](performance.md#duplex-controls). The public artifacts do not establish the original model, internal network protocol, safety classifiers, exact timings or mechanism for mid-utterance actions. No speed comparison with the official app follows from this inspection.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openPractice } from './launch-practice.mjs'
 
 // Exercise the renderer through the same IPC events as Electron. Stub media
 // before navigation so this check never asks for a microphone or screen.
@@ -10,18 +11,20 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.route('**/ui/media.mjs', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
-      body: 'export async function openMic(){return true} export function endMic(){} export function endCapture(){} export function getFrame(){}',
+      body: 'export async function openMic(){return true} export function endMic(){}',
     }),
   )
   await page.addInitScript(() => {
     const fresh = new URLSearchParams(location.search).has('fresh')
     const empty = {
       settings: { mode: 'local', desktop: false, speed: 'normal' },
-      connection: { source: 'default' },
+      connection: { source: 'default', canPersist: true },
+      canInstallVoice: true,
+      defaultVisionSlot: null,
     }
     const routes = {
       deepseek: { model: 'deepseek-flash', endpoint: 'https://vision.invalid' },
-      gemini: { model: 'gemini-4-live' },
+      chat: { model: 'local-vision', endpoint: 'http://127.0.0.1:8080', local: true },
     }
     window.calls = []
     window.sky = {
@@ -32,12 +35,18 @@ export async function checkIncrementalUI(browser, origin, lang) {
       async call(op, data) {
         window.calls.push(op)
         if (op === 'boot' && fresh) return empty
+        if (op === 'exit') return window.receive('configured', empty.settings)
+        if (op === 'installVoice') return { voice: true }
+        if (op === 'boot' && location.search.includes('locked'))
+          return { ...empty, connection: { source: 'locked' } }
+        if (op === 'unlockConnection')
+          return { ...empty, chat: routes.chat, defaultVisionSlot: 'chat', connection: { source: 'saved' } }
         if (op === 'boot')
           return {
             ...empty,
             voice: true,
             vision: true,
-            live: true,
+            defaultVisionSlot: 'deepseek',
             endpoint: 'https://planner.invalid',
             model: 'deepseek-v4.1-flash',
             textOnly: true,
@@ -45,8 +54,15 @@ export async function checkIncrementalUI(browser, origin, lang) {
             ...routes,
             goalVerifier: { name: 'Valen', endpoint: 'https://verifier.invalid' },
           }
-        if (op === 'saveConnection')
-          return { ...empty, [data.provider]: routes[data.provider], connection: { source: 'session' } }
+        if (op === 'saveConnection') {
+          window.saved = { provider: data.provider, persist: data.persist }
+          return {
+            ...empty,
+            [data.provider]: routes[data.provider],
+            defaultVisionSlot: data.provider,
+            connection: { source: data.persist ? 'saved' : 'session' },
+          }
+        }
         if (op === 'configure') {
           window.applied = data
           window.receive('configured', data)
@@ -58,62 +74,110 @@ export async function checkIncrementalUI(browser, origin, lang) {
     }
   })
   const $ = (id) => page.locator('#' + id)
-  const route = (provider) => $('voiceRoutes').locator('[data-provider="' + provider + '"]')
   const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
   const url = origin + '/ui/index.html?lang=' + lang
+  const screenshot = async (name) => {
+    if (process.env.SKYDIVE_SCREENSHOTS)
+      await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/' + name + '-' + lang + '.png' })
+  }
+  await page.setViewportSize({ width: 1120, height: 820 })
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  await $('connection').click()
-  assert.equal(await $('mode').inputValue(), 'local')
-  await route('deepseek').click()
-  assert.equal(await $('provider').inputValue(), 'deepseek')
-  assert.equal(await $('modelId').inputValue(), 'deepseek-flash')
-  await $('apiKey').fill('dummy-local-fixture')
-  await route('gemini').click()
-  assert.equal(await $('apiKey').inputValue(), '')
-  assert.equal(await $('provider').inputValue(), 'gemini')
-  assert.equal(await $('modelId').inputValue(), 'gemini-4-live')
-  assert.equal(await $('mode').inputValue(), 'local')
-  assert.match(await $('testNote').innerText(), /charges|费用/i)
-  await $('apiKey').fill('dummy-local-fixture')
-  await $('saveConnection').click()
-  await page.waitForFunction(() => document.getElementById('mode').value === 'gemini')
-  assert.equal(await $('apiKey').inputValue(), '')
-  assert.equal(await $('incremental').isChecked(), false)
-  assert.match(await $('notice').innerText(), /charges|费用/i)
-  await $('fastVoice').click()
-  assert.equal(await $('speed').inputValue(), 'fast')
-  assert(await $('incremental').isChecked())
-  assert(await $('continuous').isVisible())
-  assert.equal(await $('continuous').isChecked(), false)
-  assert(await $('fastVoice').isHidden())
+  assert(await $('launchKey').isVisible())
+  assert(await $('launchStart').isDisabled())
+  assert.equal(await $('brainSingle').getAttribute('aria-pressed'), 'true')
+  await screenshot('launch')
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await $('launch').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await screenshot('launch-narrow')
+  await page.setViewportSize({ width: 1120, height: 820 })
+  await $('launchKey').fill('dummy-local-fixture')
+  await $('launchPersist').check()
+  await $('launchVoice').click()
+  await $('launchVoice').waitFor({ state: 'hidden' })
+  await $('brainDual').click()
+  assert.equal(await $('brainDual').getAttribute('aria-pressed'), 'true')
+  assert.match(await $('brainHint').innerText(), /独立|independently/)
+  assert(!(await $('launchPrelocate').isChecked()))
+  await emit('voiceToggle')
   assert(
-    await page.evaluate(() =>
-      window.calls.every((op) => ['boot', 'anchors', 'pause', 'saveConnection'].includes(op)),
-    ),
+    await page.evaluate(() => window.calls.every((op) => ['boot', 'anchors', 'installVoice'].includes(op))),
   )
-  await $('apply').click()
+  await $('launchStart').click()
+  await page.waitForSelector('body.desktop')
+  assert.deepEqual(await page.evaluate(() => window.saved), { provider: 'deepseek', persist: true })
+  assert.equal(await $('launchKey').inputValue(), '')
+  assert(!(await page.evaluate(() => JSON.stringify(localStorage).includes('dummy-local-fixture'))))
   const applied = await page.evaluate(() => window.applied)
-  assert(applied.incremental && !applied.desktop && !applied.fastClicks && !applied.verifyGoal)
-  assert.equal(applied.continuous, false)
+  assert(
+    applied.incremental && applied.desktop && applied.continuous && !applied.fastClicks && !applied.countdown,
+  )
   assert.equal(applied.prelocate, false)
-  assert.equal(applied.liveProvider, 'gemini')
+  assert.equal(applied.brain, 'dual')
+  assert.equal(applied.modelSlot, 'deepseek')
+  assert.equal(applied.mode, 'vision')
   assert.equal(applied.speed, 'fast')
   assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
-
+  await page.setViewportSize({ width: 510, height: 720 })
+  await $('panelBrain').click()
+  assert.equal(await $('brain').inputValue(), 'dual')
+  await $('brain').selectOption('single')
+  await $('apply').click()
+  assert.equal(await page.evaluate(() => window.applied.brain), 'single')
+  await page.setViewportSize({ width: 1120, height: 820 })
+  await page.goto(url + '&locked')
+  await $('launchUnlock').click()
+  assert(await $('launchKey').isHidden())
+  assert(await $('launchPrelocate').isHidden())
+  assert.match(await $('launchDisclosure').innerText(), /127\.0\.0\.1:8080/)
+  assert(await page.evaluate(() => !window.applied && !window.calls.includes('mic')))
+  await $('launchStart').click()
+  assert.equal(await page.evaluate(() => window.applied.modelSlot), 'chat')
   await page.goto(url)
   await page.waitForSelector('body[data-ready=yes]')
+  assert(await $('launchKey').isHidden())
+  await $('brainDual').click()
+  await screenshot('launch-ready')
+  await $('launchPrelocate').check()
+  await $('launchSettings').click()
+  assert.equal(await $('mode').inputValue(), 'deepseek')
+  assert.equal(await $('brain').inputValue(), 'dual')
+  assert.equal(await $('advanced').evaluate((node) => node.open), false)
+  await screenshot('launch-settings')
+  assert(!(await $('prelocate').isChecked()))
+  await $('closeSettings').click()
+  assert(!(await $('launchPrelocate').isChecked()))
+  await $('launchPrelocate').check()
+  await $('launchStart').click()
+  assert(await page.evaluate(() => window.applied.prelocate))
+  await page.setViewportSize({ width: 510, height: 145 })
+  await screenshot('desktop')
+  await $('leave').click()
+  await page.setViewportSize({ width: 1120, height: 820 })
+  assert(await $('launchStart').isVisible())
+  assert(!(await $('launchPrelocate').isChecked()))
+  await openPractice(page)
+  await $('computer').click()
+  await $('apply').click()
+  await $('leave').click()
+  assert(await $('computer').isVisible())
+  await $('home').click()
+  assert(await $('launch').isVisible())
+  await page.goto(url)
+  await openPractice(page)
   await $('config').click()
   assert(await $('incremental').isHidden())
   assert(await $('continuous').isHidden())
   assert(await $('fastVoice').isHidden())
-  await route('deepseek').click()
-  assert.equal(await $('mode').inputValue(), 'deepseek')
-  await $('fastVoice').click()
+  await $('mode').selectOption('deepseek')
   assert(await $('incremental').isChecked())
+  assert(await $('continuous').isChecked())
   assert.equal(await $('speed').inputValue(), 'fast')
   const continuousNote = await $('continuousNote').innerText()
-  assert.match(continuousNote, lang === 'en' ? /Desktop clicks still need your approval/ : /桌面点击仍需你确认/)
+  assert.match(
+    continuousNote,
+    lang === 'en' ? /Desktop clicks still need your approval/ : /桌面点击仍需你确认/,
+  )
   assert.match(continuousNote, lang === 'en' ? /not undone automatically/ : /不会自动撤销/)
   assert.match(continuousNote, /then/)
   await $('continuous').check()
@@ -132,25 +196,24 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('continuous').isHidden())
   assert.equal(await $('continuous').isChecked(), false)
   assert(await $('fastVoice').isVisible())
-  await route('gemini').click()
-  assert.equal(await $('incremental').isChecked(), false)
-  assert.equal(await $('mode').inputValue(), 'gemini')
-  assert(await page.evaluate(() => !window.applied))
-  await $('mode').selectOption('live')
+  await $('fastVoice').click()
+  assert(await $('incremental').isChecked())
+  assert.equal(await $('continuous').isChecked(), false)
+  await $('mode').selectOption('local')
   assert(await $('incremental').isHidden())
   assert(await $('fastVoice').isHidden())
-  for (const mode of ['vision', 'alternate', 'deepseek', 'gemini', 'vision']) {
+  for (const mode of ['vision', 'alternate', 'deepseek', 'chat', 'vision']) {
     await $('mode').selectOption(mode)
+    const native = ['deepseek', 'chat'].includes(mode)
     assert(await $('incremental').isVisible())
-    assert.equal(await $('fastVoice').isVisible(), ['deepseek', 'gemini'].includes(mode))
-    assert.equal(await $('incremental').isChecked(), false)
+    assert(await $('fastVoice').isHidden())
+    assert.equal(await $('incremental').isChecked(), native)
+    assert.equal(await $('continuous').isChecked(), native)
+    assert.equal(await $('brain').isVisible(), native)
     const note = await $('incrementalNote').innerText()
-    assert.match(note, lang === 'en' ? /approval/ : /审批/)
-    if (mode === 'gemini') assert.match(note, /Gemini Live/)
-    else {
-      assert.match(note, /charges|额外计费/)
-      assert.match(note, mode === 'deepseek' ? /screenshot|截图/ : /canvas|画布/)
-    }
+    if (!native) assert.match(note, lang === 'en' ? /approval/ : /审批/)
+    assert.match(note, /charges|额外计费/)
+    assert.match(note, native ? /screenshot|截图/ : /canvas|画布/)
     await $('incremental').check()
   }
   await $('speed').selectOption('fast')
@@ -231,6 +294,12 @@ export async function checkIncrementalUI(browser, origin, lang) {
     if (override.desktop) {
       const height = () => $('dock').evaluate((node) => node.offsetHeight)
       const idle = await height()
+      await emit('state', { phase: 'running', text: 'test' })
+      await $('pause').click()
+      assert(await page.evaluate(() => window.calls.includes('pause')))
+      await emit('state', { phase: 'paused', text: 'test' })
+      assert(await $('resume').isVisible())
+      await emit('state', { phase: 'idle' })
       for (const stage of ['preparing', 'planning', 'located', ...Object.keys(stages), '']) {
         await emit('voiceStage', stage)
         assert.equal(await height(), idle)
@@ -270,6 +339,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await emit('endMic')
   }
   for (const text of [
+    '视觉核验未完成，已取消点击',
+    '两次定位不一致，已取消点击',
+    '正在核对点击位置…',
+    '未知的执行模式',
+    '所选模型不支持原生视觉',
     '屏幕帧已过期，请重新下令',
     '指令已更改，请核对已执行的步骤',
     '未能确认目标变化，请检查屏幕',
@@ -282,29 +356,25 @@ export async function checkIncrementalUI(browser, origin, lang) {
     else assert.equal(shown, text)
   }
 
-  // Each expansion of scope must start with a fresh opt-in. The speed
-  // shortcut alone must never allow a step to run before the user finishes.
+  // The fast visual preset enables spoken steps. Prelocating screen
+  // controls before speech always requires its own explicit consent.
   await page.goto(url)
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   await $('config').click()
-  await route('gemini').click()
-  await $('fastVoice').click()
-  await $('continuous').check()
-  await route('deepseek').click()
-  assert(await $('continuous').isHidden())
-  await $('fastVoice').click()
-  assert.equal(await $('continuous').isChecked(), false)
-  await $('continuous').check()
+  await $('mode').selectOption('chat')
+  assert(await $('continuous').isChecked())
+  await $('mode').selectOption('deepseek')
+  assert(await $('continuous').isChecked())
   assert(await $('prelocate').isHidden())
   await $('target').selectOption('desktop')
-  assert(await $('continuous').isHidden())
-  await $('fastVoice').click()
-  assert.equal(await $('continuous').isChecked(), false)
-  assert(await $('prelocate').isHidden())
-  await $('continuous').check()
+  assert(await $('continuous').isChecked())
+  assert(await $('prelocate').isVisible())
   const prelocateNote = await $('prelocateNote').innerText()
   assert.match(prelocateNote, lang === 'en' ? /microphone sends one screenshot/ : /打开麦克风.*一张截图/)
-  assert.match(prelocateNote, lang === 'en' ? /same model.*charges.*30 seconds.*approval/ : /同一模型.*费用.*30 秒.*确认/)
+  assert.match(
+    prelocateNote,
+    lang === 'en' ? /same model.*charges.*30 seconds.*approval/ : /同一模型.*费用.*30 秒.*确认/,
+  )
   assert.equal(await $('prelocate').isChecked(), false)
   await $('prelocate').check()
   await $('quick').uncheck()
@@ -312,14 +382,13 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('prelocate').check()
   await $('crop').click()
   assert.equal(await $('prelocate').isChecked(), false)
-  await $('fastVoice').click()
-  assert.equal(await $('continuous').isChecked(), false)
-  await $('continuous').check()
+  assert(await $('continuous').isChecked())
   await $('prelocate').check()
+  await $('continuous').uncheck()
   await $('fullScreen').click()
   assert.equal(await $('prelocate').isChecked(), false)
-  await $('fastVoice').click()
-  assert.equal(await $('continuous').isChecked(), false)
+  assert(!(await $('continuous').isChecked()))
+  await $('continuous').check()
   await $('guide').check()
   await $('continuous').check()
   assert(await $('prelocate').isHidden())
@@ -327,18 +396,14 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('continuous').isChecked(), false)
   await $('continuous').check()
   await $('prelocate').check()
-  await route('gemini').click()
-  assert.equal(await $('prelocate').isChecked(), false)
-  await $('fastVoice').click()
-  await $('continuous').check()
-  await $('prelocate').check()
-  await $('localOcr').check()
-  await $('fastVoice').click()
-  await $('continuous').check()
+  await $('mode').selectOption('chat')
   assert(await $('prelocate').isHidden())
   assert.equal(await $('prelocate').isChecked(), false)
-  await route('deepseek').click()
-  await $('fastVoice').click()
+  await $('mode').selectOption('deepseek')
+  await $('continuous').uncheck()
+  await $('brain').selectOption('dual')
+  assert(await $('fastClicks').isHidden())
+  await $('brain').selectOption('single')
   await $('fastClicks').check()
   await $('continuous').check()
   assert(await $('fastClicks').isHidden())
@@ -358,11 +423,16 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(consent.modelSlot, 'deepseek')
   assert.equal(consent.speed, 'fast')
   await $('config').click()
+  await $('advanced').locator('summary').click()
   assert(await $('continuous').isChecked())
   assert.equal(await $('prelocate').isChecked(), false)
   await $('continuous').uncheck()
   await $('apply').click()
-  assert(await page.evaluate(() => !window.applied.prelocate && !window.applied.continuous && window.applied.incremental))
+  assert(
+    await page.evaluate(
+      () => !window.applied.prelocate && !window.applied.continuous && window.applied.incremental,
+    ),
+  )
   assert.deepEqual(errors, [])
   await page.close()
   console.log(lang, 'incremental speech consent, hints and canvas isolation OK')

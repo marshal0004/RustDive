@@ -12,7 +12,7 @@ const quotedLabel = /^(click |circle |mark |点击|圈出|标注)\s*("[^"\n]*"|�
 const findQuery = /^(?:find then type "([^"“”「」]*)"|查找，然后输入“([^"“”「」]*)”)$/i
 
 export function quickPlan(text, cfg, previous, now = performance.now()) {
-  if (!cfg.desktop || cfg.mode === 'live') return null
+  if (!cfg.desktop || !['vision', 'local'].includes(cfg.mode)) return null
   const s = text.trim().replace(/[。.!！]$/, '')
   const done = { name: 'done', text: '已完成' }
   const one = (a) => [action(a), done]

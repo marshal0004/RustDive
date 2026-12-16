@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import { probeConnection } from '../desktop/probe.mjs'
 
@@ -91,43 +90,24 @@ test('a slow HTTP request is aborted', async () => {
   assert.equal(await probeConnection(draft, { send, timeout: 10 }), 'timeout')
 })
 
-test('Gemini test waits for setupComplete, closes on every path and sends no media', async () => {
-  for (const [event, result] of [
-    [{ setupComplete: {} }, 'live'],
-    [{ error: draft.token }, 'liveError'],
-    [null, 'timeout'],
-  ]) {
-    let socket
-    class Fake extends EventEmitter {
-      readyState = 1
-      sent = []
-      constructor(url, options) {
-        super()
-        socket = this
-        this.url = url
-        this.options = options
-        queueMicrotask(() => {
-          this.emit('open')
-          if (event) this.emit('message', Buffer.from(JSON.stringify(event)))
-        })
-      }
-      send(data) {
-        this.sent.push(JSON.parse(data))
-      }
-      close() {
-        this.readyState = 3
-        this.emit('close')
-      }
-    }
-    const input = { ...draft, provider: 'gemini' }
-    assert.equal(await probeConnection(input, { Socket: Fake, timeout: 30 }), result)
-    assert.equal(socket.readyState, 3)
-    assert.equal(new URL(socket.url).origin, 'wss://generativelanguage.googleapis.com')
-    assert.equal(socket.options.followRedirects, false)
-    assert.equal(socket.options.headers['x-goog-api-key'], draft.token)
-    assert.equal(socket.sent.length, 1)
-    assert.deepEqual(Object.keys(socket.sent[0]), ['setup'])
-    assert.equal(socket.sent[0].setup.model, 'models/gemini-4-live')
-    assert.doesNotMatch(JSON.stringify(socket.sent), /private picture|private text|mock-new-secret/)
+test('native vision connection probe needs one API key and sends no user data', async () => {
+  const calls = []
+  const send = async (url, options) => {
+    calls.push({ endpoint: url.href, body: JSON.parse(options.body) })
+    return Response.json(chat)
   }
+  assert.equal(await probeConnection({ provider: 'deepseek', token: draft.token }, { send }), 'text')
+  assert.deepEqual(calls, [
+    {
+      endpoint: 'https://api.deepseek.com/chat/completions',
+      body: {
+        model: 'deepseek-flash',
+        messages: [{ role: 'user', content: 'Reply with OK.' }],
+        thinking: { type: 'disabled' },
+        max_tokens: 16,
+      },
+    },
+  ])
+  await assert.rejects(probeConnection({ ...draft, provider: 'gemini' }, { send }), /provider/)
+  assert.equal(calls.length, 1)
 })

@@ -26,7 +26,7 @@ function proxyUrl(value) {
   return url.href
 }
 
-const PROVIDERS = ['openai', 'proxy', 'deepseek', 'gemini', 'anthropic', 'openrouter', 'ollama', 'lmstudio']
+const PROVIDERS = ['openai', 'proxy', 'deepseek', 'anthropic', 'openrouter', 'ollama', 'lmstudio']
 const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
 
 function connection(input) {
@@ -39,7 +39,7 @@ function connection(input) {
   } else if (!localProvider) {
     throw Error('Enter a valid API key.')
   }
-  if (provider === 'gemini' || provider === 'deepseek') return { provider, token }
+  if (provider === 'deepseek') return { provider, token }
   const modelId = (value) => {
     if (
       typeof value !== 'string' ||
@@ -70,7 +70,6 @@ export function draftConfig(input, base = {}) {
   const { provider, token, baseUrl, model, alternate } = connection(input)
   // Neither the project .env nor inherited variables may fill missing keys.
   const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang, VALEN_DISABLED: '1' }
-  if (provider === 'gemini') return loadConfig(devNull, { ...local, GEMINI_API_KEY: token })
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
   if (provider === 'anthropic')
     return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })

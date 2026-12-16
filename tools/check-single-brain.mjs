@@ -6,18 +6,21 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { _electron } from 'playwright-core'
-import { loadConfig } from '../desktop/config.mjs'
+import { openPractice } from './launch-practice.mjs'
+import { voiceEnvironment, voiceOptions, voiceProfile } from './voice-trial.mjs'
 import { voiceIntent } from '../desktop/voice-intent.mjs'
 
 const usage = [
-  'node tools/check-single-brain.mjs --audio click-sunset.wav [--baseline] [--env .env --route text|vision|gemini]',
-  '  [--continuous] [--sequence dusk,forest,star]',
-  'Use a synthetic "Click Sunset" WAV with trailing silence. Default: local DeepSeek fixture and installed speech pack.',
-  '--continuous enables continuous execution in the practice canvas with vision or gemini. Omit it for the same sequence without continuous execution.',
+  'node tools/check-single-brain.mjs --audio click-sunset.wav [--env .env --route vision|text]',
+  '  [--brain single|dual] [--baseline | --plan-only | --continuous] [--sequence dusk,forest,star]',
+  'Use a synthetic "Click Sunset" WAV with trailing silence and the installed local speech pack.',
+  'Without --env this uses the offline text fixture. With --env, native DeepSeek Vision is the default.',
+  'DeepSeek receives text and practice canvas images. Dual mode adds an independent visual check.',
+  '--route text uses one text planner with practice control labels. Provider charges apply with --env.',
+  'Vision runs continuously by default. --plan-only waits for the endpoint before acting.',
+  '--baseline disables incremental planning. All trials use Fast speed.',
   '--sequence lists expected DOM targets in order (sea, dusk, forest, star, reset, title). Multi-step trials require --env.',
   'steps records each actual DOM click relative to the last audible packet and the interval since the previous click. A negative offset means speech was still in progress.',
-  '--baseline keeps the same fast settings and leaves incremental planning off.',
-  '--env enables a billable provider test. Text sends the transcript and practice controls. DeepSeek Vision also receives images. Gemini Live receives audio and canvas frames.',
   'ms reports elapsed times from the microphone button. timings reports individual app durations.',
   'fromFirstVoiceMs and fromLastVoiceMs measure from the first/last audible PCM packet received by Electron (10 ms packets, RMS >= 0.01). Negative values precede the packet.',
 ].join('\n')
@@ -31,7 +34,7 @@ function check(ok, stage) {
   }
 }
 
-// Install a passive observer in the test process only. All three routes use
+// Install a passive observer in the test process only. All trials use
 // the 16 kHz worklet. Keep packet timing and counts, never samples or text.
 async function meterAudio({ ipcMain, BrowserWindow }, url) {
   const target = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url).webContents
@@ -144,71 +147,18 @@ async function fixture() {
   return { BASE_URL: 'http://127.0.0.1:' + server.address().port, AUTH_TOKEN: 'fixture-only' }
 }
 
-async function environment(path, route) {
-  // Override unrelated credentials even if Electron reads a project .env.
-  const env = {
-    SKYDIVE_TIMINGS: '1',
-    VALEN_DISABLED: '1',
-    SKYDIVE_ALTERNATE_MODEL: '',
-    SKYDIVE_MODEL: 'deepseek-v4.1-flash',
-    BASE_URL: '',
-    AUTH_TOKEN: '',
-    OPENAI_API_KEY: '',
-    GEMINI_API_KEY: '',
-    DEEPSEEK_API_KEY: '',
-    ANTHROPIC_API_KEY: '',
-    CHAT_BASE_URL: '',
-    OPENROUTER_API_KEY: '',
-  }
-  for (const key of [
-    'PATH',
-    'HOME',
-    'USER',
-    'LANG',
-    'LC_ALL',
-    'TMPDIR',
-    'DISPLAY',
-    'XAUTHORITY',
-    'XDG_RUNTIME_DIR',
-    'DBUS_SESSION_BUS_ADDRESS',
-    'LD_LIBRARY_PATH',
-    'SKYDIVE_ASR_DIR',
-    'SystemRoot',
-    'TEMP',
-    'USERPROFILE',
-  ])
-    if (process.env[key]) env[key] = process.env[key]
-  if (!path) return { ...env, ...(await fixture()) }
-  const config = loadConfig(path, {})
-  if (config.voicePath) env.SKYDIVE_ASR_DIR = config.voicePath
-  if (route === 'gemini') {
-    check(config.geminiKey, 'missing Gemini key')
-    for (const key of ['https_proxy', 'HTTPS_PROXY', 'no_proxy', 'NO_PROXY'])
-      if (process.env[key]) env[key] = process.env[key]
-    env.GEMINI_API_KEY = config.geminiKey
-  } else if (route === 'vision') {
-    check(config.deepseekKey, 'missing DeepSeek vision key')
-    env.DEEPSEEK_API_KEY = config.deepseekKey
-  } else {
-    const model = config.textOnly ? config : config.alternate
-    check(config.token && model?.textOnly, 'missing DeepSeek text profile')
-    env.BASE_URL = config.responses.href
-    env.AUTH_TOKEN = config.token
-    env.SKYDIVE_MODEL = model.model
-  }
-  return env
-}
-
-async function run({ audio, env, route = 'text', baseline = false, continuous = false, sequence = 'dusk' }) {
-  check(audio && ['text', 'vision', 'gemini'].includes(route) && (route === 'text' || env), 'arguments')
+async function run(options) {
+  const { audio, env, sequence = 'dusk' } = options
+  const { route, brain, baseline, continuous } = voiceProfile(options)
   const expected = sequence.split(',').map((key) => key.trim())
   check(
-    (env || sequence === 'dusk') &&
-      (!continuous || (!baseline && ['vision', 'gemini'].includes(route))) &&
+    audio &&
+      (env || sequence === 'dusk') &&
       expected.every((key) => ['sea', 'dusk', 'forest', 'star', 'reset', 'title'].includes(key)),
     'arguments',
   )
   report.route = env ? route : 'mock'
+  report.brain = brain
   report.incremental = !baseline
   report.continuous = continuous
   report.expected = expected
@@ -220,7 +170,8 @@ async function run({ audio, env, route = 'text', baseline = false, continuous = 
     'invalid WAV',
   )
   report.stage = 'configuration'
-  const childEnv = await environment(env, route)
+  const childEnv = voiceEnvironment(env, route)
+  if (!env) Object.assign(childEnv, await fixture())
   profile = await mkdtemp(join(tmpdir(), 'skydive-single-brain-'))
   const flags = [
     '--user-data-dir=' + profile,
@@ -247,33 +198,31 @@ async function run({ audio, env, route = 'text', baseline = false, continuous = 
   const page = await app.firstWindow()
   page.setDefaultTimeout(12000)
   const $ = (id) => page.locator('#' + id)
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   await page.bringToFront()
   report.stage = 'practice setup'
   const boot = () => page.evaluate(() => window.sky.call('boot'))
   const before = await boot()
-  check(
-    !before.settings.desktop && (route === 'gemini' || before.voice),
-    'practice or speech pack unavailable',
-  )
+  check(!before.settings.desktop && before.voice, 'practice or speech pack unavailable')
   await $('config').press('Enter')
   check((await $('target').inputValue()) === 'lab', 'desktop mode blocked')
-  await $('mode').selectOption({ gemini: 'gemini', vision: 'deepseek', text: 'vision' }[route])
+  await $('mode').selectOption(route === 'vision' ? 'deepseek' : 'vision')
+  if (route === 'vision') await $('brain').selectOption(brain)
   await $('speed').selectOption('fast')
-  check(!(await $('incremental').isChecked()), 'default consent')
-  if (!baseline) await $('incremental').check()
-  if (continuous) await $('continuous').check()
+  await $('incremental').setChecked(!baseline)
+  if (route === 'vision' && !baseline) await $('continuous').setChecked(continuous)
   await $('apply').press('Enter')
   await $('settings').waitFor({ state: 'hidden' })
   const { settings } = await boot()
   if (route === 'vision') check(settings.modelSlot === 'deepseek' && !settings.localOcr, 'vision profile')
   check(
     !settings.desktop &&
+      settings.brain === brain &&
       settings.incremental === !baseline &&
       !!settings.continuous === continuous &&
       !settings.verifyGoal &&
       settings.speed === 'fast',
-    'single-model consent',
+    'unexpected voice profile',
   )
   check((await page.locator('.poster').getAttribute('data-theme')) === 'sea', 'initial canvas')
   const playbackMs =
@@ -397,17 +346,12 @@ async function run({ audio, env, route = 'text', baseline = false, continuous = 
       ms.preview == null && ms.earlyRequest == null && report.timings.earlyMatch == null,
       'unexpected early plan in baseline',
     )
-  } else if (route !== 'gemini' && !continuous && sequence === 'dusk') {
+  } else if (!continuous && sequence === 'dusk') {
     check(
       ms.firstPartial <= ms.preview && ms.preview <= ms.earlyRequest && ms.earlyRequest < ms.endpoint,
       'missing early plan',
     )
     check(report.timings.earlyMatch != null, 'draft not reused')
-  } else if (route === 'gemini' && !continuous) {
-    check(
-      ms.earlyRequest == null && (ms.preview == null || ms.preview <= ms.endpoint),
-      'unexpected Gemini draft',
-    )
   }
   if (!env)
     check(
@@ -420,17 +364,7 @@ async function run({ audio, env, route = 'text', baseline = false, continuous = 
 }
 
 try {
-  const { values } = parseArgs({
-    options: {
-      audio: { type: 'string' },
-      baseline: { type: 'boolean' },
-      continuous: { type: 'boolean' },
-      sequence: { type: 'string' },
-      env: { type: 'string' },
-      route: { type: 'string' },
-      help: { type: 'boolean' },
-    },
-  })
+  const { values } = parseArgs({ options: voiceOptions })
   if (values.help) console.log(usage)
   else await run(values)
 } catch {

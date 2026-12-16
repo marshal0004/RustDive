@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { SpeechTurns, FrameSampler } from '../desktop/duplex.mjs'
+import { SpeechTurns } from '../desktop/duplex.mjs'
 
 function setup() {
   const events = []
@@ -43,17 +43,6 @@ test('a revised command owns preview and commit, including a late withdrawal', (
   ])
 })
 
-test('a speculative decoder cannot submit or overwrite a provider transcript', () => {
-  const { turns, events } = setup()
-  let emit
-  const turn = turns.begin({ start: (cb) => (emit = cb), stop: () => events.push('stop hints') })
-  emit('local', true)
-  turns.partial('provider', turn)
-  emit('late', true)
-  turns.finish(turn, 'confirmed')
-  assert.deepEqual(events, ['takeover', 'local', 'stop hints', 'provider', 'clear', 'submit confirmed'])
-})
-
 test('stop or manual takeover invalidates both buffered and committed speech', () => {
   const { turns, events } = setup()
   const old = turns.begin()
@@ -64,42 +53,6 @@ test('stop or manual takeover invalidates both buffered and committed speech', (
   turns.reset()
   turns.cancel(next)
   assert.deepEqual(events, ['takeover', 'clear', 'takeover', 'clear', 'submit ok', 'clear'])
-})
-
-test('frame sampler does not queue captures or forward stale frames, errors, or focus changes', async () => {
-  const sampler = new FrameSampler()
-  const sent = []
-  let captures = 0,
-    focus = 1,
-    active = true
-  const first = Promise.withResolvers()
-  const sample = (result) =>
-    sampler.sample({
-      wants: () => active,
-      focus: () => focus,
-      capture: () => {
-        captures++
-        return result
-      },
-      deliver: (frame) => sent.push(frame),
-      fault: () => sent.push('fault'),
-    })
-  const old = sample(first.promise)
-  await sample('backlogged')
-  assert.equal(captures, 1)
-  sampler.cancel()
-  await sample('new')
-  first.reject(Error('obsolete'))
-  await old
-  const changing = sample('wrong window')
-  focus++
-  await changing
-  const pending = sample('paused')
-  active = false
-  await pending
-  active = true
-  await sample(Promise.reject(Error('capture')))
-  assert.deepEqual(sent, ['new', 'fault'])
 })
 
 test('10 ms audio packets preserve every sample across audio render quanta', () => {

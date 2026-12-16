@@ -36,8 +36,7 @@
   },
   "dependencies": {
     "koffi": "3.5.0",
-    "sherpa-onnx-node": "2.0.4",
-    "ws": "8.23.2"
+    "sherpa-onnx-node": "2.0.4"
   },
   "devDependencies": {
     "electron": "45.7.0",

@@ -34,7 +34,9 @@ export function visualEvidence(nativeImage, frame) {
     const source = nativeImage.createFromDataURL(frame)
     if (source.isEmpty()) return null
     const size = source.getSize()
-    const scale = Math.min(1, 384 / size.width, 256 / size.height)
+    // At 384 px a 12 px label can collapse to a nearly solid patch. Keep
+    // enough texture to distinguish a small control from blank space.
+    const scale = Math.min(1, 768 / size.width, 512 / size.height)
     const width = Math.round(size.width * scale)
     const height = Math.round(size.height * scale)
     if (width < 12 || height < 12) return null
@@ -46,9 +48,7 @@ export function visualEvidence(nativeImage, frame) {
       const b = bytes[i * 4],
         g = bytes[i * 4 + 1],
         r = bytes[i * 4 + 2]
-      colors[i] = panelPixel(bytes, width, height, i)
-        ? masked
-        : ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+      colors[i] = panelPixel(bytes, width, height, i) ? masked : ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
     }
     const evidence = Object.freeze({ width, height, sourceWidth: size.width, sourceHeight: size.height })
     features.set(evidence, colors)
@@ -116,7 +116,7 @@ export function compareEvidence(
   before,
   after,
   action,
-  { delta = 32, targetFraction = 0.035, bodyFraction = 0.09 } = {},
+  { delta = 32, targetFraction = 0.035, bodyFraction = 0.09, allowListUpdate = false } = {},
 ) {
   if (!comparable(before, after)) return { changed: false, target: false, body: false, relevant: false }
   const a = features.get(before),
@@ -124,18 +124,33 @@ export function compareEvidence(
   const { width, height } = before
   const area = targetArea(before, action)
   const bins = new Uint32Array(16)
+  const bands = allowListUpdate && new Uint32Array(12)
+  let outline = 0
   let changedPixels = 0,
     near = 0,
     content = 0
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x
-      if (a[i] === masked || b[i] === masked || distance(a[i], b[i]) < delta) continue
+      if (a[i] === masked || b[i] === masked) continue
+      const contrast = distance(a[i], b[i])
+      if (
+        allowListUpdate &&
+        area &&
+        contrast >= 16 &&
+        y >= area.top &&
+        y <= area.bottom &&
+        x >= area.left - width * 0.04 &&
+        x <= area.right + width * 0.04
+      )
+        outline++
+      if (contrast < delta) continue
       changedPixels++
       if (area && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) near++
       // Ignore the outside edges for broad transitions (clocks, status bars).
       if (x < width * 0.08 || x >= width * 0.92 || y < height * 0.08 || y >= height * 0.92) continue
       bins[Math.floor((y * 4) / height) * 4 + Math.floor((x * 4) / width)]++
+      if (allowListUpdate) bands[Math.floor((y * 12) / height)]++
       content++
     }
   }
@@ -143,7 +158,15 @@ export function compareEvidence(
   const target = near >= Math.max(6, localSize * targetFraction)
   const pixels = width * height
   const body = content >= bodyFraction * pixels && bins.filter((count) => count >= pixels * 0.003).length >= 4
-  return { changed: changedPixels >= 6, target, body, relevant: target || body }
+  // A thin tab outline accompanied by new list rows can be much smaller
+  // than a navigation repaint. Only allow a fresh look at the NEXT clause:
+  // this evidence alone can never complete a task or validate a cached point.
+  const list =
+    allowListUpdate &&
+    outline >= Math.max(10, localSize * 0.007) &&
+    content >= pixels * 0.0035 &&
+    bands.filter((n) => n >= pixels * 0.0008).length >= 2
+  return { changed: changedPixels >= 6, target, body, relevant: target || body || list }
 }
 
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the

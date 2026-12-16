@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
-import { IncrementalPlan, VoiceOnset, singleBrainRoute } from '../desktop/incremental.mjs'
+import { IncrementalPlan, VoiceOnset, speechRoute } from '../desktop/incremental.mjs'
 import { SpeechTurns } from '../desktop/duplex.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { ocrTarget } from '../src/actions.mjs'
@@ -18,15 +18,13 @@ const settings = {
   fastClicks: true,
   localOcr: true,
 }
-const gemini = { ...settings, mode: 'live', liveProvider: 'gemini' }
 const { signal } = new AbortController()
 
 function setup(t, overrides = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   const calls = [],
     marks = [],
-    stages = [],
-    hints = []
+    stages = []
   const draft = new IncrementalPlan({
     settings,
     route: 'text',
@@ -34,7 +32,6 @@ function setup(t, overrides = {}) {
     read: async () => scene,
     preview: (a) => marks.push(a),
     stage: (s) => stages.push(s),
-    hint: (s) => hints.push(s),
     timing: () => {},
     plan(goal, observation, signal, activity) {
       calls.push({ goal, signal })
@@ -48,7 +45,7 @@ function setup(t, overrides = {}) {
     await flush()
   }
   t.after(() => draft.cancel())
-  return { draft, calls, marks, stages, hints, tick }
+  return { draft, calls, marks, stages, tick }
 }
 
 test('a verified warm label can give feedback before the endpoint but never authorizes a click', async (t) => {
@@ -66,21 +63,20 @@ test('a verified warm label can give feedback before the endpoint but never auth
   assert.deepEqual(marks, [])
 })
 
-test('single-model speech requires explicit consent and an eligible route', () => {
-  assert.equal(singleBrainRoute(settings, { textOnly: true }), 'text')
-  assert.equal(singleBrainRoute({ ...settings, modelSlot: 'alternate' }, { textOnly: true }), 'text')
-  assert.equal(singleBrainRoute({ ...settings, modelSlot: 'deepseek' }), 'vision')
-  assert.equal(singleBrainRoute(gemini), 'gemini')
+test('incremental speech requires explicit consent and an eligible route', () => {
+  assert.equal(speechRoute(settings, { textOnly: true }), 'text')
+  assert.equal(speechRoute({ ...settings, modelSlot: 'alternate' }, { textOnly: true }), 'text')
+  assert.equal(speechRoute({ ...settings, modelSlot: 'deepseek' }), 'vision')
   for (const route of [
     defaults,
     { ...settings, incremental: false },
     { ...settings, verifyGoal: true },
     { ...settings, mode: 'local' },
-    { ...gemini, liveProvider: 'openai' },
+    { ...settings, mode: 'live' },
     { ...settings, modelSlot: 'valen' },
   ])
-    assert.equal(singleBrainRoute(route, { textOnly: true }), null)
-  assert.equal(singleBrainRoute(settings, { textOnly: false }), null)
+    assert.equal(speechRoute(route, { textOnly: true }), null)
+  assert.equal(speechRoute(settings, { textOnly: false }), 'vision')
 })
 
 test('local onset needs 50 ms of continuous energy and 200 ms of quiet before rearming', () => {
@@ -260,55 +256,6 @@ test('no speculative dispatch after reset, lost focus, unsupported speech or fai
   assert.deepEqual(marks, [])
 })
 
-test('Gemini needs a final, unambiguous provider command and keeps OCR binding', async (t) => {
-  const { draft, calls, hints, tick } = setup(t, { route: 'gemini', settings: gemini })
-  draft.partial('Click Save', true)
-  await tick()
-  assert.deepEqual(hints, ['Click Save'])
-  assert.equal(await draft.match('Click Save', scene, signal), null)
-  draft.seal('placeholder')
-  assert.equal(await draft.match('Click Save note', scene, signal), null)
-  assert.equal(await draft.match('Click Save', { ...scene, labels: [box, box] }, signal), null)
-  const [a] = await draft.match('Click Save', scene, signal)
-  assert.equal(a[ocrTarget], 'Save')
-  assert.ok(a.review)
-  assert.deepEqual(calls, [])
-  draft.cancel()
-  assert.equal(await draft.match('Click Save', scene, signal), null)
-})
-
-test('guidance and custom instructions take priority over Gemini local clicks', async (t) => {
-  const { draft, marks, tick } = setup(t, { route: 'gemini', settings: { ...gemini, guide: true } })
-  draft.partial('Click Save')
-  await tick()
-  assert.deepEqual(marks, [])
-  draft.seal('')
-  assert.equal(draft.canMatch('Click Save'), false)
-  assert.equal(draft.canMatch('Circle Save'), true)
-  draft.settings.instructions = 'Always use the menu'
-  assert.equal(draft.canMatch('Circle Save'), false)
-})
-
-test('takeover during Gemini transcription cannot resume the placeholder goal', async () => {
-  let calls = 0
-  const session = new Session(
-    {
-      plan(task, signal) {
-        calls++
-        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
-      },
-    },
-    () => {},
-  )
-  session.config = gemini
-  const pending = session.submit('placeholder', { voice: true })
-  session.takeOver()
-  await pending
-  await session.resume()
-  assert.equal(session.state.phase, 'idle')
-  assert.equal(calls, 1)
-})
-
 test('a final withdrawal cancels a local ASR task before planning', async () => {
   let calls = 0
   const session = new Session(
@@ -323,19 +270,6 @@ test('a final withdrawal cancels a local ASR task before planning', async () => 
   await session.submit('点击保存，算了', { voice: true })
   assert.equal(calls, 0)
   assert.equal(session.state.phase, 'idle')
-})
-
-test('only a fresh matching state transition can verify a canvas click', async (t) => {
-  const { draft } = setup(t, { route: 'gemini', settings: { ...gemini, desktop: false } })
-  const controls = { dusk: box, selected: 'sea' }
-  draft.seal('placeholder')
-  const plan = await draft.match('Click Sunset', { controls, id: 'canvas' }, signal)
-  assert.equal(plan[0].name, 'click')
-  assert.equal(draft.confirm('Click Sunset', controls), null)
-  assert.equal(draft.confirm('Click Sunset', { ...controls, selected: 'forest' }), null)
-  assert.equal(draft.confirm('Click Sunset then click Favorite', { ...controls, selected: 'dusk' }), null)
-  assert.equal(draft.confirm('Click Sunset', { ...controls, selected: 'dusk' })[0].name, 'done')
-  assert.equal(draft.confirm('Click Sunset', { ...controls, selected: 'dusk' }), null)
 })
 
 test('a conditional or sequential continuation aborts early planning and never commits a prefix', async (t) => {
