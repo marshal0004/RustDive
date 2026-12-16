@@ -192,6 +192,26 @@ test(
   },
 )
 
+test('vision providers release unused error bodies once without masking the HTTP status', async () => {
+  const signal = new AbortController().signal
+  const chat = { chatUrl: 'http://localhost/v1/chat/completions', model: 'qwen2.5vl' }
+  for (const [plan, provider] of [
+    [infer, { token: 'test' }],
+    [planAnthropic, { anthropicKey: 'test' }],
+    [planDeepSeek, config],
+    [planChatVision, chat],
+  ]) {
+    let cancelled = 0
+    const send = async () => ({
+      ok: false,
+      status: 503,
+      body: { cancel() { cancelled++ } },
+    })
+    await assert.rejects(plan(provider, task, image, signal, send), /HTTP 503/)
+    assert.equal(cancelled, 1)
+  }
+})
+
 test('unsupported streaming can fall back once to JSON, but unrelated failures do not retry', async () => {
   for (const rejection of [false, true]) {
     const modes = []
@@ -214,14 +234,19 @@ test('unsupported streaming can fall back once to JSON, but unrelated failures d
     assert.equal(previews, 0)
   }
   let attempts = 0
+  const error = Response.json({ error: { message: 'bad frame' } }, { status: 400 })
+  let cancelled = 0
+  error.body.cancel = () => { cancelled++ }
   await assert.rejects(
     run(() => {
       attempts++
-      return Response.json({ error: { message: 'bad frame' } }, { status: 400 })
+      return error
     }),
     /HTTP 400/,
   )
   assert.equal(attempts, 1)
+  assert.equal(error.bodyUsed, true)
+  assert.equal(cancelled, 0)
 })
 
 test('one-step, reviewer, tag, slow and non-subscribed routes keep ordinary JSON; guide stays read-only', async () => {

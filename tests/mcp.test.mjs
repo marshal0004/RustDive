@@ -142,6 +142,37 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
   // IPv6 loopback URLs must be accepted by createBridgeClient
   assert.ok(createBridgeClient({ url: 'http://[::1]:8766', token: 'abc' }))
   assert.throws(() => createBridgeClient({ url: 'http://example.com:8766', token: 'abc' }))
+  assert.throws(() => createBridgeClient({ url: 'http://127.0.0.1:8766', token: '   ' }), /token is required/i)
+
+  const badImgUrl = await server.handleMessage({
+    jsonrpc: '2.0',
+    id: 63,
+    method: 'tools/call',
+    params: { name: 'skydive_observe', arguments: { image_url: 'data:image/svg+xml;base64,AAAA' } },
+  })
+  assert.equal(badImgUrl.result.isError, true)
+
+  const badImgPath = await server.handleMessage({
+    jsonrpc: '2.0',
+    id: 64,
+    method: 'tools/call',
+    params: { name: 'skydive_observe', arguments: { image_path: 123 } },
+  })
+  assert.equal(badImgPath.result.isError, true)
+  assert.match(badImgPath.result.content[0].text, /non-empty string/)
+
+  // An explicit invalid input must never silently fall back to a desktop capture.
+  for (const input of [{ image_path: '' }, { image_url: '' }, { image_path: null }])
+    await assert.rejects(server.runTool('skydive_observe', input), /non-empty string|base64/)
+
+  const bothActArgs = await server.handleMessage({
+    jsonrpc: '2.0',
+    id: 65,
+    method: 'tools/call',
+    params: { name: 'skydive_act', arguments: { actions: [{ name: 'scroll', dy: 20 }], command: 'scroll down' } },
+  })
+  assert.equal(bothActArgs.result.isError, true)
+  assert.match(bothActArgs.result.content[0].text, /not both/)
 
   const dryAct = await server.handleMessage({
     jsonrpc: '2.0',
@@ -333,6 +364,23 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
     assert.equal(unauth.status, 401)
     const wrong = await fetch(`${base}/v1/status`, { headers: { authorization: 'Bearer wrong' } })
     assert.equal(wrong.status, 401)
+    for (const payload of ['null', '[]', '"text"']) {
+      const badBody = await fetch(`${base}/v1/act`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: payload,
+      })
+      assert.equal(badBody.status, 400)
+      assert.match((await badBody.json()).error, /JSON object/)
+    }
+
+    const ambiguous = await fetch(`${base}/v1/act`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ actions: [{ name: 'scroll', dy: 20 }], command: 'scroll down' }),
+    })
+    assert.equal(ambiguous.status, 400)
+    assert.deepEqual(submitted, [])
 
     const client = createBridgeClient({ url: base, token })
     const server = createMcpServer({

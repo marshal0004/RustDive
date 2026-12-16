@@ -594,3 +594,71 @@ test('a slow earlier proposal waits for a final correction to the unissued suffi
     } else await assert.rejects(pending, /已更改/)
   }
 })
+
+test('focus read errors reject the flow cleanly without throwing uncaught timer exceptions', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let shouldThrow = false
+  let stops = 0
+  const starts = []
+  const makeFlow = () =>
+    new VoiceFlow({
+      config: { ...deepseek, continuous: true, desktop: true },
+      start: (text) => starts.push(text),
+      stop: () => stops++,
+      stage: () => {},
+      focus: () => {
+        if (shouldThrow) throw Error('window disappeared')
+        return 1
+      },
+      canLocate: () => false,
+    })
+
+  const timerFlow = makeFlow()
+  timerFlow.update(two)
+  shouldThrow = true
+  t.mock.timers.tick(140)
+  assert.equal(timerFlow.closed, true)
+  assert.deepEqual(starts, [])
+
+  shouldThrow = false
+  const finishFlow = makeFlow()
+  finishFlow.update(two)
+  shouldThrow = true
+  finishFlow.finish(two)
+  assert.equal(finishFlow.closed, true)
+  assert.equal(stops, 1)
+})
+
+test('missing focus cannot start a prefix even if the next read also has no window', (t) => {
+  const { log, tick, createFlow } = setup(t)
+  for (const token of [null, false, undefined, '   ', Infinity]) {
+    log.focus = token
+    const flow = createFlow()
+    flow.update(two)
+    tick()
+    assert.ok(flow.closed)
+  }
+  assert.deepEqual(log.starts, [])
+})
+
+test('losing a zero-valued focus token invalidates a pending lookup and blocks a planned click', async (t) => {
+  const { log, tick, createFlow } = setup(t, { ...deepseek, desktop: true, continuous: true })
+  log.focus = 0
+  const flow = createFlow()
+  let lookup
+  flow.prepare = (_unit, signal) => {
+    lookup = signal
+    return { hash: 'frame' }
+  }
+  flow.update(two)
+  tick()
+  await flow.wait(signal())
+  const first = flow.units[0]
+  flow.focus = () => {
+    throw Error('window disappeared')
+  }
+  assert.equal(flow.claim(first, 'frame'), undefined)
+  assert.ok(lookup.aborted)
+  await assert.rejects(flow.issueWhenReady(first, [click()], signal()), /更改/)
+  assert.ok(!flow.issued)
+})

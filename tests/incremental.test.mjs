@@ -439,3 +439,37 @@ test('an early native screenshot cannot authorize an action on a different frame
   assert.equal(await draft.match('点击设置', { id: 'changed' }, signal), null)
   assert.equal(calls[0].signal.aborted, true)
 })
+
+test('numeric zero focus tokens remain valid for incremental planning', async (t) => {
+  const { draft, calls, marks, tick } = setup(t, { focus: () => 0 })
+  draft.partial('Click Save')
+  await tick()
+  assert.equal(calls.length, 1)
+  assert.equal(marks[0].name, 'mark')
+})
+
+test('invalid focus tokens never start a speculative read', async (t) => {
+  let focus
+  const { draft, stages, calls, tick } = setup(t, { focus: () => focus })
+  for (focus of [false, null, undefined, '', '  ', NaN, Infinity, {}]) {
+    draft.partial('Click Save')
+    await tick()
+  }
+  assert.deepEqual(stages, [])
+  assert.deepEqual(calls, [])
+})
+
+test('failed previews do not emit spurious clearPreview on discard', async (t) => {
+  const events = []
+  const { draft, calls, tick } = setup(t, {
+    preview: (a) => {
+      events.push(a.name)
+      if (a.name === 'mark') throw Error('overlay unavailable')
+    },
+  })
+  draft.partial('Click Save')
+  await tick()
+  assert.equal(calls.length, 0)
+  draft.cancel()
+  assert.deepEqual(events, ['mark'])
+})

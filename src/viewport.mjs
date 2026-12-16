@@ -1,6 +1,7 @@
 // Display coordinates use Electron DIPs. Screenshots may have a different pixel density.
 export function viewport(bounds, selection) {
   if (selection == null) return { ...bounds }
+  if (typeof selection !== 'object' || Array.isArray(selection)) throw Error('请重新框选屏幕区域')
   const { x, y, width, height } = selection
   if (
     ![x, y, width, height].every(Number.isSafeInteger) ||
@@ -17,6 +18,13 @@ export function viewport(bounds, selection) {
 
 export function frameLayout({ display, region, panel }, videoWidth, videoHeight) {
   const rect = viewport(display, region)
+  if (!(
+    display?.width > 0 &&
+    display?.height > 0 &&
+    Number.isFinite(videoWidth) &&
+    Number.isFinite(videoHeight)
+  ))
+    throw Error('屏幕比例已改变，请重新选取区域')
   const sx = videoWidth / display.width
   const sy = videoHeight / display.height
   if (!(sx > 0 && sy > 0 && Math.abs(sx / sy - 1) < 0.01)) throw Error('屏幕比例已改变，请重新选取区域')

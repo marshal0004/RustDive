@@ -36,7 +36,11 @@ function readJson(req) {
       if (failed) return
       if (!chunks.length) return resolve({})
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return reject(Error('Expected a JSON object body'))
+        }
+        resolve(parsed)
       } catch {
         reject(Error('Invalid JSON body'))
       }
@@ -98,6 +102,8 @@ export function startBridge({
       }
       if (req.method === 'POST' && path === '/v1/act') {
         const body = await readJson(req)
+        if (body.actions !== undefined && body.command !== undefined)
+          return send(res, 400, { error: 'Provide either actions or command, not both' })
         if (typeof body.command === 'string' && body.command.trim()) {
           if (!submit) return send(res, 400, { error: 'Command submission is unavailable on this bridge' })
           const state = await submit(body.command.trim())

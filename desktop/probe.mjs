@@ -65,11 +65,19 @@ async function checkText(config, signal, send) {
   // A custom endpoint may serve a login page or an unbounded stream.
   if (!res.body) return 'invalid'
   let size = 0
+  let tooLarge = false
   const chunks = []
   for await (const chunk of res.body) {
     size += chunk.byteLength
-    if (size > 65536) return 'invalid'
+    if (size > 65536) {
+      tooLarge = true
+      break
+    }
     chunks.push(chunk)
+  }
+  if (tooLarge) {
+    await res.body.cancel?.()
+    return 'invalid'
   }
   let result
   try {
@@ -89,7 +97,10 @@ async function checkText(config, signal, send) {
   const completed = anthropic
     ? Array.isArray(result?.content) && result.content.some((b) => b?.type === 'text' && nonempty(b.text))
     : chat
-      ? (choice?.finish_reason === 'stop' || (chatApi && !choice?.finish_reason)) && nonempty(chatText)
+      ? (choice?.finish_reason === 'stop' ||
+          (!deepseek && choice?.finish_reason === 'end_turn') ||
+          (chatApi && !choice?.finish_reason)) &&
+        nonempty(chatText)
       : result?.status === 'completed' &&
         Array.isArray(result.output) &&
         result.output.some(

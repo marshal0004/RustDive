@@ -231,7 +231,10 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       signal.throwIfAborted()
       throw Error('Text model request failed or timed out')
     }
-    if (!res.ok) throw Error('Text model HTTP ' + res.status)
+    if (!res.ok) {
+      await res.body?.cancel?.()
+      throw Error('Text model HTTP ' + res.status)
+    }
     const data = await res.json().catch(() => null)
     record?.(data?.usage)
     signal.throwIfAborted()
@@ -242,10 +245,13 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       req.max_tokens *= 2
       continue
     }
-    if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
+    if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason))
+      throw Error('Incomplete model response')
+    const content = choice?.message?.content
+    if (typeof content !== 'string' || !content.trim()) throw Error('Incomplete model response')
     try {
       if (needsComparison && !input.comparisonResult) {
-        const { comparison } = JSON.parse(choice?.message?.content)
+        const { comparison } = JSON.parse(content)
         input.comparisonResult = compareRows(comparison, targets, rows, task.goal)
         if (task.activity) comparisons.set(task.activity, comparison)
         input.format = 'Use comparisonResult and return the next action, or done when the requested result is visible.'
@@ -255,7 +261,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         retriedOcr = false
         continue
       }
-      const plan = resolveTextActions(choice?.message?.content, targets, unchangedPalette, labels, task)
+      const plan = resolveTextActions(content, targets, unchangedPalette, labels, task)
       if (!labels && plan.length) return plan
       if (labels) {
         const bound = plan.map((a) => bindTextClick(a, labels))
@@ -270,7 +276,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       retriedOcr = true
       input.validationFeedback = {
         reason: error.message,
-        previous: choice?.message?.content?.slice(0, 700),
+        previous: content.slice(0, 700),
       }
       req.messages[0].content += '\nThe previous proposal was invalid and no action ran. Read validationFeedback and propose a different action. If a control is already focused, enter its value without clicking again. If its value has already been set correctly, edit the next field.'
       req.messages.at(-1).content = JSON.stringify(input)

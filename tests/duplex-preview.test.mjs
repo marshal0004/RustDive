@@ -51,13 +51,38 @@ test('coalesces partials and emits only a short-lived blue ring, including for c
   assert.equal(state.signals.length, 1)
   await tick(1200)
   assert.equal(state.clears, 1)
-  preview.partial('请帮我标注「发送」。')
+  preview.partial('请帮我标注「发送」！')
   await tick()
   assert.equal(state.marks[1].x, send.x)
   preview.partial('不要点击发送')
   assert.equal(state.clears, 2)
   preview.cancel()
   assert.equal(state.clears, 2)
+})
+
+test('failed mark preview does not trigger spurious clear or leak focus interval', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  let clears = 0
+  let focusCalls = 0
+  const preview = new DuplexPreview({
+    scan: async () => labels,
+    mark: () => {
+      throw Error('overlay unavailable')
+    },
+    clear: () => clears++,
+    focus: () => {
+      focusCalls++
+      return 1
+    },
+  })
+  preview.partial('click Save note')
+  t.mock.timers.tick(100)
+  await new Promise(setImmediate)
+  const before = focusCalls
+  t.mock.timers.tick(500)
+  assert.equal(focusCalls, before)
+  preview.cancel()
+  assert.equal(clears, 0)
 })
 
 test('withdrawals, conditions, input, coordinates and multiple targets never trigger OCR', async (t) => {

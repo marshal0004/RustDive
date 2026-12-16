@@ -301,6 +301,17 @@ export async function rejectsStream(response, signal) {
   }
 }
 
+// A rejected stream may already have been consumed to decide whether to retry.
+// Cleanup must not delay or replace the original provider error.
+export async function discardErrorBody(response) {
+  if (response.bodyUsed) return
+  try {
+    await response.body?.cancel?.()
+  } catch {
+    // An abort or a closed connection may already have released the stream.
+  }
+}
+
 // All native vision providers share one opt-in, cancellation and retry policy.
 // A speculative lookup or independent reviewer never owns a session channel.
 export async function requestPlan(task, signal, send, { protocol, resolveTag, prepare, buffered } = {}) {
@@ -324,7 +335,7 @@ export async function requestPlan(task, signal, send, { protocol, resolveTag, pr
       return request(false)
     }
     if (!res.ok) {
-      res.body?.cancel().catch(() => {})
+      void discardErrorBody(res)
       return { res }
     }
     const data = stream

@@ -110,7 +110,7 @@ export class IncrementalPlan {
     if (this.job?.intent.key === intent.key) return
     this.discard()
     const focus = this.foreground()
-    if (!focus) return
+    if (!Number.isFinite(focus) && !(typeof focus === 'string' && focus.trim())) return
     const job = (this.job = {
       intent,
       focus,
@@ -155,7 +155,6 @@ export class IncrementalPlan {
     job.target = locate(job.intent, observation)
     if (job.target) {
       const { x, y } = job.target
-      this.shown = true
       this.preview({
         name: 'mark',
         x,
@@ -166,6 +165,7 @@ export class IncrementalPlan {
         color: 'blue',
         preview: true,
       })
+      this.shown = true
       this.stage('located')
       this.timing('earlyTarget', job.start)
     }

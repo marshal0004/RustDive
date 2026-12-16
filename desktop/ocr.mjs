@@ -15,13 +15,24 @@ export function readBoxes(tsv) {
       width = w
       height = h
     }
-    if (level !== 5 || confidence < 45 || !fields[11]?.trim() || w <= 0 || h <= 0) continue
+    if (
+      level !== 5 ||
+      confidence < 45 ||
+      !fields[11]?.trim() ||
+      ![x, y, w, h, confidence].every(Number.isFinite) ||
+      x < 0 ||
+      y < 0 ||
+      w <= 0 ||
+      h <= 0
+    )
+      continue
     const id = [block, para, line].join('/')
     const words = groups.get(id) ?? []
     words.push({ text: fields[11].trim(), x, y, w, h })
     groups.set(id, words)
   }
-  if (!(width > 0 && height > 0)) throw Error('OCR did not return image dimensions')
+  if (![width, height].every((n) => Number.isFinite(n) && n > 0))
+    throw Error('OCR did not return image dimensions')
   function box(words) {
     const left = Math.min(...words.map((o) => o.x)),
       top = Math.min(...words.map((o) => o.y))

@@ -1,5 +1,5 @@
-import koffi from 'koffi'
-import { delay } from '../src/actions.mjs'
+import { createRequire } from 'node:module'
+import { delay, keys } from '../src/actions.mjs'
 
 const keyNames = {
   primary: 'Control_L',
@@ -20,10 +20,12 @@ const keyNames = {
   pagedown: 'Page_Down',
 }
 
-// All X coordinates here are physical pixels. The driver converts Electron DIPs
-// at the boundary. This backend intentionally supports one X screen only.
-export function openX11({ clipboard }, display) {
+const modifierNames = ['Control_L', 'Control_R', 'Shift_L', 'Shift_R', 'Alt_L', 'Alt_R', 'Super_L', 'Super_R']
+const inputError = 'X11 未接受输入，请检查窗口和权限'
+
+function x11Api() {
   if (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') throw Error('桌面控制需要 X11 会话')
+  const koffi = createRequire(import.meta.url)('koffi')
   const x = koffi.load('libX11.so.6')
   const test = koffi.load('libXtst.so.6')
   const open = x.func('void *XOpenDisplay(const char *)')
@@ -44,65 +46,142 @@ export function openX11({ clipboard }, display) {
   const connection = open(null)
   if (!connection) throw Error('无法连接 X11 显示器')
   const root = rootWindow(connection)
-  const scanCode = (name) => code(connection, symbol(keyNames[name] ?? name))
-  const escape = scanCode('escape')
   const flush = () => sync(connection, 0)
-  const scale = display.scaleFactor
-  function key(name) {
-    const codes = name.split('+').map(scanCode)
-    if (codes.some((c) => !c)) throw Error('当前键盘布局不支持此快捷键')
-    try {
-      for (const c of codes) keyboard(connection, c, 1, 0)
-    } finally {
-      for (const c of codes.reverse()) keyboard(connection, c, 0, 0)
-      flush()
-    }
-  }
   return {
     close: () => close(connection),
+    flush,
+    scanCode: (name) => code(connection, symbol(keyNames[name] ?? name)),
     foreground() {
       const id = [0]
       getFocus(connection, id, [0])
-      return id[0] > 1 ? id[0] : null
+      return Number(id[0])
     },
     activate(id) {
       setFocus(connection, id, 2, 0)
       flush()
     },
-    sample() {
+    pointer() {
       const buttons = [0],
         px = [0],
         py = [0]
       pointer(connection, root, [0], [0], px, py, [0], [0], buttons)
-      // Never return, retain or log typed keys. Only active input and Esc matter.
+      return { x: px[0], y: py[0], buttons: (buttons[0] >> 8) & 31 }
+    },
+    keymap() {
       const bits = Buffer.alloc(32)
       keymap(connection, bits)
-      const esc = Boolean(bits[escape >> 3] & (1 << (escape & 7)))
-      return {
-        x: Math.round(px[0] / scale),
-        y: Math.round(py[0] / scale),
-        esc,
-        typing: bits.some((v) => v !== 0),
-        buttons: (buttons[0] >> 8) & 31,
-      }
+      return bits
     },
-    move(pos) {
-      move(connection, -1, Math.round(pos.x * scale), Math.round(pos.y * scale), 0)
+    move(xPos, yPos) {
+      move(connection, -1, xPos, yPos, 0)
       flush()
     },
     button(which, down) {
-      button(connection, which === 'right' ? 3 : 1, Number(down), 0)
-      flush()
+      button(connection, which, Number(down), 0)
     },
-    wheel(dy) {
-      for (let i = 0; i < Math.max(1, Math.round(Math.abs(dy) / 90)); i++) {
-        button(connection, dy > 0 ? 5 : 4, 1, 0)
-        button(connection, dy > 0 ? 5 : 4, 0, 0)
+    key(keyCode, down) {
+      keyboard(connection, keyCode, Number(down), 0)
+    },
+  }
+}
+
+function keyDown(bits, code) {
+  return Boolean(code && bits[code >> 3] & (1 << (code & 7)))
+}
+
+// All X coordinates here are physical pixels. The driver converts Electron DIPs
+// at the boundary. This backend intentionally supports one X screen only.
+export function openX11({ clipboard }, display, api = x11Api()) {
+  let closed = false
+  let held = null
+  const scale = display.scaleFactor
+  const escape = api.scanCode('escape')
+  const modifiers = modifierNames.map((name) => api.scanCode(name)).filter(Boolean)
+
+  const available = () => {
+    if (closed) throw Error(inputError)
+    const bits = api.keymap()
+    if (keyDown(bits, escape) || modifiers.some((c) => keyDown(bits, c))) throw Error(inputError)
+  }
+
+  // XGetInputFocus can return None (0) or PointerRoot (1) instead of a window.
+  const validWindow = (id) => Number.isInteger(id) && id > 1 && id <= 0xffffffff
+  const foreground = () => {
+    if (closed) return null
+    const id = api.foreground()
+    return validWindow(id) ? id : null
+  }
+
+  function sendKey(name) {
+    available()
+    const codes = name.split('+').map((part) => api.scanCode(part))
+    if (codes.some((c) => !c)) throw Error('当前键盘布局不支持此快捷键')
+    try {
+      for (const c of codes) api.key(c, true)
+    } finally {
+      for (const c of codes.reverse()) api.key(c, false)
+      api.flush()
+    }
+  }
+
+  function button(which, down) {
+    const kind = which === 'right' ? 'right' : 'left'
+    const btn = kind === 'right' ? 3 : 1
+    if (down) {
+      available()
+      if (held || (api.pointer().buttons & 7)) throw Error('请先松开鼠标按键')
+      api.button(btn, true)
+      held = kind
+      api.flush()
+    } else if (held === kind) {
+      held = null
+      api.button(btn, false)
+      api.flush()
+    }
+  }
+
+  return {
+    foreground,
+    activate(id) {
+      if (closed || !validWindow(id)) throw Error('无法确认目标窗口，已取消输入')
+      api.activate(id)
+    },
+    sample() {
+      if (closed) throw Error(inputError)
+      const { x, y, buttons } = api.pointer()
+      // Never return, retain or log typed keys. Only active input and Esc matter.
+      const bits = api.keymap()
+      const esc = keyDown(bits, escape)
+      return {
+        x: Math.round(x / scale),
+        y: Math.round(y / scale),
+        esc,
+        typing: bits.some((v) => v !== 0),
+        buttons,
       }
-      flush()
     },
-    key,
+    move(pos) {
+      available()
+      api.move(Math.round(pos.x * scale), Math.round(pos.y * scale))
+    },
+    button,
+    wheel(dy) {
+      available()
+      for (let i = 0; i < Math.max(1, Math.round(Math.abs(dy) / 90)); i++) {
+        api.button(dy > 0 ? 5 : 4, true)
+        api.button(dy > 0 ? 5 : 4, false)
+      }
+      api.flush()
+    },
+    key(name) {
+      if (!keys.has(name)) throw Error('不支持这个按键组合')
+      if (!foreground()) throw Error('无法确认目标窗口，已取消输入')
+      sendKey(name)
+    },
     async type(text, signal, assertFocus) {
+      available()
+      const target = foreground()
+      if (!target) throw Error('无法确认目标窗口，已取消输入')
       // XTest has no Unicode input method. Don't destroy images, HTML or files.
       const formats = (await clipboard.read()).flatMap((item) => item.types)
       if (formats.some((f) => !/^text\/plain\b/i.test(f))) {
@@ -113,14 +192,25 @@ export function openX11({ clipboard }, display) {
       await clipboard.writeText(text)
       try {
         signal.throwIfAborted()
+        if (foreground() !== target) throw Error('无法确认目标窗口，已取消输入')
+        // A new utterance can revoke approval even when the window hasn't changed.
         assertFocus?.()
-        key('primary+v')
+        sendKey('primary+v')
         await delay(170, signal)
       } finally {
         if ((await clipboard.readText()) === text) {
           if (previous) await clipboard.writeText(previous)
           else clipboard.clear()
         }
+      }
+    },
+    close() {
+      if (closed) return
+      try {
+        if (held) button(held, false)
+      } finally {
+        closed = true
+        api.close()
       }
     },
   }

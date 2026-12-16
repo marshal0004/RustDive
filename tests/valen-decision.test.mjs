@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
-import { planValen } from '../desktop/valen-decision.mjs'
+import { askValen, locateWithValen, planValen } from '../desktop/valen-decision.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { needsReview } from '../src/actions.mjs'
 import { Session } from '../src/session.mjs'
@@ -295,4 +295,54 @@ test('planValen handles Chinese mark safeguards and safe quoted type extraction'
   const zhType = await planValen(provider, { goal: '点搜索框并输入“日落山脊”', config: { desktop: true } }, IMAGE, signal, clickPayload)
   assert.deepEqual(zhType.map((a) => a.name), ['click', 'type'])
   assert.equal(zhType[1].text, '日落山脊')
+})
+
+test('askValen blocks redirects, cancels error bodies, and locateWithValen rejects invalid bboxes', async () => {
+  let seenRedirect
+  let cancelled = false
+  const errBody = new ReadableStream({
+    pull(c) {
+      c.enqueue(new Uint8Array(10))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  await assert.rejects(
+    askValen({
+      text: 'Status check',
+      questions: [{ name: 'ok', type: 'predicate', instructions: 'Is it ready?' }],
+      fetcher: async (_url, init) => {
+        seenRedirect = init.redirect
+        return new Response(errBody, { status: 502 })
+      },
+    }),
+    /HTTP 502/,
+  )
+  assert.equal(seenRedirect, 'error')
+  assert.equal(cancelled, true)
+
+  await assert.rejects(
+    askValen({
+      text: 'Status check',
+      questions: [{ name: 'ok', type: 'predicate', instructions: 'Is it ready?' }],
+      fetcher: async () => new Response('<html>bad gateway</html>', { status: 200 }),
+    }),
+    /invalid response/,
+  )
+
+  for (const bad of [
+    { bbox: [0.6, 0.2, 0.4, 0.5], point: [0.5, 0.3] },
+    { bbox: [0.2, 0.5, 0.4, 0.5], point: [0.3, 0.5] },
+    { bbox: [400, 200, 600, 400], point: [500, 300] },
+  ]) {
+    await assert.rejects(
+      locateWithValen({
+        image: IMAGE,
+        target: 'Save',
+        fetcher: async () => Response.json({ answers: [{ name: 'target', type: 'bbox', ...bad }] }),
+      }),
+      /bounding box/,
+    )
+  }
 })

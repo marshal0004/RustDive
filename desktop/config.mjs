@@ -27,7 +27,7 @@ export function loadConfig(file, env = process.env) {
   const proxy = Boolean(opts.BASE_URL)
   const responses = endpoint(opts.BASE_URL || opts.OPENAI_BASE_URL || 'https://api.openai.com', 'responses')
   const token = (proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY)?.trim()
-  const model = opts.SKYDIVE_MODEL || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
+  const model = opts.SKYDIVE_MODEL?.trim() || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
   const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
   const profile = (name) => ({
     model: name,

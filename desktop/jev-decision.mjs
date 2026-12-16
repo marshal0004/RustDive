@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { discardErrorBody } from './action-stream.mjs'
 
 export const DEFAULT_JEV_URL = 'https://api.typesafe.ai/v1/systemone'
 export const DEFAULT_JEV_MODEL = 'jev-latest'
@@ -111,6 +112,7 @@ export async function requestJev(client, payload, signal, send = fetch) {
   try {
     res = await client.post({ method: 'POST', headers, body, redirect: 'error', signal: limit }, send)
     if (res.ok) data = await res.json()
+    else void discardErrorBody(res)
   } catch {
     limit.throwIfAborted()
     throw Error('TypeSafe Jev 连接失败或响应无效')

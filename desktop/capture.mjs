@@ -236,7 +236,7 @@ export async function snapshot(platform, control, panel, region, signal, compact
   const source =
     sources.find((s) => s.display_id === String(display.id)) ??
     (sources.length === 1 && screen.getAllDisplays().length === 1 ? sources[0] : null)
-  if (!source || source.thumbnail.isEmpty()) throw Error('无法获取主屏画面，请检查录屏权限')
+  if (!source?.thumbnail || source.thumbnail.isEmpty()) throw Error('无法获取主屏画面，请检查录屏权限')
   const frame = source.thumbnail
   const size = frame.getSize()
   const layout = (bounds) =>
