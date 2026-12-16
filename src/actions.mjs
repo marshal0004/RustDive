@@ -108,6 +108,7 @@ export function action(input) {
     a.color = colors.has(input.color) ? input.color : 'blue'
     if (input.label) a.label = string(input.label, 100)
   }
+  if (input.expectedEffect && !visibleOnly.has(a.name)) a.expectedEffect = string(input.expectedEffect, 240)
   if (input.review) a.review = string(input.review, 160)
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
   return a

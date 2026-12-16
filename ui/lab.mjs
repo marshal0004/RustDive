@@ -1,6 +1,7 @@
 import { t } from './language.mjs'
 import { paint } from './art.mjs'
 import { toPoint, delay, tween } from '../src/actions.mjs'
+import { defaultPoster } from '../src/canvas-state.mjs'
 import { ink } from './ink.mjs'
 
 const byId = (id) => document.getElementById(id)
@@ -12,6 +13,7 @@ const star = byId('star'),
 const poster = document.querySelector('.poster')
 let position = { x: 110, y: 100 },
   focused = null,
+  resetVersion = 0,
   cursorTimer
 
 function setTitle() {
@@ -56,7 +58,10 @@ export function canvasControls() {
     selected: poster.dataset.theme,
     themeLabel: scene.querySelector('.swatches button[aria-pressed="true"]')?.textContent.trim(),
     currentTitle: title.value,
+    titleLimit: title.maxLength,
     favorite: star.getAttribute('aria-pressed') === 'true',
+    hasAnnotations: layer.childElementCount > 0,
+    resetVersion,
     focusedTarget: focused?.dataset.target ?? null,
   }
 }
@@ -67,7 +72,7 @@ export function bounds() {
 }
 
 export function setupLab(takeover, update) {
-  theme('sea')
+  theme(defaultPoster.selected)
   setTitle()
   for (const b of scene.querySelectorAll('.swatches button')) b.onclick = () => theme(b.dataset.target)
   star.onclick = () => {
@@ -75,13 +80,14 @@ export function setupLab(takeover, update) {
     update(anchors())
   }
   byId('reset').onclick = () => {
-    title.value = 'Above it all'
+    title.value = defaultPoster.currentTitle
     setTitle()
-    theme('sea')
-    setStar(false)
+    theme(defaultPoster.selected)
+    setStar(defaultPoster.favorite)
     layer.replaceChildren()
     cursor.hidden = true
     focused = null
+    resetVersion++
     update(anchors())
   }
   byId('clear').onclick = () => layer.replaceChildren()
@@ -155,8 +161,10 @@ export async function perform(a, cfg, signal) {
   if (focused !== title) throw Error('请先点击海报标题')
   if (a.name === 'key' && a.key === 'primary+a') title.setSelectionRange(0, title.value.length)
   else if (a.name === 'type') {
-    title.setRangeText(a.text, title.selectionStart, title.selectionEnd, 'end')
-    title.value = Array.from(title.value).slice(0, 28).join('')
+    const { value, selectionStart, selectionEnd, maxLength } = title
+    const next = value.slice(0, selectionStart) + a.text + value.slice(selectionEnd)
+    if (Array.from(next).length > maxLength) throw Error('海报标题太长，请缩短后重试')
+    title.setRangeText(a.text, selectionStart, selectionEnd, 'end')
     setTitle()
   } else if (a.name === 'key' && a.key === 'enter') {
     focused = null
