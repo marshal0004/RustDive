@@ -31,6 +31,7 @@ const sources = {
     'control-index.mjs',
     'deepseek-vision.mjs',
     'doctor.mjs',
+    'dual-brain.mjs',
     'duplex.mjs',
     'duplex-preview.mjs',
     'goal-check.mjs',

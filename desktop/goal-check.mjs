@@ -14,7 +14,7 @@ const asksToSave =
 const leavesUnsaved =
   /\b(?:unsaved|without saving|do not save|don['’]t save|skip (?:the )?sav(?:e|ing))\b|(?:不(?:要|用|必)?|无需|取消)保存|保持未保存/i
 const saveControl = /^(?:save\b|保存)/i
-const savedStatus = /\bsaved\b|已保存|保存成功/i
+const savedStatus = /\bsaved\b|\breceipt (?:#|[A-Z]+-)?\d+\b|已保存|保存成功/i
 const unsavedStatus = /\b(?:not|never)\s+saved\b|未保存|保存失败/i
 const saveReceipts = new WeakMap()
 const goalQuestion = {
@@ -39,10 +39,14 @@ function questionForGoal(question, goal) {
   return typeof goal === 'string' ? question : { ...question, instructions: question.instructions + revisionInstructions }
 }
 
-function awaitingSave({ goal, history, activity }, rows) {
+export function requiresSave(goal) {
   const requests = typeof goal === 'string' ? [goal] : [goal.originalRequest, ...(goal.revisions ?? [])]
   const directive = requests.findLast((request) => asksToSave.test(request) || leavesUnsaved.test(request))
-  if (!directive || leavesUnsaved.test(directive)) return false
+  return !!directive && !leavesUnsaved.test(directive)
+}
+
+function awaitingSave({ goal, history, activity }, rows) {
+  if (!requiresSave(goal)) return false
 
   const before = activity && saveReceipts.get(activity)
   const receipts = new Set(rows.flat()
@@ -54,15 +58,16 @@ function awaitingSave({ goal, history, activity }, rows) {
   // The planner can still evaluate any other form of confirmation.
   const last = history?.findLast((event) => !visibleOnly.has(event.name) && event.name !== 'move')
   const saved = last?.key === 'primary+s' || (last?.name === 'click' && saveControl.test(last[ocrTarget]?.trim()))
-  return !saved || !before || ![...receipts].some((text) => !before.has(text))
+  return !saved || !before || rows.flat().some((text) => unsavedStatus.test(text)) ||
+    ![...receipts].some((text) => !before.has(text))
 }
 
-async function checkWithValen(provider, evidence, signal, send) {
+async function checkWithValen(provider, { image, ...evidence }, signal, send) {
   const base = evidence.visibleState.ocrRows
     ? { ...goalQuestion, instructions: goalQuestion.instructions + ocrInstructions }
     : goalQuestion
   const question = questionForGoal(base, evidence.goal)
-  const data = await queryValen(provider, { text: JSON.stringify(evidence), questions: [question] }, signal, send)
+  const data = await queryValen(provider, { image, text: JSON.stringify(evidence), questions: [question] }, signal, send)
   const answer = data.answers.find((a) => a?.name === goalQuestion.name && a?.type === goalQuestion.type)
   const probability = Array.isArray(answer?.probabilities)
     ? answer.probabilities.find((entry) => entry?.value === 'complete')?.probability
@@ -131,7 +136,7 @@ async function checkGoal(verifier, task, evidence, signal, send) {
   }
 }
 
-export async function planWithGoalCheck({ verifier, task, visibleState, localCompletion, plan, signal, send = fetch }) {
+export async function planWithGoalCheck({ verifier, task, visibleState, image, localCompletion, plan, signal, send = fetch }) {
   signal.throwIfAborted()
   const changed = task.canVerifyGoal?.()
   if (localCompletion === true && (changed || task.history?.length === 0))
@@ -147,7 +152,7 @@ export async function planWithGoalCheck({ verifier, task, visibleState, localCom
   const checkSignal = AbortSignal.any([signal, check.signal, AbortSignal.timeout(GOAL_CHECK_TIMEOUT_MS)])
   // Completing from fresh evidence can win the race. Every other verdict
   // leaves the planner's result in charge, without extending its wait.
-  const checked = checkGoal(verifier, task, evidence, checkSignal, send).catch(() => null)
+  const checked = checkGoal(verifier, task, { ...evidence, ...(image && { image }) }, checkSignal, send).catch(() => null)
   // Keep verification alive if the planner's first step would be rejected
   // by the session. For example, it may try to click an already-selected control.
   const usablePlan = planned

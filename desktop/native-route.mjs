@@ -24,7 +24,7 @@ export function nativePlanner(slot, provider) {
   return (task, frame, signal) => run(provider, task, frame, signal)
 }
 
-export function executionSettings(options, config, textVerifier = false) {
+export function executionSettings(options, config, textVerifier = false, fastDecider = false) {
   if (!['vision', 'local'].includes(options.mode)) throw Error('未知的后端')
   const vision = options.mode === 'vision'
   const modelSlot = vision ? (options.modelSlot ?? defaultVisionSlot(config)) : 'primary'
@@ -35,11 +35,13 @@ export function executionSettings(options, config, textVerifier = false) {
   const native = vision && !provider.textOnly
   if (options.brain != null && !['single', 'dual'].includes(options.brain)) throw Error('未知的执行模式')
   const dual = native && options.brain === 'dual'
+  const fastDecision = dual && fastDecider && modelSlot !== 'valen' && !options.guide
   const desktop = options.desktop === true
   const settings = {
     mode: options.mode,
     modelSlot,
     brain: dual ? 'dual' : 'single',
+    fastDecision,
     desktop,
     region: desktop ? (options.region ?? null) : null,
     guide: !!options.guide,
@@ -50,7 +52,7 @@ export function executionSettings(options, config, textVerifier = false) {
       .slice(0, 1200),
     localOcr: desktop && (vision ? provider.textOnly : options.localOcr === true),
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide),
-    reviseGoal: !!(vision && provider.textOnly && !options.guide),
+    reviseGoal: !!(vision && !options.guide && (provider.textOnly || fastDecision)),
     fastClicks: desktop && !dual && options.fastClicks === true,
     countdown: !dual && options.countdown !== false,
   }
@@ -76,7 +78,7 @@ async function readTarget(plan, task, image, signal) {
     unit?.gesture === 'click' && !unit.desired
       ? 'Mark ' + unit.label
       : 'Mark only the center of the next click target for this goal. If unclear, answer done. Goal: ' +
-        task.goal
+        (typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal))
   const read = {
     goal,
     activity: task.activity,

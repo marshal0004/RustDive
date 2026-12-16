@@ -30,6 +30,7 @@ export const defaults = Object.freeze({
   countdown: true,
   verifyGoal: false,
   reviseGoal: false,
+  fastDecision: false,
   incremental: false,
   quick: true,
   localOcr: false,
@@ -287,10 +288,34 @@ export class Session {
     this.update('paused', reason)
   }
 
+  holdVoiceInput() {
+    if (!this.controller || !this.task) return
+    const release = new AbortController()
+    const hold = (this.voiceHold = { task: this.task, signal: release.signal })
+    return () => {
+      if (this.voiceHold === hold) this.voiceHold = null
+      release.abort()
+    }
+  }
+
+  async waitForVoiceInput(task, signal) {
+    while (this.voiceHold?.task === task && !this.voiceHold.signal.aborted) {
+      signal.throwIfAborted()
+      const pending = AbortSignal.any([signal, this.voiceHold.signal])
+      await new Promise((resolve) => pending.addEventListener('abort', resolve, { once: true }))
+    }
+    signal.throwIfAborted()
+  }
+
   resume() {
     if (this.state.phase !== 'paused' || !this.task) return
     if (this.task.external) return this.stop('外部操作已中断，请重新下令')
-    if (this.task.flow?.closed) return this.stop('语音步骤已中断，请重新下令')
+    if (this.task.flow?.closed && !this.task.flow.finalText)
+      return this.stop('语音步骤已中断，请重新下令')
+    if (this.task.flow?.closed) {
+      this.task.goal = this.task.flow.finalText
+      this.task.flow = null
+    }
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     // We cannot know whether an interrupted input landed or changed focus.
@@ -343,7 +368,7 @@ export class Session {
     })
   }
 
-  submit(text, { voice = false, voiceActivity, flow } = {}) {
+  submit(text, { voice = false, voiceActivity, flow, route } = {}) {
     text = text.trim()
     if (!text || text.length > 2500) return this.stop('请输入 1 到 2500 个字符')
     if (
@@ -353,7 +378,7 @@ export class Session {
       return this.stop()
     if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
     const prev = this.task
-    const correction = this.config.reviseGoal ? goalCorrection(text) : undefined
+    const correction = this.config.reviseGoal ? (goalCorrection(text) ?? (route === 'revise' ? text : undefined)) : undefined
     let goal = text
     let revisions
     if (correction !== undefined) {
@@ -368,12 +393,12 @@ export class Session {
     const previous = this.scroll
     this.scroll = null
     this.task = {
-      activity: (voice && voiceActivity && !revisions) || new Activity(),
+      activity: (voice && !revisions && voiceActivity) || new Activity(),
       goal,
       revisions,
       revisionTarget: revisions ? prev.revisionTarget : undefined,
       voice,
-      flow,
+      flow: revisions ? undefined : flow,
       history: [],
       pending: [],
       rounds: 0,
@@ -521,6 +546,20 @@ export class Session {
         // has veto power. Never release a stale approval after a takeover.
         const crossCheck = cfg.brain === 'dual' && !task.local && clicks.has(a.name)
         if (crossCheck && !task.reviewer) throw Error('视觉核验未完成，已取消点击')
+        const checked = cfg.fastDecision && crossCheck
+          ? Promise.resolve(task.reviewer(a, signal)).then(() => null, (error) => error)
+          : null
+        const verifyTarget = async () => {
+          if (!checked) return task.reviewer(a, signal)
+          const error = await checked
+          if (error) throw error
+        }
+        if (cfg.fastDecision && !task.local && isInput(a)) {
+          if (task.flow?.hold) await task.flow.wait(signal, true)
+          assertFocus()
+          a = await this.host.assessAction(a, task, signal)
+          signal.throwIfAborted()
+        }
         const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
         if (review) {
           if (task.flow?.hold) await task.flow.wait(signal, true)
@@ -533,18 +572,30 @@ export class Session {
             this.host.timing?.('approval', start)
             if (crossCheck) this.update('thinking', '正在核对点击位置…', { checkingTarget: true })
           })
-          if (crossCheck) await Promise.all([approval, task.reviewer(a, signal)])
+          if (crossCheck) await Promise.all([approval, verifyTarget()])
           else await approval
-        } else if (crossCheck) await task.reviewer(a, signal)
+        } else if (crossCheck) await verifyTarget()
         signal.throwIfAborted()
         if (review || crossCheck) task.reviewer = null
+        if (cfg.fastDecision && isInput(a)) await this.waitForVoiceInput(task, signal)
         if (task.flow?.hold) await task.flow.wait(signal, true)
-        if (review && task.evidence && clicks.has(a.name)) {
+        if (cfg.fastDecision && !task.local && isInput(a)) {
+          assertFocus()
+          const current = await this.host.revalidatePlan(a, task, signal)
+          signal.throwIfAborted()
+          if (!current) {
+            if (task.flow) throw Error('界面已变化，请重新下令')
+            task.pending = []
+            continue
+          }
+        } else if (review && task.evidence && clicks.has(a.name)) {
           assertFocus()
           await this.host.recheck?.(task.evidence, a, signal)
           signal.throwIfAborted()
         }
         this.update('running', describe(a), { kind: a.name })
+        if (cfg.fastDecision && isInput(a)) await this.waitForVoiceInput(task, signal)
+        if (task.flow?.hold) await task.flow.wait(signal, true)
         signal.throwIfAborted()
         assertFocus()
         // A takeover can discard an unapproved plan. Count the batch only at its first dispatch.
@@ -561,6 +612,7 @@ export class Session {
         if (!task.local && task.inputInFlight) {
           task.before = task.frame
           task.inputAt = performance.now()
+          if (cfg.fastDecision) this.host.recordAction(a, task)
           // Clicking into an inactive window can legitimately change focus.
           // Confirm its contents before proposing any follow-up keystrokes.
           if (a.name === 'click' && task.pending.some(isInput) && focusChanged(this.host, focus))

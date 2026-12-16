@@ -28,12 +28,13 @@ const errors = []
 // Retain only a digest to compare the two frames. No real services are used.
 const imageKey = 'image-fixture-key'
 const imageGoal = 'Click Sunset'
+const nativeDecider = process.env.SKYDIVE_TEST_DUAL_DECIDER || 'valen'
 let firstFrame
 function imageReply(req, body) {
   assert.equal(req.headers.authorization, 'Bearer ' + imageKey)
   assert.equal(body.model, 'image-fixture')
   const [text, image] = body.messages.at(-1).content
-  const { currentRequest, practiceCanvasControls: controls, completedActions } = JSON.parse(text.text)
+  const { currentRequest, practiceCanvasControls: controls, completedActions, stepVerification } = JSON.parse(text.text)
   assert.equal(image.type, 'image_url')
   assert(image.image_url.url.startsWith('data:image/jpeg;base64,'))
   const frame = createHash('sha256').update(image.image_url.url).digest('hex')
@@ -51,7 +52,7 @@ function imageReply(req, body) {
     if (stage === 'plan') {
       firstFrame = frame
       const { x, y } = controls.dusk
-      action = { name: 'click', x, y }
+      action = { name: 'click', x, y, ...(stepVerification && { expectedEffect: 'Sunset becomes selected.' }) }
     } else {
       assert.notEqual(frame, firstFrame)
       action = { name: 'done', text: 'Sunset selected.' }
@@ -68,7 +69,30 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (req.url === '/image/v1/chat/completions') {
       const reply = imageReply(req, body)
+      if (scenario === 'double' && calls.at(-1).stage === 'result') await sleep(180)
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
+      return
+    }
+    if (req.url === '/decider/v1/decisions' && ['double', 'disagree'].includes(scenario) && Array.isArray(body.input)) {
+      const [text, image] = body.input[0].content
+      assert(image.image_url.startsWith('data:image/jpeg;base64,'))
+      const evidence = JSON.parse(text.text)
+      const choices = {
+        target: scenario === 'disagree' ? 'forest' : 'dusk',
+        risk: 'low',
+        step_done: 'applied',
+        goal_status: 'complete',
+        needs_replan: 'keep',
+      }
+      const answers = body.questions.filter(({ type }) => type === 'choice').map(({ name, choices: allowed }) => {
+        const choice = choices[name]
+        assert(allowed.some(({ value }) => value === choice))
+        if (name === 'step_done') assert.equal(evidence.expected_effect, 'Sunset becomes selected.')
+        if (name === 'goal_status') assert.match(evidence.visibleState.theme, /日落|Sunset/)
+        calls.push({ scenario, provider: 'valen', stage: name })
+        return { name, type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] }
+      })
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ answers }))
       return
     }
     const planner = req.url === '/planner/v1/chat/completions'
@@ -221,6 +245,7 @@ try {
       VALEN_DISABLED: '0',
       VALEN_MODEL: 'valen-4b',
       SKYDIVE_GOAL_DECIDER: 'valen',
+      SKYDIVE_DUAL_DECIDER: nativeDecider,
     },
   })
   const page = await app.firstWindow()
@@ -287,14 +312,18 @@ try {
     await submit(imageGoal)
     await waitPhase(name === 'disagree' ? 'error' : 'done')
     const steps = calls.filter((c) => c.scenario === name).map((c) => c.stage)
-    assert.deepEqual(steps, stages)
+    if (brain === 'dual' && nativeDecider === 'valen') {
+      assert(steps.includes('target') && steps.includes('risk') && !steps.includes('review'))
+      if (name === 'double') assert(steps.includes('step_done') && steps.includes('goal_status'))
+      else assert(!steps.includes('result'))
+    } else assert.deepEqual(steps, stages)
     assert.equal(
       await page.locator('.poster').getAttribute('data-theme'),
       name === 'disagree' ? 'sea' : 'dusk',
     )
     assert.deepEqual(errors, [])
   }
-  console.log('Native vision: one planner, same-frame double check and veto on disagreement passed.')
+  console.log('Native vision: single, ' + nativeDecider + ' dual and target-disagreement veto passed.')
   scenario = 'verified'
   await $('reset').press('Enter')
   await $('config').press('Enter')

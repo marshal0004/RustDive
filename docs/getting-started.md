@@ -6,11 +6,13 @@ The [published v0.4.0 installers](packaging.md) open on the practice canvas show
 
 ### Quick start in the current desktop build
 
-1. For the entire main display, enter your **DeepSeek API key** on the launch screen. For a smaller capture area, choose **More settings** first, configure the connection there, then use **Select area**. Keep **Single** for direct planning or choose **Dual** to have the same model independently check click locations with the same key. A disagreement or timeout blocks the click. The second request can add latency and cost.
+1. For the entire main display, enter your **DeepSeek API key** on the launch screen. For a smaller capture area, choose **More settings** first, configure the connection there, then use **Select area**. **Single** uses the planner directly. **Dual** also sends selected screenshots and transcripts to Valen to check speech intent, click targets, risk, and visible results. Check each desktop click before approving. A target disagreement blocks the click.
 2. For voice control, select **Download speech pack** once. Audio stays on your computer. You can type without a speech pack.
 3. Open a test page with a visible Search control. Verify the provider and select **Allow screenshots and desktop control** to share your main display. If you chose a smaller region, confirm the selected area in Settings. Focus the test page, press the microphone and say “Scroll down, then mark Search.” A clear first step can run as you finish the request. Check each desktop click before approving. Press **Esc twice within one second** to exit.
 
 **Locate screen controls in advance** is optional. With this enabled, DeepSeek receives a screenshot when the mic opens, even before speech starts.
+
+During an active Dual task, use “Revise: keep the title but use the evening slot” to make the correction explicit. A recognized revision expires pending approvals and starts from the current screen. For the same-planner click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
 
 For an offline exercise, choose **Open practice canvas**. No account, key or desktop permission is required. The standalone HTML supports page exercises only. The following screenshots show the earlier v0.4.0 interface.
 
