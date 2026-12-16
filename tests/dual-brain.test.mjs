@@ -124,12 +124,15 @@ test('two matching current candidate labels require a grounded choice', async ()
 })
 
 test('trusted canvas controls only need a choice and include progress context', async () => {
-  const task = { goal: 'Switch the palette to Forest then star it', history: [click] }
+  const goal = { originalRequest: 'Use Sunset, then star it', revisions: ['Use Forest instead.'] }
+  const task = { goal, history: [click] }
   const star = { name: 'click', x: 800, y: 900 }
   const controls = { star, selected: 'forest', favorite: false }
   const review = decisionReviewer(async ({ input, image, questions }) => {
     assert.deepEqual(questions.map(({ name }) => name), ['target'])
+    assert.match(questions[0].instructions, /Later revisions replace conflicting instructions/)
     assert.equal(image, undefined)
+    assert.deepEqual(input.request, goal)
     assert.equal(input.current.selected, 'forest')
     assert.equal(input.current.favorite, false)
     assert.equal(input.completed_actions[0].type, 'click')

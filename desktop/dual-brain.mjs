@@ -203,6 +203,9 @@ function candidateControls(controls, labels) {
 export async function locateTarget(decide, { task, frame, controls, labels, signal }) {
   const candidates = candidateControls(controls, labels)
   const question = decisionQuestion('target', candidates)
+  if (typeof task.goal === 'object') {
+    question.instructions += ' Apply revisions in order. Later revisions replace conflicting instructions in originalRequest. A replaced target is no longer part of the task.'
+  }
   const explicit = voiceLabel(task.goal)
   // The practice canvas measures its own controls. Only other scenes need a box from the image.
   const anchored = controls && candidates.length > 0 && !labels?.length
