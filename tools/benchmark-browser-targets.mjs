@@ -103,7 +103,7 @@ async function allowResources(context, task, site) {
 
 // Install only after initial data entry is complete. Navigation is observed in
 // the capture phase so that transitions cannot erase the original target.
-function watchBrowser() {
+export function watchBrowser() {
   window.observedClicks = []
   document.addEventListener(
     'click',

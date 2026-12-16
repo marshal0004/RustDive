@@ -63,8 +63,32 @@ function candidates(signal, notify) {
   }
 }
 
-function completion(signal, notify) {
-  const plan = candidates(signal, notify)
+// A numbered control is a single flat object, never free-form coordinates.
+// Let the owning adapter decode the closed object and check the final text
+// again before the actuator can run. Extra objects or trailing data fail.
+function singleTag(signal, notify, resolveTag) {
+  let text = '',
+    emitted = false
+  return {
+    append(delta) {
+      text += delta
+      if (text.length > 128) invalid()
+      if (!emitted && text.includes('}')) {
+        const candidate = resolveTag(text)
+        signal.throwIfAborted()
+        notify(candidate, 0)
+        emitted = true
+      } else if (emitted && delta.trim()) invalid()
+    },
+    complete() {
+      if (!emitted) invalid()
+      return text
+    },
+  }
+}
+
+function completion(signal, notify, resolveTag) {
+  const plan = resolveTag ? singleTag(signal, notify, resolveTag) : candidates(signal, notify)
   const delivered = new Map()
   let previous, streamId, finish, usage
   return (payload, id) => {
@@ -109,9 +133,9 @@ function completion(signal, notify) {
 
 // Chat Completions sends data-only SSE with a terminal [DONE]. A server ignoring
 // stream:true can still return an ordinary JSON completion. Bound both paths.
-export async function readCompletion(response, signal, notify) {
+export async function readCompletion(response, signal, notify, resolveTag) {
   const sse = /^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')
-  const consume = sse && notify && completion(signal, notify)
+  const consume = sse && notify && completion(signal, notify, resolveTag)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const reader = response.body.getReader()
   const cancel = () => reader.cancel().catch(() => {})

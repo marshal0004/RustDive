@@ -102,7 +102,7 @@ export function openX11({ clipboard }, display) {
       flush()
     },
     key,
-    async type(text, signal) {
+    async type(text, signal, assertFocus) {
       // XTest has no Unicode input method. Don't destroy images, HTML or files.
       const formats = (await clipboard.read()).flatMap((item) => item.types)
       if (formats.some((f) => !/^text\/plain\b/i.test(f))) {
@@ -113,6 +113,7 @@ export function openX11({ clipboard }, display) {
       await clipboard.writeText(text)
       try {
         signal.throwIfAborted()
+        assertFocus?.()
         key('primary+v')
         await delay(170, signal)
       } finally {

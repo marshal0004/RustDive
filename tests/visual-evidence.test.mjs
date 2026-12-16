@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visualEvidence, compareEvidence, inspectTarget } from '../desktop/capture.mjs'
+import { visualEvidence, compareEvidence, inspectTarget, selectionPanels } from '../desktop/capture.mjs'
 
 const click = { name: 'click', x: 500, y: 500 }
 const unchanged = { changed: false, target: false, body: false, relevant: false }
@@ -155,4 +155,27 @@ test('a faint tab outline together with changed rows permits reinspection but ne
     assert.equal(change.target, false)
     assert.equal(change.body, false)
   }
+})
+
+test('selection comparison crops the same region, bounds it and stacks before above after', () => {
+  const bounds = []
+  const images = {
+    createFromDataURL: (key) => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: key === 'moved' ? 999 : 1000, height: 640 }),
+      crop(rect) {
+        bounds.push(rect)
+        return { toBitmap: () => Buffer.alloc(rect.width * rect.height * 4, key === 'before' ? 1 : 2) }
+      },
+    }),
+    createFromBitmap: (buffer, size) => ({ toDataURL: () => ({ buffer, size }) }),
+  }
+  const result = selectionPanels(images, 'before', 'after', { x: 998, y: 20 })
+  assert.deepEqual(bounds, Array(2).fill({ x: 280, y: 0, width: 720, height: 320 }))
+  assert.deepEqual(result.size, { width: 720, height: 640 })
+  assert.equal(result.buffer[720 * 320 * 4 - 1], 1)
+  assert.equal(result.buffer[720 * 320 * 4], 2)
+  assert.equal(selectionPanels(images, 'before', 'moved', click), undefined)
+  assert.equal(selectionPanels(images, null, 'after', click), undefined)
+  assert.equal(selectionPanels(images, 'before', 'after', { x: NaN, y: 1 }), undefined)
 })

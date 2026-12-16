@@ -60,7 +60,7 @@ const digits = [
   [14, 17, 17, 14, 17, 17, 14],
   [14, 17, 17, 15, 1, 1, 14],
 ]
-export function numberRegions(pixels, width, height) {
+export function numberRegions(pixels, width, height, outline = false) {
   const boxes = regions(pixels, width, height)
   if (boxes.length < 2 || boxes.length > 80) return []
   const points = []
@@ -78,6 +78,26 @@ export function numberRegions(pixels, width, height) {
     )
       continue
     if (points.some((p) => Math.abs(p.cx - cx) < 27 && Math.abs(p.top - top) < 19)) continue
+    // Associate each tag with its own text run, even when a neighboring
+    // icon has a tag. Leave every pixel of the actual label untouched.
+    if (outline) {
+      const l = Math.max(0, b.left - 2), r = Math.min(width - 1, b.right + 2)
+      const t = b.top - 2, bottom = b.bottom + 2
+      const ink = (x, y) => {
+        const offset = (y * width + x) * 4
+        pixels[offset] = 176
+        pixels[offset + 1] = 0
+        pixels[offset + 2] = 110
+      }
+      for (let x = l; x <= r; x++) {
+        ink(x, t)
+        if (bottom < height) ink(x, bottom)
+      }
+      for (let y = t; y < Math.min(height, bottom); y++) {
+        if (l < b.left) ink(l, y)
+        if (r > b.right) ink(r, y)
+      }
+    }
     const id = points.length + 1
     points.push({ cx, top, x: Math.round((cx * 1000) / width), y: Math.round((cy * 1000) / height) })
     for (let y = 0; y < 18; y++)
@@ -95,11 +115,11 @@ export function numberRegions(pixels, width, height) {
   return points.map(({ x, y }) => ({ x, y }))
 }
 
-export function landmarks(nativeImage, frame) {
+export function landmarks(nativeImage, frame, outline = false) {
   const source = nativeImage.createFromDataURL(frame)
   const { width, height } = source.getSize()
   const pixels = source.toBitmap({ scaleFactor: 1 })
-  const points = numberRegions(pixels, width, height)
+  const points = numberRegions(pixels, width, height, outline)
   if (points.length < 2) return null
   const annotated = nativeImage.createFromBitmap(pixels, { width, height })
   return { points, image: 'data:image/jpeg;base64,' + annotated.toJPEG(86).toString('base64') }

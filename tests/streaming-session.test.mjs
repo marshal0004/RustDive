@@ -576,3 +576,64 @@ test('a brief voice hold during pointer travel invalidates the pending mouse-dow
   assert.equal(fx.session.state.phase, 'error')
   assert.deepEqual(fx.inputs, [])
 })
+
+test('only a confirmed endpoint of the same issued clause can resume a moving pointer', bounded, async () => {
+  for (const outcome of ['same', 'changed', 'new speech', 'screen changed', 'replaced hold']) {
+    const issued = { key: 'click reports' }
+    const flow = { issued, index: 0, units: [issued] }
+    let checks = 0
+    const fx = setup((task) => (task.history.length ? [done] : [click]), {
+      host: {
+        revalidatePlan() {
+          return ++checks === 1 || outcome !== 'screen changed'
+        },
+        async perform(a, _config, _signal, assertFocus, beforePress) {
+          assert.equal(typeof beforePress, 'function')
+          const release = fx.session.holdVoiceInput(outcome === 'new speech' ? {} : flow)
+          const waiting = beforePress()
+          if (outcome === 'changed') flow.units = [{ key: 'click settings' }]
+          if (outcome === 'replaced hold') fx.session.holdVoiceInput()()
+          flow.ended = true
+          release()
+          await waiting
+          assertFocus()
+          fx.inputs.push(a)
+        },
+      },
+      publish(state, session) {
+        if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
+      },
+    })
+    await fx.session.submit(command, { voice: true, flow })
+    assert.equal(fx.session.state.phase, outcome === 'same' ? 'done' : 'error', outcome)
+    assert.equal(checks, ['same', 'screen changed'].includes(outcome) ? 2 : 1, outcome)
+    assert.deepEqual(fx.inputs, outcome === 'same' ? [click] : [], outcome)
+  }
+})
+
+test('the target sample overlaps risk inference and can revoke it before the verdict', bounded, async () => {
+  let started = false
+  const fx = setup((task) => (task.rounds === 1 ? [click] : [done]), {
+    host: {
+      watchPlanning({ invalidate, action }) {
+        return {
+          stop() {},
+          check() {
+            if (action()?.name === 'click') {
+              assert(started)
+              invalidate('target')
+            }
+          },
+        }
+      },
+      assessAction() {
+        started = true
+        return new Promise(() => {})
+      },
+    },
+  })
+  await fx.run()
+  assert.equal(fx.session.state.phase, 'done')
+  assert(!fx.events.includes('review'))
+  assert.deepEqual(fx.inputs, [])
+})

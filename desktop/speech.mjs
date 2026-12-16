@@ -28,6 +28,14 @@ export function endpointSilence(speed) {
 const rate = 16000
 const padding = new Float32Array(rate * 1.2)
 
+// The decoder can mark an endpoint on a repair word while the user is
+// already speaking the replacement. Preserve that context for at most
+// five 160 ms strides. A real pause, stop or cancellation always wins.
+export function pendingRepair(text, quietSamples, deferred) {
+  return quietSamples < rate * endpointSilence('fast') && deferred < 5 &&
+    /(?:\bactually|\bcorrection|改成|改为|换成|换为)[,，。.!！]?$/iu.test(text)
+}
+
 // Keep one encoder stride of very quiet lead-in, independent of the delay
 // between opening the mic and speaking. Preserve the actual consonant onset.
 // This is only used before the first sound. Pauses inside a turn go to the
@@ -148,6 +156,7 @@ export class Speech {
     this.stream = this.recognizer.createStream()
     this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
     this.last = ''
+    this.deferred = 0
     this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
@@ -172,6 +181,10 @@ export class Speech {
         }
       }
       if (decoder.isEndpoint(stream)) {
+        if (this.lookahead === 'continuous' && pendingRepair(this.last, this.hint.quiet, this.deferred)) {
+          this.deferred++
+          continue
+        }
         if (this.last) this.onText(this.last, true)
         if (this.hint) {
           this.reset()

@@ -186,7 +186,7 @@ For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both 
 
 The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and Open Skydive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
 
-**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both voice modes send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. Prelocation defaults to off. The benchmark keeps the historical same-planner comparison for `--brain dual` unless you specify `--decider`. Use `--decider valen`, `decisions` or `jev` to include a [decision provider](performance.md#decision-providers). Only source runs can use `proxy` and `jev-proxy`. Installed builds use `--decider jev` with a TypeSafe API key. The selected service also receives screenshots and transcripts. Put its credentials in the file named by `--env`. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
+**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both typed and spoken tasks send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. Prelocation defaults to off. The benchmark keeps the historical same-planner comparison for `--brain dual` unless you specify `--decider`. Use `--decider valen`, `decisions` or `jev` to include a [decision provider](performance.md#decision-providers). Only source runs can use `proxy` and `jev-proxy`. Installed builds use `--decider jev` with a TypeSafe API key. The selected service also receives screenshots and transcripts. Put its credentials in the file named by `--env`. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
 
 ```sh
 mkdir -p out
@@ -217,4 +217,30 @@ Use a new output filename for each recording or omit `--record`. The MP4 contain
 - **Chromium settings** uses `--task settings` and a WAV saying “Click Appearance then click Performance then click Languages”. The verifier checks the selected sidebar link and URL. This task only navigates within the temporary profile.
 - Use `--sequence Active,Completed` with matching speech to run a shorter task. The browser supplies no target coordinates to the app. Each simulated approval requires an in-order click proposal inside the current visible link. Open Skydive then sends real X11 input.
 
-Require a zero exit code and `completed: true` for a voice trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.
+Require a zero exit code and `completed: true` for each trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.
+
+### Streaming navigation, disturbances and spoken corrections
+
+Use the same isolated display and source checkout as above. See the [trial log](benchmarks/streaming-navigation.json) and [measurements in Chinese](streaming-planner.zh-CN.md). In these examples the source-only internal decision adapter is selected. For a public build use `--decider jev` with TypeSafe credentials. Expect different timing from a different endpoint.
+
+```sh
+export TODO_SITE=/absolute/path/to/todomvc
+navigation_trial() {
+  browser_trial --env .env --brain dual --decider proxy "$@"
+}
+
+navigation_trial --typed --task todos --site "$TODO_SITE"
+navigation_trial --typed --task settings --sequence Appearance,Performance,System
+for disturbance in clock refresh dialog
+do
+  navigation_trial --typed --task todos --site "$TODO_SITE" --sequence Active --disturbance "$disturbance"
+done
+
+ffmpeg -f lavfi -i "flite=text='Click on the Active button then click on the All button actually click on the Completed button instead':voice=rms" \
+  -af 'adelay=5800:all=1,apad=pad_dur=5' -ar 16000 -ac 1 out/correction.wav
+navigation_trial --task todos --site "$TODO_SITE" --sequence Active,Completed --audio out/correction.wav
+```
+
+Typed trials submit the selected sequence through the app without opening the microphone. They use the same desktop profile and still require the speech pack. Omit `--audio`, `--prelocate` and `--record`. Only the local TodoMVC snapshot supports disturbances. The clock ticks at the edge of the viewport. Refresh reloads and shifts the list during planning. The dialog covers the target during review and is removed once cancellation is observed. The original approval must remain unused.
+
+Use `firstClickMs` from submission or speech onset, `steps[].sincePreviousClickMs` between trusted clicks, and `taskMs` through browser verification. The subsequent app result is separate. Subtract `fromLastVoiceMs.firstVoice` from `fromLastVoiceMs.result` for speech, or read `fromSubmitMs.result` directly for text. `interruptionMs` measures time since the injected change including any reload. `timings.planInterrupted` is measured from the start of each cancelled plan. Compare `streamFirstAction` with `planComplete` only for matching, uninterrupted generations.

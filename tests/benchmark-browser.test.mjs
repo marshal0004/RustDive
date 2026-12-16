@@ -49,16 +49,23 @@ test('browser deciders are opt-in for dual voice runs and are recorded before la
     [['--env', 'unused', '--audio', 'unused', '--decider', 'valen'], null],
     [['--probe', '--brain', 'dual', '--decider', 'decisions'], null],
   ]) {
-    assert.throws(() => execFileSync(process.execPath, [script, '--browser', 'unused', ...options], {
-      env: { PATH: process.env.PATH },
-      encoding: 'utf8',
-      stdio: 'pipe',
-    }), (error) => {
-      const result = JSON.parse(error.stdout)
-      return error.status === 1 && (decider
-        ? result.stage === 'private Xvfb required' && result.decider === decider
-        : result.stage === 'arguments')
-    })
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [script, '--browser', 'unused', ...options], {
+          env: { PATH: process.env.PATH },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }),
+      (error) => {
+        const result = JSON.parse(error.stdout)
+        return (
+          error.status === 1 &&
+          (decider
+            ? result.stage === 'private Xvfb required' && result.decider === decider
+            : result.stage === 'arguments')
+        )
+      },
+    )
   }
 })
 
@@ -164,4 +171,44 @@ test('a done message alone cannot validate browser task completion', () => {
     change(run)
     assert.equal(score(run).completed, false)
   }
+})
+
+test('typed trials use submission time, require real browser evidence and distinguish buffered responses', () => {
+  const trial = () => {
+    const run = sample()
+    run.report.input = 'typed'
+    run.audio = { packets: 0, voiced: 0 }
+    run.trace.submitted = 1250
+    delete run.trace.audioEnded
+    return run
+  }
+  const verified = score(trial())
+  assert(verified.completed)
+  assert.equal(verified.firstClickMs, 400)
+  assert.equal(verified.taskMs, 2050)
+  assert.equal(verified.steps[1].sincePreviousClickMs, 1600)
+  assert.equal(verified.fromLastVoiceMs, undefined)
+  assert(!verified.streamed)
+  for (const fail of [
+    (run) => (run.trace.submitted = undefined),
+    (run) => (run.trace.opened = true),
+    (run) => (run.events[0].trusted = false),
+    (run) => (run.audio.voiced = 3),
+  ]) {
+    const run = trial()
+    fail(run)
+    assert(!score(run).completed)
+  }
+  const changed = trial()
+  changed.report.timings = { streamFirstAction: [250], planInterrupted: [412] }
+  changed.report.disturbance = 'dialog'
+  changed.report.retired = 1
+  changed.trace.retired = 7
+  changed.trace.reviews.unshift({ id: 7, proposal: 1300 })
+  changed.trace.reviews[1].id = 8
+  assert(score(changed).completed)
+  assert(changed.report.streamed)
+  assert.equal(changed.report.interruptions, 1)
+  changed.trace.reviews[0].approval = 1330
+  assert(!score(changed).completed)
 })

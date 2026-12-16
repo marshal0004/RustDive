@@ -66,27 +66,30 @@ export function observeAudio({ ipcMain, BrowserWindow }, url) {
 export async function injectAudio(wav) {
   const trace = (window.trace = { times: {}, reviews: [], dispatches: [], results: 0 })
   const at = (key) => (trace.times[key] ??= Date.now())
-  const ctx = new AudioContext({ sampleRate: 16000 })
-  const source = ctx.createBufferSource()
-  source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer)
-  if (source.buffer.duration > 30) throw Error()
-  source.onended = () => {
-    trace.audioEnded = true
-  }
-  const dest = ctx.createMediaStreamDestination()
-  source.connect(dest)
-  Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-    value: async (constraints) => {
-      if (!constraints.audio || constraints.video || trace.opened) throw Error()
-      trace.opened = true
-      return dest.stream
-    },
-  })
-  window.playFixture = async () => {
-    await ctx.resume()
-    trace.playing = true
-    trace.audioStart = Date.now() + 100
-    source.start(ctx.currentTime + 0.1)
+  if (wav) await installAudio(wav)
+  async function installAudio(wav) {
+    const ctx = new AudioContext({ sampleRate: 16000 })
+    const source = ctx.createBufferSource()
+    source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer)
+    if (source.buffer.duration > 30) throw Error()
+    source.onended = () => {
+      trace.audioEnded = true
+    }
+    const dest = ctx.createMediaStreamDestination()
+    source.connect(dest)
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async (constraints) => {
+        if (!constraints.audio || constraints.video || trace.opened) throw Error()
+        trace.opened = true
+        return dest.stream
+      },
+    })
+    window.playFixture = async () => {
+      await ctx.resume()
+      trace.playing = true
+      trace.audioStart = Date.now() + 100
+      source.start(ctx.currentTime + 0.1)
+    }
   }
   window.sky.listen((op, data) => {
     // Entering desktop mode first resets the session and emits a nonempty idle state.

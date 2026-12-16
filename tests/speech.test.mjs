@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { endpointSilence, SpeechLead } from '../desktop/speech.mjs'
+import { pendingRepair, endpointSilence, SpeechLead } from '../desktop/speech.mjs'
 import { compareSpeech } from '../tools/benchmark-speech.mjs'
 
 test('quiet microphone startup yields at most one real stride before the first sound', () => {
@@ -88,4 +88,14 @@ test('missing, unfinished or split commands do not count as a speedup', () => {
     assert.equal(file.matched, false)
     assert.equal(file.firstEndpointSavedPcmMs, null)
   }
+})
+
+test('only a dangling repair during speech can defer a continuous endpoint, for a bounded interval', () => {
+  for (const text of ['Click Reports actually', '点击日落，然后点击森林，改为']) {
+    assert(pendingRepair(text, 0, 0))
+    assert(!pendingRepair(text, 6400, 0))
+    assert(!pendingRepair(text, 0, 5))
+  }
+  for (const text of ['Click Reports', 'Stop', '取消', 'actually click Inbox'])
+    assert(!pendingRepair(text, 0, 0))
 })

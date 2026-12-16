@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { delay, ocrTarget } from '../src/actions.mjs'
-import { checkReplan, checkRisk, stepEvidence, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
+import { checkReplan, checkRisk, confirmListSelection, stepEvidence, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
 import { decisionProvider, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
 import { speechEvidence, SpeechTurns } from './duplex.mjs'
@@ -17,10 +17,10 @@ import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
-import { snapshot, visualEvidence, compareEvidence, inspectTarget } from './capture.mjs'
+import { snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
-import { VoiceFlow } from './voice-flow.mjs'
+import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
 import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
@@ -132,11 +132,17 @@ async function observeFrame(task, signal, compact) {
   // Keep the stronger post-click effect requirement on its original routes.
   const checking = task.priorEvidence && previous?.name === 'click' && !task.config.localOcr &&
     (task.flow || task.config.brain === 'dual')
+  const literal = checking && !task.flow && !requiresSave(task.goal) && literalClicks(task)
   let evidence,
     relevant = !checking
   const frame = await task.observeAfterInput(
     async () => {
       const frame = await recentImage(signal, compact, after)
+      // An unchanged retry may bypass sufficient(). Do not attribute a
+      // transient pressed-state frame to a later, reverted observation.
+      evidence = undefined
+      relevant = !checking
+      task.targetUpdated = false
       after = performance.now()
       // A cleared canvas preview can survive for one compositor frame. Read
       // again only on mismatch. Reuse still requires an exact digest match.
@@ -150,14 +156,33 @@ async function observeFrame(task, signal, compact) {
       if (!checking) return true
       evidence = targets.describeFrame(sample)
       const change = compareEvidence(task.priorEvidence, evidence, previous, {
-        allowListUpdate: !!task.flow && !task.flow.tail && task.flow.index < task.flow.units.length,
+        allowListUpdate: task.flow
+          ? !task.flow.tail && task.flow.index < task.flow.units.length
+          : task.history.length < (literal?.length ?? 0),
       })
       relevant = change.relevant
       task.targetUpdated = change.target
+      // The first compositor frame can be a pressed button with the old
+      // page still underneath. Use the existing bounded second observation
+      // before binding another request to that in-between state.
+      if (task.config.fastDecision && (literal || task.flow?.sequence || task.flow?.started) &&
+          performance.now() - task.inputAt < 100) return false
       return relevant
     },
   )
-  if (checking && !relevant) throw Error('未能确认目标变化，请检查屏幕')
+  if (checking && !relevant) {
+    const { flow } = task
+    const ack = executedActions.get(task.activity)
+    const completed = flow?.ended && flow.sequence && !flow.tail && flow.index === flow.units.length
+      ? flow.completed.at(-1)
+      : literal && literal.length === task.history.length && ack?.scene?.literalIndex === literal.length - 1
+        ? literal.at(-1) : null
+    if (!task.config.fastDecision || ack?.action !== previous || !completed?.label ||
+        completed.gesture !== 'click' || completed.desired || requiresSave(task.goal) ||
+        !compareEvidence(task.priorEvidence, evidence, previous, { allowListUpdate: true }).relevant)
+      throw Error('未能确认目标变化，请检查屏幕')
+    task.verifySelection = completed.label
+  }
   if (control && !task.config.guide) {
     const next = evidence || targets.describeFrame(frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
@@ -293,7 +318,7 @@ function bindReview(task, frame, earlySignal, plannerFrame = frame) {
 function tagStep(step, unit, frame) {
   if (step.config.modelSlot !== 'deepseek' || unit.desired || /(?: icon|图标)$/i.test(unit.label))
     return frame
-  const map = landmarks(electron.nativeImage, frame)
+  const map = landmarks(electron.nativeImage, frame, !!step.streamTag)
   if (!map) return frame
   step.landmarks = map.points
   step.label = unit.label
@@ -311,7 +336,7 @@ async function unitPlan(task, frame, signal) {
     flow.tail = { goal: unit.goal, offset: task.history.length }
     return null
   }
-  if (unit.gesture === 'scroll') return flow.issue(unit, [{ name: 'scroll', dy: unit.dy }])
+  if (unit.gesture === 'scroll') return flow.issueWhenReady(unit, [{ name: 'scroll', dy: unit.dy }], signal)
   const step = { ...task, goal: unit.goal, rounds: 1, history: [], unit: true }
   if (!control) {
     const controls = await request('controls', null, signal)
@@ -319,9 +344,10 @@ async function unitPlan(task, frame, signal) {
     if (!target || (unit.desired && controls.selected === unit.target))
       throw Error('无法确认后续步骤，请重新下令')
     bindReview({ ...step, controls }, frame)
-    return flow.issue(
+    return flow.issueWhenReady(
       unit,
       [{ name: unit.gesture, x: target.x, y: target.y, width: target.width, height: target.height }],
+      signal,
       controls,
     )
   }
@@ -334,7 +360,7 @@ async function unitPlan(task, frame, signal) {
       if (ready.reviewer) step.setReviewer(ready.reviewer)
       timing('clauseMatch', ready.start)
       if (flow.index) timing('rollingMatch', ready.start)
-      return flow.issue(unit, actions)
+      return flow.issueWhenReady(unit, actions, signal)
     }
     // A speculative request may fail before the clause is released.
     // Stop its independent reviewer and use the normal fresh-frame path.
@@ -349,9 +375,12 @@ async function unitPlan(task, frame, signal) {
     const after = performance.now()
     await new Promise((resolve) => setTimeout(resolve, 105))
     signal.throwIfAborted()
-    frame = await observeFrame({ ...task, inputAt: after }, signal, true)
+    const refreshed = { ...task, inputAt: after }
+    frame = await observeFrame(refreshed, signal, true)
     signal.throwIfAborted()
     task.watchFrame(frame, true)
+    if (task.config.fastDecision)
+      decisionScenes.set(task.activity, await decisionScene(refreshed, frame, signal))
     indexed = targets.lookup(unit.goal, frame)
     if (indexed) timing('targetRecovered', after)
   }
@@ -360,21 +389,21 @@ async function unitPlan(task, frame, signal) {
     if (!indexed || task.config.brain === 'dual') frame = tagStep(step, unit, frame)
     bindReview(step, task.config.fastDecision ? raw : frame, signal, frame)
   }
-  if (indexed) return flow.issue(unit, [indexed])
+  if (indexed) return flow.issueWhenReady(unit, [indexed], signal)
   const run = nativePlanner(task.config.modelSlot, selectModel(config, task.config.modelSlot))
   const actions = await run(step, frame, signal)
   signal.throwIfAborted()
-  return flow.issue(unit, actions)
+  return flow.issueWhenReady(unit, actions, signal)
 }
 
-async function decisionScene(task, frame, signal) {
+async function decisionScene(task, frame, signal, tagged = false) {
   const controls = control ? null : await request('controls', null, signal)
   // Text evidence for the saved-receipt guard is optional in native mode.
   // Without it, a Save task stays with the planner for goal verification.
   const save = requiresSave(task.goal)
   // A spoken sequence already binds every step to a fresh screenshot.
   // Do not rescan the first clause's label before each later step.
-  const shouldRead = control && (save || (!task.flow?.sequence && !task.flow?.started && voiceLabel(task.goal)))
+  const shouldRead = control && !tagged && (save || (!task.flow?.sequence && !task.flow?.started && voiceLabel(task.goal)))
   const readSignal = shouldRead && AbortSignal.any([signal, AbortSignal.timeout(700)])
   const labels = shouldRead ? await ocr.scan(frame, readSignal, config.ocrLang).catch(() => null) : null
   signal.throwIfAborted()
@@ -607,8 +636,54 @@ const host = {
     timing('capture', started)
     signal.throwIfAborted()
     task.watchFrame(frame, task.config.speed === 'fast' && !task.config.localOcr)
-    const scene = task.config.fastDecision ? await decisionScene(task, frame, signal) : null
+    const index = task.history.length
+    if (task.verifySelection) {
+      const action = task.history.at(-1)
+      const verified = await confirmListSelection(fastDecider, {
+        label: task.verifySelection, action, signal, activity: task.activity,
+        frame: selectionPanels(electron.nativeImage, executedActions.get(task.activity)?.scene?.frame, frame, action),
+      })
+      if (!verified) throw Error('未能确认目标变化，请检查屏幕')
+      const current = targets.describeFrame(await recentImage(signal, true, performance.now()))
+      signal.throwIfAborted()
+      const options = { allowListUpdate: true }
+      if (!current || !compareEvidence(task.priorEvidence, current, action, options).relevant ||
+          compareEvidence(task.observedEvidence, current, action, options).relevant)
+        throw new StalePlan('settling')
+      return [{ name: 'done', text: '已核对选中状态和列表变化' }]
+    }
+    const previousStep = executedActions.get(task.activity)?.scene?.literalIndex
+    const units = control && (!index || previousStep === index - 1) && !requiresSave(task.goal) && literalClicks(task)
+    if (units && index === units.length && task.priorEvidence) {
+      // A literal click has no implicit business outcome. Require a driver
+      // receipt and two consistent observations, never ask for another click.
+      const after = performance.now()
+      await delay(56, signal)
+      const latest = targets.describeFrame(await recentImage(signal, true, after))
+      signal.throwIfAborted()
+      const last = task.history.at(-1)
+      if (!latest || !compareEvidence(task.priorEvidence, latest, last).relevant ||
+          compareEvidence(task.observedEvidence, latest, last).relevant)
+        throw new StalePlan('settling')
+      return [{ name: 'done', text: '已按指令单击 ' + index + ' 次，界面已更新' }]
+    }
+    const unit = units?.[index]
+    const step = unit && { ...task, goal: unit.goal, unit: true, streamTag: true, rounds: 1, history: [] }
+    const annotated = step && tagStep(step, unit, frame)
+    const scene = task.config.fastDecision ? await decisionScene(task, frame, signal, !!step?.landmarks) : null
     if (scene) decisionScenes.set(task.activity, scene)
+    if (step?.landmarks) {
+      scene.literalIndex = index
+      // Two independent readers: the planner sees numbered controls and
+      // the decision model receives the original, unannotated screenshot.
+      const read = AbortSignal.any([signal, AbortSignal.timeout(700)])
+      step.tagLabels = ocr.scan(frame, read, config.ocrLang).catch(() => null)
+      bindReview(step, frame, signal, annotated)
+      const run = nativePlanner(task.config.modelSlot, provider)
+      timing('numberedStep', started)
+      return task.streamActions((onStreamAction, generation) =>
+        run({ ...step, onStreamAction }, annotated, generation), signal)
+    }
     // A literal click can be acknowledged locally after actual driver
     // dispatch and a persistent change at that location. Do not infer a
     // higher-level outcome (sent, saved, etc.) from a repaint.
@@ -676,12 +751,12 @@ const host = {
     timing('inference', inference)
     return actions
   },
-  async perform(a, cfg, signal, assertFocus) {
+  async perform(a, cfg, signal, assertFocus, beforePress) {
     const started = performance.now()
     if (cfg.desktop) {
       if (!control) throw Error('桌面控制已退出')
       mark({ name: 'clearPreview' })
-      await control.perform(a, cfg, signal, assertFocus)
+      await control.perform(a, cfg, signal, assertFocus, beforePress)
       if (stream.active) stream.invalidate()
       timing(a.name, started)
       return
@@ -743,7 +818,7 @@ const preview = new DuplexPreview({
 const turns = new SpeechTurns({
   preview,
   prepare: prepareSpeech,
-  holdInput: () => session.holdVoiceInput(),
+  holdInput: (owner) => session.holdVoiceInput(owner),
   classify() {
     if (!session.config.fastDecision) return null
     const id = 'utterance-' + ++utteranceId

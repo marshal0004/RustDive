@@ -317,11 +317,11 @@ export class Session {
     this.update('paused', reason)
   }
 
-  holdVoiceInput() {
+  holdVoiceInput(owner) {
     if (!this.controller || !this.task) return
     this.task.voiceEpoch = (this.task.voiceEpoch ?? 0) + 1
     const release = new AbortController()
-    const hold = (this.voiceHold = { task: this.task, signal: release.signal })
+    const hold = (this.voiceHold = { task: this.task, owner, signal: release.signal })
     return () => {
       if (this.voiceHold === hold) this.voiceHold = null
       release.abort()
@@ -513,7 +513,10 @@ export class Session {
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof StalePlan && !task.inputInFlight) {
-          if (task.turn) this.host.timing?.('planInterrupted', task.turn.started)
+          if (task.turn) {
+            this.host.timing?.('planInterrupted', task.turn.started)
+            this.host.timing?.('invalidated' + error.reason, task.turn.started)
+          }
           task.turn?.abort(error)
           task.turn = null
           task.reviewer = null
@@ -625,14 +628,20 @@ export class Session {
       if (cfg.fastDecision && !task.local && isInput(a)) {
         if (task.flow?.hold) await task.flow.wait(signal, true)
         assertFocus()
-        a = await untilAbort(this.host.assessAction(a, task, signal), signal)
+        // A fresh sample and the risk vote are independent read-only work.
+        // The approved input still needs its own post-review check.
+        const [assessed] = await untilAbort(Promise.all([
+          this.host.assessAction(a, task, signal),
+          task.turn?.check(a),
+        ]), signal)
+        a = assessed
         signal.throwIfAborted()
       }
       // A closed stream object can already be reviewed. The actuator is
       // still gated by final validation and the pre-dispatch scene check.
       const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
       if (task.turn && a.name !== 'wait') {
-        await task.turn.check(a)
+        if (!cfg.fastDecision || !isInput(a)) await task.turn.check(a)
         signal.throwIfAborted()
         task.turn.preview = !!(review && a.x != null && this.host.preview)
         // Do not mistake our own annotation for an obscured click target.
@@ -717,7 +726,26 @@ export class Session {
       // Dequeue before dispatch so a partially delivered key or drag isn't replayed.
       task.inputInFlight = isInput(a) ? a.name : null
       task.pending.shift()
-      const dispatchEpoch = task.voiceEpoch
+      let dispatchEpoch = task.voiceEpoch
+      // The endpoint of the SAME utterance can land during pointer travel.
+      // Only resume a still-identical issued clause after final ASR and a
+      // new screen check. New speech, a revision or a second hold still vetoes.
+      const issued = guardVoice && a.name === 'click' && task.flow?.issued
+      const beforePress = issued ? async () => {
+        const hold = this.voiceHold
+        if (hold?.task !== task || hold.owner !== task.flow || task.flow.ended ||
+            task.voiceEpoch !== (dispatchEpoch ?? 0) + 1) return
+        const epoch = task.voiceEpoch
+        await this.waitForVoiceInput(task, signal)
+        const flow = task.flow
+        if (flow.closed || !flow.ended || flow.issued !== issued || flow.units[flow.index]?.key !== issued.key ||
+            epoch !== task.voiceEpoch) throw Error('指令已更改，已暂停操作')
+        assertFocus()
+        if (!await untilAbort(this.host.revalidatePlan(a, task, signal), signal))
+          throw Error('目标已变化，请重新下令')
+        signal.throwIfAborted()
+        dispatchEpoch = epoch
+      } : undefined
       if (a.name === 'wait') await delay(a.ms, signal)
       else await this.host.perform(a, cfg, signal, () => {
         // A new utterance can start during pointer travel or focus restore.
@@ -725,7 +753,7 @@ export class Session {
         if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
           throw Error('指令未确认，已暂停操作')
         assertFocus()
-      })
+      }, beforePress)
       signal.throwIfAborted()
       if (!task.local && task.inputInFlight) {
         // Only a dispatched input advances the comparison baseline.

@@ -26,6 +26,11 @@ const prompts = {
     none: 'None of the current candidates matches the requested next target',
     ambiguous: 'Several candidates match and the available clues do not distinguish them',
   }],
+  selection: ['The image contains two stacked views of the same list. In which view is the exact target label visibly selected? Look for the active border, highlight or checkmark. Both the selection and list contents must differ. Mere hover or the presence of text does not count.', {
+    top: 'Only the upper view shows the target selected',
+    bottom: 'Only the lower view shows the target selected',
+    unknown: 'Neither, both, same list contents or the selection is unclear',
+  }],
   step_done: ['Did the most recent executed action produce its stated effect on the current screen?', {
     applied: 'The current state explicitly shows that the requested effect occurred',
     not_applied: 'The settled current state visibly contradicts the requested effect',
@@ -70,6 +75,7 @@ export function verdict(answers, question, minimum = 0.65) {
 const metrics = {
   addressed_to_agent: 'decisionSpeech',
   step_done: 'decisionStep',
+  selection: 'decisionSelection',
   needs_replan: 'decisionReplan',
   risk: 'decisionRisk',
 }
@@ -149,6 +155,22 @@ export async function checkStep(decide, { action, effect, before, current, signa
     activity,
   })
   return verdict(answers, question)
+}
+
+// A faint outline and different rows warrant an independent read. Never
+// infer completion just because a filter-like area was repainted.
+export async function confirmListSelection(decide, { label, action, frame, activity, signal }) {
+  if (!label || action?.name !== 'click' || !frame) return false
+  const question = decisionQuestion('selection')
+  const answers = await decide({
+    input: { target_label: label }, image: frame, questions: [question], signal, activity,
+  })
+  signal.throwIfAborted()
+  if (process.env.SKYDIVE_TIMINGS === '1') {
+    const { choice, probability } = choiceAnswer(answers, question)
+    console.info('timing', 'selectionScore', choice === 'bottom' ? probability : choice === 'top' ? -probability : 0)
+  }
+  return verdict(answers, question, 0.85) === 'bottom'
 }
 
 export async function checkReplan(decide, { goal, action, planned, current, signal, activity }) {
@@ -269,6 +291,17 @@ export function decisionReviewer(decide, task, frame, controls, fallback, labels
     const result = checked.target
     timing?.('decisionTarget', performance.now() - checked.elapsed)
     signal.throwIfAborted()
+    if (task.streamTag) {
+      // OCR is optional, as on the untagged path. Do not allow repeated
+      // names or a non-unique proximity match to authorize an ID.
+      const boxes = await task.tagLabels
+      signal.throwIfAborted()
+      const clean = s => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+      if (boxes?.filter(b => clean(b.text) === clean(task.label)).length > 1)
+        throw Error('找到多个相同的控件，已取消点击')
+      if (result?.point && !result.exact && task.landmarks.filter(p => near(p, result.point)).length !== 1)
+        throw Error('快脑定位与计划不一致，已取消点击')
+    }
     if (!result) return fallback(click, signal)
     if (result.blocked || !near(result.point, click) ||
         (result.exact && (result.point.x !== click.x || result.point.y !== click.y))) throw Error('快脑定位与计划不一致，已取消点击')
