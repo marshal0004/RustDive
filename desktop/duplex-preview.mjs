@@ -15,7 +15,7 @@ function previewLabel(text) {
     .replace(/^(?:please |请\s*(?:帮我\s*)?|帮我\s*)/i, '')
     .replace(/^点一下/, '点击')
     .replace(/^click on /i, 'click ')
-    .replace(/[.!。]$/, '')
+    .replace(/[.!。！]$/, '')
   if (
     withdrawn(command) ||
     /不|别|勿|或|然后|再|并|和|以及|改成|改为|还是|输入|填写|粘贴|如果|除非|要是|假如/.test(command)
@@ -97,8 +97,8 @@ export class DuplexPreview {
       const labels = await this.scan(job.controller.signal)
       if (this.current !== job || performance.now() >= job.deadline || this.#focus() !== job.focus) return
       const ring = action(resolveLabel({ label: job.label, gesture: 'mark' }, labels))
-      job.shown = true
       this.mark({ ...ring, preview: true })
+      job.shown = true
     } catch {
       // No speculative fallback on cancellation, failed OCR or ambiguous labels.
     } finally {
