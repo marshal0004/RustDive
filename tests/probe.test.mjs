@@ -111,3 +111,49 @@ test('native vision connection probe needs one API key and sends no user data', 
   await assert.rejects(probeConnection({ ...draft, provider: 'gemini' }, { send }), /provider/)
   assert.equal(calls.length, 1)
 })
+
+test('chat probe accepts end_turn, keyless local Ollama, and cancels oversized streams', async () => {
+  const openrouterReply = {
+    choices: [{ message: { content: [{ type: 'text', text: 'OK' }] }, finish_reason: 'end_turn' }],
+  }
+  assert.equal(
+    await probeConnection(
+      { provider: 'openrouter', token: draft.token, model: 'anthropic/claude-sonnet-4.5' },
+      { send: async () => Response.json(openrouterReply) },
+    ),
+    'text',
+  )
+
+  let authHeader = 'unset'
+  let targetUrl = ''
+  assert.equal(
+    await probeConnection(
+      { provider: 'ollama', token: '', model: 'qwen2.5vl' },
+      {
+        send: async (url, init) => {
+          targetUrl = url.href
+          authHeader = init.headers.Authorization
+          return Response.json({ choices: [{ message: { content: 'OK' } }] })
+        },
+      },
+    ),
+    'text',
+  )
+  assert.equal(targetUrl, 'http://127.0.0.1:11434/v1/chat/completions')
+  assert.equal(authHeader, undefined)
+
+  let cancelled = 0
+  const large = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(40000))
+    },
+    cancel() {
+      cancelled++
+    },
+  })
+  assert.equal(
+    await probeConnection(draft, { send: async () => new Response(large, { status: 200 }) }),
+    'invalid',
+  )
+  assert.equal(cancelled, 1)
+})
