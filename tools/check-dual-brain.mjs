@@ -11,6 +11,12 @@ import { openPractice } from './launch-practice.mjs'
 import { voiceEnvironment } from './voice-trial.mjs'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
+const favoriteGoal = 'Remove this poster from favorites. Keep the current title and palette.'
+const revisedGoal = {
+  originalRequest: 'Set the poster palette to sunset and the title to Twin Peaks, then star it.',
+  revisions: ['Use Forest instead of Sunset. Leave the poster unstarred.'],
+}
+const longTitle = 'A title longer than this canvas allows'
 const plannerKey = 'dual-brain-fixture-key'
 const plannerModel = 'deepseek-v4.1-flash-1017'
 const plannerDone = 'Planner confirmed both poster changes.'
@@ -22,12 +28,13 @@ const errors = []
 // Retain only a digest to compare the two frames. No real services are used.
 const imageKey = 'image-fixture-key'
 const imageGoal = 'Click Sunset'
+const nativeDecider = process.env.SKYDIVE_TEST_DUAL_DECIDER || 'valen'
 let firstFrame
 function imageReply(req, body) {
   assert.equal(req.headers.authorization, 'Bearer ' + imageKey)
   assert.equal(body.model, 'image-fixture')
   const [text, image] = body.messages.at(-1).content
-  const { currentRequest, practiceCanvasControls: controls, completedActions } = JSON.parse(text.text)
+  const { currentRequest, practiceCanvasControls: controls, completedActions, stepVerification } = JSON.parse(text.text)
   assert.equal(image.type, 'image_url')
   assert(image.image_url.url.startsWith('data:image/jpeg;base64,'))
   const frame = createHash('sha256').update(image.image_url.url).digest('hex')
@@ -45,7 +52,7 @@ function imageReply(req, body) {
     if (stage === 'plan') {
       firstFrame = frame
       const { x, y } = controls.dusk
-      action = { name: 'click', x, y }
+      action = { name: 'click', x, y, ...(stepVerification && { expectedEffect: 'Sunset becomes selected.' }) }
     } else {
       assert.notEqual(frame, firstFrame)
       action = { name: 'done', text: 'Sunset selected.' }
@@ -62,20 +69,75 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (req.url === '/image/v1/chat/completions') {
       const reply = imageReply(req, body)
+      if (scenario === 'double' && calls.at(-1).stage === 'result') await sleep(180)
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
       return
     }
+    if (req.url === '/decider/v1/decisions' && ['double', 'disagree'].includes(scenario) && Array.isArray(body.input)) {
+      const [text, image] = body.input[0].content
+      assert(image.image_url.startsWith('data:image/jpeg;base64,'))
+      const evidence = JSON.parse(text.text)
+      const choices = {
+        target: scenario === 'disagree' ? 'forest' : 'dusk',
+        risk: 'low',
+        step_done: 'applied',
+        goal_status: 'complete',
+        needs_replan: 'keep',
+      }
+      const answers = body.questions.filter(({ type }) => type === 'choice').map(({ name, choices: allowed }) => {
+        const choice = choices[name]
+        assert(allowed.some(({ value }) => value === choice))
+        if (name === 'step_done') assert.equal(evidence.expected_effect, 'Sunset becomes selected.')
+        if (name === 'goal_status') assert.match(evidence.visibleState.theme, /日落|Sunset/)
+        calls.push({ scenario, provider: 'valen', stage: name })
+        return { name, type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] }
+      })
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ answers }))
+      return
+    }
     const planner = req.url === '/planner/v1/chat/completions'
-    let state, focusedTarget
+    let actions
+    if (scenario === 'canvas') {
+      assert(planner, 'The canvas state can be checked locally')
+      const input = JSON.parse(body.messages.at(-1).content)
+      assert.equal(input.currentRequest, favoriteGoal)
+      assert.equal(input.practiceCanvasControls.favorite, true)
+      assert.deepEqual(input.practiceCanvasCompletion.expected, {
+        favorite: false,
+        selected: 'dusk',
+        currentTitle: 'Twin Peaks',
+      })
+      actions = [{ name: 'click', target: 'star' }]
+      calls.push({ scenario, provider: 'planner', stage: 'initial' })
+    }
+    if (scenario === 'title-limit') {
+      assert(planner)
+      const input = JSON.parse(body.messages.at(-1).content)
+      assert.equal(input.practiceCanvasControls.titleLimit, 28)
+      actions = [
+        { name: 'click', target: 'title' },
+        { name: 'key', key: 'primary+a' },
+        { name: 'type', text: longTitle },
+      ]
+    }
+    if (actions) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }],
+        }),
+      )
+      return
+    }
+    let state, focusedTarget, requested
     if (planner) {
       assert.equal(req.headers.authorization, 'Bearer ' + plannerKey)
       assert.equal(body.model, plannerModel)
       assert.deepEqual(body.thinking, { type: 'disabled' })
       const input = JSON.parse(body.messages.at(-1).content)
-      assert.equal(input.currentRequest, goal)
-      const { themeLabel, currentTitle } = input.practiceCanvasControls
+      requested = input.currentRequest
+      const { themeLabel, currentTitle, favorite } = input.practiceCanvasControls
       focusedTarget = input.practiceCanvasControls.focusedTarget
-      state = { theme: themeLabel, title: currentTitle }
+      state = { theme: themeLabel, title: currentTitle, favorite }
     } else {
       assert.equal(req.url, '/decider/v1/decisions')
       assert.equal(req.headers.authorization, undefined)
@@ -86,26 +148,51 @@ const server = createServer(async (req, res) => {
       )
       const input = JSON.parse(body.input)
       assert.deepEqual(Object.keys(input), ['goal', 'visibleState'])
-      assert.equal(input.goal, goal)
+      requested = input.goal
       state = input.visibleState
     }
-    const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
-    if (!planner) assert(sunsetSelected)
-    const stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
-    if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
-    const choice = stage === 'finished' ? 'complete' : 'incomplete'
+    const editTitle = [
+      { name: 'click', target: 'title' },
+      { name: 'key', key: 'primary+a' },
+      { name: 'type', text: 'Twin Peaks' },
+    ]
+    let stage, choice, ms
+    if (scenario === 'revision' && typeof requested === 'object') {
+      assert.deepEqual(requested, revisedGoal)
+      assert.equal(state.favorite, false)
+      const forestSelected = /^(松林|Forest)$/.test(state.theme)
+      stage = !forestSelected ? 'revised' : state.title === 'Twin Peaks' ? 'revised-finished' : 'revised-partial'
+      if (!forestSelected) {
+        assert(planner, 'The revised goal must start with a fresh observation')
+        if (!body.messages[0].content.includes('previous proposal only clicked')) stage = 'revised-redo'
+      }
+      choice = stage === 'revised-finished' ? 'complete' : 'incomplete'
+      actions = !forestSelected
+        ? [{ name: 'click', target: stage === 'revised-redo' ? 'dusk' : 'forest' }]
+        : choice === 'incomplete'
+          ? [{ name: 'click', target: 'forest' }, ...editTitle]
+          : [{ name: 'done', text: plannerDone }]
+      ms = planner ? { 'revised-redo': 0, revised: 0, 'revised-partial': 650, 'revised-finished': 1200 }[stage] : 10
+    } else {
+      assert.equal(requested, scenario === 'revision' ? revisedGoal.originalRequest : goal)
+      const sunsetSelected = /^(日落|Sunset)$/.test(state.theme)
+      if (!planner) assert(sunsetSelected)
+      stage = !sunsetSelected ? 'initial' : state.title === 'Twin Peaks' ? 'finished' : 'partial'
+      if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
+      choice = stage === 'finished' ? 'complete' : 'incomplete'
+      actions =
+        stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
+          ? [{ name: 'click', target: 'dusk' }]
+          : stage === 'partial'
+            ? editTitle
+            : [{ name: 'done', text: plannerDone }]
+      ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
+      if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
+      if (['takeover', 'revision'].includes(scenario) && stage === 'partial') ms = 5000
+      if (scenario === 'repeated' && stage === 'finished') ms = planner ? 0 : 400
+    }
     const call = { scenario, provider: planner ? 'planner' : 'valen', stage, choice }
     calls.push(call)
-    const actions =
-      stage === 'initial'
-        ? [{ name: 'click', target: 'dusk' }]
-        : stage === 'partial'
-          ? [
-              { name: 'click', target: 'title' },
-              { name: 'key', key: 'primary+a' },
-              { name: 'type', text: 'Twin Peaks' },
-            ]
-          : [{ name: 'done', text: plannerDone }]
     const response = planner
       ? { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] }
       : {
@@ -118,9 +205,6 @@ const server = createServer(async (req, res) => {
             },
           ],
         }
-    let ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
-    if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
-    if (scenario === 'takeover' && stage === 'partial') ms = 5000
     const timer = setTimeout(() => {
       call.replied = true
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(response))
@@ -161,11 +245,17 @@ try {
       VALEN_DISABLED: '0',
       VALEN_MODEL: 'valen-4b',
       SKYDIVE_GOAL_DECIDER: 'valen',
+      SKYDIVE_DUAL_DECIDER: nativeDecider,
     },
   })
   const page = await app.firstWindow()
   const $ = (id) => page.locator('#' + id)
   const boot = () => page.evaluate(() => window.sky.call('boot'))
+  const reset = () => $('reset').evaluate((button) => button.click())
+  const allowCanvasInput = (allow) =>
+    page.evaluate((value) => {
+      globalThis.allowTestCanvasInput = value
+    }, allow)
   const waitPhase = (phase) =>
     page.waitForFunction((phase) => document.querySelector('#feedback').dataset.phase === phase, phase, {
       timeout: 10000,
@@ -188,6 +278,20 @@ try {
   }
   await openPractice(page)
   await page.bringToFront()
+  await page.evaluate(() => {
+    const scene = document.getElementById('scene')
+    // Ignore physical input in this disposable window except in the takeover exercise.
+    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (!globalThis.allowTestCanvasInput && event.isTrusted && scene.contains(event.target))
+            event.stopImmediatePropagation()
+        },
+        { capture: true },
+      )
+    }
+  })
   for (const [name, brain, stages] of [
     ['single', 'single', ['plan', 'result']],
     ['double', 'dual', ['plan', 'review', 'result']],
@@ -208,14 +312,18 @@ try {
     await submit(imageGoal)
     await waitPhase(name === 'disagree' ? 'error' : 'done')
     const steps = calls.filter((c) => c.scenario === name).map((c) => c.stage)
-    assert.deepEqual(steps, stages)
+    if (brain === 'dual' && nativeDecider === 'valen') {
+      assert(steps.includes('target') && steps.includes('risk') && !steps.includes('review'))
+      if (name === 'double') assert(steps.includes('step_done') && steps.includes('goal_status'))
+      else assert(!steps.includes('result'))
+    } else assert.deepEqual(steps, stages)
     assert.equal(
       await page.locator('.poster').getAttribute('data-theme'),
       name === 'disagree' ? 'sea' : 'dusk',
     )
     assert.deepEqual(errors, [])
   }
-  console.log('Native vision: one planner, same-frame double check and veto on disagreement passed.')
+  console.log('Native vision: single, ' + nativeDecider + ' dual and target-disagreement veto passed.')
   scenario = 'verified'
   await $('reset').press('Enter')
   await $('config').press('Enter')
@@ -267,8 +375,18 @@ try {
     'Verified: partial evidence continued to the second change, then Valen won and cancelled the final planner call.',
   )
 
+  scenario = 'repeated'
+  await reset()
+  await submit()
+  await waitCall('planner', 'finished', 'replied')
+  await waitPhase('done')
+  await waitCall('valen', 'finished', 'replied')
+  assert.match(await $('status').textContent(), /Valen/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  console.log('A repeated click from the planner left enough time for Valen to verify completion.')
+
   scenario = 'timeout'
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitCall('valen', 'finished', 'cancelled')
   await waitPhase('done')
@@ -277,12 +395,14 @@ try {
   console.log('Timeout: the Decider request was cancelled and the planner completed the task.')
 
   scenario = 'takeover'
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitCall('valen', 'partial')
   await waitCall('planner', 'partial')
+  await allowCanvasInput(true)
   await $('title').press('Shift')
   await waitPhase('paused')
+  await allowCanvasInput(false)
   await waitCall('planner', 'partial', 'cancelled')
   await waitCall('valen', 'partial', 'cancelled')
   assert.equal(await $('title').inputValue(), 'Above it all')
@@ -291,13 +411,73 @@ try {
     'Takeover: a physical-input event in the canvas cancelled both requests, leaving the second change unapplied.',
   )
 
+  await page.evaluate(() => window.sky.call('stop'))
+  scenario = 'revision'
+  await reset()
+  await submit(revisedGoal.originalRequest)
+  await waitCall('valen', 'partial')
+  await waitCall('planner', 'partial')
+  await submit('Revise: ' + revisedGoal.revisions[0])
+  await waitCall('planner', 'partial', 'cancelled')
+  await waitCall('valen', 'partial', 'cancelled')
+  await waitCall('planner', 'revised-redo', 'replied')
+  await waitCall('planner', 'revised')
+  const revisedPartial = await waitCall('valen', 'revised-partial', 'replied')
+  assert.equal(revisedPartial.choice, 'incomplete')
+  await waitPhase('done')
+  assert.equal((await waitCall('valen', 'revised-finished', 'replied')).choice, 'complete')
+  assert.match(await $('status').textContent(), /Valen/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'forest')
+  await capture('06-revised')
+  console.log('Revision: both old requests were cancelled, redundant clicks skipped, and the revised goal verified.')
+
+  scenario = 'canvas'
+  await page.evaluate(() => {
+    document.querySelector('.swatches button[data-target="dusk"]').click()
+    const title = document.getElementById('title')
+    title.value = 'Twin Peaks'
+    title.dispatchEvent(new Event('input'))
+    document.getElementById('star').click()
+  })
+  await $('prompt').fill(favoriteGoal)
+  await $('prompt').press('Enter')
+  await waitCall('planner', 'initial')
+  await waitPhase('done')
+  assert.match(await $('status').textContent(), /The canvas matches|已核对画布状态/)
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'dusk')
+  assert.equal(calls.filter((call) => call.scenario === 'canvas').length, 1)
+  console.log(
+    'Canvas evidence: unstarred once, preserved title and palette, and skipped a second model request.',
+  )
+
+  scenario = 'already-satisfied'
+  await $('prompt').fill(favoriteGoal)
+  await $('prompt').press('Enter')
+  await waitPhase('done')
+  assert.match(await $('status').textContent(), /The canvas matches|已核对画布状态/)
+  assert.equal(calls.filter((call) => call.scenario === 'already-satisfied').length, 0)
+  assert.equal(await $('star').getAttribute('aria-pressed'), 'false')
+  console.log('The observed canvas already met the goal, so neither model was needed.')
+
+  scenario = 'title-limit'
+  await $('prompt').fill('Set the title to “' + longTitle + '”.')
+  await $('prompt').press('Enter')
+  await waitPhase('error')
+  assert.match(await $('status').textContent(), /title is too long|海报标题太长/)
+  assert.equal(await $('title').inputValue(), 'Twin Peaks')
+  console.log('An oversized title was rejected before editing the field.')
+
   scenario = 'disabled'
   await $('config').press('Enter')
   await $('verifyGoal').uncheck()
   await $('apply').press('Enter')
   await page.waitForFunction(() => document.querySelector('#settings').hidden)
   assert.equal((await boot()).settings.verifyGoal, false)
-  await $('reset').press('Enter')
+  await reset()
   await submit()
   await waitPhase('done')
   assert.equal(calls.filter((c) => c.scenario === 'disabled' && c.provider === 'valen').length, 0)

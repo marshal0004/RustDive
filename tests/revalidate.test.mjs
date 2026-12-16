@@ -41,6 +41,42 @@ test('model OCR clicks bind to a unique observed label and cannot bypass approva
   assert.equal(action({ ...canvas, ocrTarget: 'fake' })[ocrTarget], undefined)
 })
 
+test('text planner asks for a fresh proposal after an ambiguous OCR click', async () => {
+  const fieldLabel = { ...button, x: 250, text: 'Draft name' }
+  let calls = 0
+  const [click] = await textPlan(
+    { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' },
+    { goal: 'Edit the draft name', config: {}, memory: [], history: [] },
+    [button, moved, fieldLabel],
+    controller.signal,
+    async (_url, { body }) => {
+      calls++
+      if (calls === 2) assert.match(JSON.parse(body).messages[0].content, /previous proposal was invalid/)
+      const actions = [{ name: 'click', target: calls === 1 ? 't0' : 't2' }]
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ actions }) } }] })
+    },
+  )
+  assert.equal(calls, 2)
+  assert.equal(click[ocrTarget], fieldLabel.text)
+  assert.equal(needsReview(click, { desktop: true, fastClicks: true }), true)
+})
+
+test('an OCR field edit keeps the binding and can follow a reviewed focus click without clicking again', async () => {
+  const field = { ...button, text: 'Enter name' }
+  const proposal = { name: 'edit', label: field.text, text: 'Revised title' }
+  const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' }
+  const task = { goal: 'Replace the name', config: {}, memory: [], history: [] }
+  const send = async () => Response.json({ choices: [{ message: { content: JSON.stringify({ actions: [proposal] }) } }] })
+  const plan = await textPlan(config, task, [field], controller.signal, send)
+  assert.deepEqual(plan.map((step) => step.name), ['click', 'key', 'type'])
+  assert.equal(plan[0][ocrTarget], field.text)
+  assert(plan.every((item) => needsReview(item, { desktop: true, fastClicks: true })))
+  const focusedTask = { ...task, history: [plan[0]], canVerifyGoal: () => true }
+  const focused = await textPlan(config, focusedTask, [field], controller.signal, send)
+  assert.deepEqual(focused.map((step) => step.name), ['key', 'type'])
+  await assert.rejects(textPlan(config, focusedTask, [field, { ...field, x: 100 }], controller.signal, send), /多个/)
+})
+
 test('local and model clicks stop when a reviewed target is replaced, moved or duplicated', async () => {
   const [model] = await modelClick([button], { name: 'click', target: 't0' })
   for (const raw of [resolveLabel(command, [button]), model]) {
