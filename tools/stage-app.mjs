@@ -12,7 +12,7 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
@@ -129,7 +129,7 @@ export function stageApp(target, app) {
     const from = join([koffi, sherpa].includes(pkg) ? native : modules, pkg)
     const dest = join('node_modules', pkg)
     const meta = read(join(from, 'package.json'))
-    const pin = lock[dest]
+    const pin = lock['node_modules/' + pkg]
     if (!pin || pin.dev || meta.name !== pkg || meta.version !== pin.version)
       throw Error('Missing or wrong version for ' + pkg)
     function include(dir, pattern) {
@@ -159,13 +159,13 @@ export function stageApp(target, app) {
           ? /^[\w.-]+\.dll$/i
           : /^[\w.-]+\.so(?:\.\d+)*$/
       include('', library)
+      const prefix = dest + sep
       if (
-        !bundled.some(
-          (f) =>
-            f.startsWith(dest + '/') &&
-            /\/(?:lib)?onnxruntime\./i.test(f) &&
-            library.test(f.slice(dest.length + 1)),
-        )
+        !bundled.some((f) => {
+          if (!f.startsWith(prefix)) return false
+          const file = f.slice(prefix.length)
+          return /^(?:lib)?onnxruntime\./i.test(file) && library.test(file)
+        })
       )
         throw Error('Missing ONNX runtime for ' + target)
     }

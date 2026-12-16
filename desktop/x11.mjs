@@ -1,4 +1,4 @@
-import koffi from 'koffi'
+import { createRequire } from 'node:module'
 import { delay } from '../src/actions.mjs'
 
 const keyNames = {
@@ -24,6 +24,7 @@ const keyNames = {
 // at the boundary. This backend intentionally supports one X screen only.
 export function openX11({ clipboard }, display) {
   if (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') throw Error('桌面控制需要 X11 会话')
+  const koffi = createRequire(import.meta.url)('koffi')
   const x = koffi.load('libX11.so.6')
   const test = koffi.load('libXtst.so.6')
   const open = x.func('void *XOpenDisplay(const char *)')
