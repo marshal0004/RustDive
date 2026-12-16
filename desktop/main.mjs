@@ -34,6 +34,7 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import { claimSingleInstance, revealWindow } from './single-instance.mjs'
 
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -65,6 +66,7 @@ let win,
   geometry,
   shortcut = '',
   voiceShortcut = ''
+const primaryInstance = claimSingleInstance(app, () => revealWindow(win))
 const speech = new SpeechPool()
 const ocr = createOcrReader()
 let mic = false,
@@ -1315,7 +1317,7 @@ function register() {
               })
               if (!modelFiles()) throw Error()
             } catch {
-              throw Error('下载失败，请检查网络、curl 和 tar 后重试')
+              throw Error('下载失败，请检查网络或镜像后重试')
             } finally {
               installing = false
             }
@@ -1404,7 +1406,8 @@ function register() {
   })
 }
 
-app.whenReady().then(async () => {
+if (!primaryInstance) app.quit()
+else app.whenReady().then(async () => {
   setup = createSetup({
     safeStorage: electron.safeStorage,
     directory: app.getPath('userData'),
@@ -1468,7 +1471,7 @@ app.whenReady().then(async () => {
     selecting?.destroy()
     dispose()
   })
-  app.on('activate', () => win.show())
+  app.on('activate', () => revealWindow(win))
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(event, () => {
       selecting?.destroy()
