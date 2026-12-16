@@ -82,8 +82,11 @@ function annotationColor(text) {
   return 'blue'
 }
 
-function single(text, anchors) {
-  const s = text.trim().replace(/[。！!]+$/, '')
+function single(text, anchors, voice) {
+  // ASR can add a final period to a key or label. Keep ellipses, quoted
+  // labels and the original text used by dictation intact.
+  const raw = text.trim().replace(/[。！!]+$/, '')
+  const s = voice ? raw.replace(/(?<!\.)\.$/, '') : raw
   const fast = shortcut(s)
   if (fast) return [fast]
   if (withdrawn(s) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that)\b/i.test(unquoted(s)))
@@ -98,6 +101,8 @@ function single(text, anchors) {
     const key = s
       .replace(/^(按下|按|key |press )\s*/i, '')
       .toLowerCase()
+      .replace(/^(control|ctrl|command|cmd) ([a-z])$/, 'primary+$2')
+      .replace(/^page (up|down)$/, 'page$1')
       .replace(/^(cmd|ctrl|command)\+/, 'primary+')
     return [{ name: 'key', key: { 回车: 'enter', 空格: 'space', 退格: 'backspace' }[key] || key }]
   }
@@ -210,19 +215,23 @@ function single(text, anchors) {
   )
 }
 
-export function planLocal(text, anchors) {
+export function planLocal(text, anchors, { voice = false } = {}) {
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0
-  for (const match of text.matchAll(/"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then\s+/gi)) {
+  const separator = /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then,?\s+/gi
+  for (const match of text.matchAll(separator)) {
     if (/^["“「]/.test(match[0])) continue
+    // A comma after “then” can be ASR punctuation in a key sequence,
+    // but is also ordinary prose in a dictated value.
+    if (/\bthen,/i.test(match[0]) && (!voice || /^\s*(type |输入)/i.test(text.slice(start)))) continue
     parts.push(text.slice(start, match.index))
     start = match.index + match[0].length
   }
   parts.push(text.slice(start))
   const plan = parts
     .filter((s) => s.trim())
-    .flatMap((s) => single(s, anchors))
+    .flatMap((s) => single(s, anchors, voice))
     .map((a) => (a.name === 'locate' ? a : action(a)))
   if (!plan.length || plan.length > 16) throw Error('本地指令需包含 1 到 16 个动作')
   return [...plan, { name: 'done', text: '已完成' }]

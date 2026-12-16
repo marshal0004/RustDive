@@ -40,6 +40,28 @@ test('label grammar supports full offline sequences and preserves quoted text', 
   assert.equal(planLocal('圈出“Save note”')[0].label, 'Save note')
   assert.throws(() => parseResult('{"actions":[{"name":"locate","gesture":"click","label":"abc"}]}'))
 })
+test('spoken commands tolerate sentence punctuation without changing dictated text or allowing new keys', () => {
+  const spoken = (s) => planLocal(s, undefined, { voice: true })[0]
+  assert.equal(spoken('Press Enter.').key, 'enter')
+  assert.deepEqual(
+    planLocal('Press up then, press enter then select all.', undefined, { voice: true })
+      .slice(0, 3)
+      .map((a) => a.key),
+    ['up', 'enter', 'primary+a'],
+  )
+  assert.equal(planLocal('Type until then, press enter')[0].text, 'until then, press enter')
+  assert.equal(spoken('Type until then, press enter').text, 'until then, press enter')
+  assert.equal(spoken('Type "until then, press enter"').text, 'until then, press enter')
+  assert.equal(spoken('Press Page Up.').key, 'pageup')
+  assert.equal(spoken('Press control S.').key, 'primary+s')
+  assert.equal(spoken('Click Run Selected Cell.').label, 'Run Selected Cell')
+  assert.equal(spoken('Click Open...').label, 'Open...')
+  assert.equal(spoken('Click "File.".').label, 'File.')
+  assert.equal(planLocal('Click File.')[0].label, 'File.')
+  assert.equal(spoken('Type Hello.').text, 'Hello.')
+  assert.throws(() => spoken('Press control Q.'))
+  assert.throws(() => spoken('Press enter if ready.'))
+})
 test('only unique exact labels resolve and OCR always requests click approval', () => {
   const cmd = planLocal('click save NOTE')[0]
   assert.equal(resolveLabel(cmd, [save]).review, 'OCR · Save note')
@@ -72,10 +94,12 @@ test('local label commands require permission and obey guide mode before any cap
   assert.equal(actions[0].name, 'mark')
   s.config.guide = false
   s.config.fastClicks = true
-  const pending = s.submit('click Save note')
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(s.state.phase, 'review')
-  s.review(s.state.id, false)
-  await pending
-  assert.equal(actions.length, 1)
+  for (const voice of [false, true]) {
+    const pending = s.submit(voice ? 'click Save note.' : 'click Save note', { voice })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(s.state.phase, 'review')
+    s.review(s.state.id, false)
+    await pending
+    assert.equal(actions.length, 1)
+  }
 })
