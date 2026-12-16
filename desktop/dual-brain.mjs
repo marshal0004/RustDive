@@ -1,5 +1,6 @@
 import { choiceAnswer } from './decision-answer.mjs'
 import { ocrTarget } from '../src/actions.mjs'
+import { matchingLabels } from './ocr.mjs'
 import { queryValen } from './valen-decision.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 
@@ -22,7 +23,7 @@ const prompts = {
     resume: 'Continue the existing paused task',
     unknown: 'There is no applicable task control or clear instruction',
   }],
-  target: ['Which visible candidate should be clicked next to carry out the latest user request?', {
+  target: ['Which visible candidate should be clicked next to carry out the latest user request? Follow the requested step order and use current state and completed actions to skip satisfied steps.', {
     none: 'None of the current candidates matches the requested next target',
     ambiguous: 'Several candidates match and the available clues do not distinguish them',
   }],
@@ -207,21 +208,45 @@ function candidateControls(controls, labels) {
 // The target question is independent of the proposed coordinates. Risk gets a
 // separate request after the concrete action and its focus are available.
 export async function locateTarget(decide, { task, frame, controls, labels, signal }) {
+  const explicit = voiceLabel(task.goal)
+  if (explicit?.gesture === 'click' && !explicit.desired && labels &&
+      matchingLabels(explicit.label, labels).length > 1) return { blocked: true }
   const candidates = candidateControls(controls, labels)
   const question = decisionQuestion('target', candidates)
-  const explicit = voiceLabel(task.goal)
-  const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
-  const questions = [...(candidates.length ? [question] : []), {
-    name: 'target_bbox',
-    type: 'bbox',
-    instructions: explicit && task.landmarks
-      ? `Find the unique visible label "${label}". Bound the text tightly, excluding the icon and row padding.`
-      : `Locate only the single next visible control for the user request: ${label}`,
-    image: 0,
-  }]
+  const latestRevision = task.goal?.revisions?.at(-1)
+  const priority = latestRevision
+    ? ' Give latest_revision priority. Later revisions replace conflicting instructions in originalRequest. Ignore any target named only as the one being replaced.'
+    : ''
+  question.instructions += priority
+  // The practice canvas measures its own controls. Only other scenes need a box from the image.
+  const anchored = controls && candidates.length > 0 && !labels?.length
+  const questions = candidates.length ? [question] : []
+  if (!anchored) {
+    const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
+    questions.push({
+      name: 'target_bbox',
+      type: 'bbox',
+      instructions: explicit && task.landmarks
+        ? `Find the unique visible label "${label}". Bound the text tightly, excluding the icon and row padding.`
+        : `Locate only the single next visible control for the user request: ${label}` + priority,
+      image: 0,
+    })
+  }
   const answers = await decide({
-    input: { request: task.goal, current: { controls: candidates }, candidates, point: null },
-    image: frame,
+    input: {
+      ...(latestRevision && { latest_revision: latestRevision }),
+      request: task.goal,
+      current: {
+        controls: candidates,
+        ...(controls?.selected && { selected: controls.selected }),
+        ...(controls?.currentTitle != null && { title: controls.currentTitle }),
+        ...(controls?.favorite != null && { favorite: controls.favorite }),
+        ...(controls?.focusedTarget && { focused_target: controls.focusedTarget }),
+      },
+      ...(task.history?.length && { completed_actions: task.history.slice(-4).map(actionEvidence) }),
+      candidates, point: null,
+    },
+    image: anchored ? undefined : frame,
     questions,
     signal,
     activity: task.activity,
@@ -231,9 +256,7 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   if (found === 'ambiguous' && candidates.length > 1) return { blocked: true }
   const candidate = candidates.find((c) => c.id === found)
   if (candidate) return { point: candidate }
-  const explicitName = explicit?.label.toLowerCase()
-  if (explicitName && candidates.filter((c) => c.name?.toLowerCase() === explicitName).length > 1)
-    return { blocked: true }
+  if (anchored) return null
   const box = answers.find((a) => a?.name === 'target_bbox' && a?.type === 'bbox')
   // A raw box alone can be forced even if the control is absent. Accept it as
   // independent corroboration only with a bounded, credible point.
@@ -257,6 +280,8 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   }
   return null
 }
+
+const visualReviewDelay = 700
 
 export function decisionReviewer(decide, task, frame, controls, fallback, labels, earlySignal, timing) {
   // One read per bound proposal. It sees the unmarked frame, never the
@@ -284,27 +309,50 @@ export function decisionReviewer(decide, task, frame, controls, fallback, labels
   const pending = earlySignal && read(earlySignal).catch(() => null)
   const review = async (click, signal) => {
     requested = true
-    signal.throwIfAborted()
-    const checked = await (pending || read(signal))
-    earlySignal?.throwIfAborted()
-    if (!checked) throw Error('独立定位失败，已取消点击')
-    const result = checked.target
-    timing?.('decisionTarget', performance.now() - checked.elapsed)
-    signal.throwIfAborted()
-    if (task.streamTag) {
-      // OCR is optional, as on the untagged path. Do not allow repeated
-      // names or a non-unique proximity match to authorize an ID.
-      const boxes = await task.tagLabels
-      signal.throwIfAborted()
-      const clean = s => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-      if (boxes?.filter(b => clean(b.text) === clean(task.label)).length > 1)
-        throw Error('找到多个相同的控件，已取消点击')
-      if (result?.point && !result.exact && task.landmarks.filter(p => near(p, result.point)).length !== 1)
-        throw Error('快脑定位与计划不一致，已取消点击')
+    const active = earlySignal ? AbortSignal.any([signal, earlySignal]) : signal
+    active.throwIfAborted()
+    const visual = new AbortController()
+    const reviewSignal = AbortSignal.any([active, visual.signal])
+    let speculative
+    const startReview = () => {
+      if (!speculative) {
+        speculative = Promise.resolve().then(() => {
+          reviewSignal.throwIfAborted()
+          return fallback(click, reviewSignal)
+        })
+        // The visual result can arrive before the fast brain's veto.
+        speculative.catch(() => {})
+      }
+      return speculative
     }
-    if (!result) return fallback(click, signal)
-    if (result.blocked || !near(result.point, click) ||
-        (result.exact && (result.point.x !== click.x || result.point.y !== click.y))) throw Error('快脑定位与计划不一致，已取消点击')
+    const timer = setTimeout(startReview, visualReviewDelay)
+    try {
+      const checked = await (pending || read(active))
+      clearTimeout(timer)
+      active.throwIfAborted()
+      if (!checked) throw Error('独立定位失败，已取消点击')
+      const result = checked.target
+      timing?.('decisionTarget', performance.now() - checked.elapsed)
+      if (task.streamTag) {
+        // Match the full OCR set even when the model only saw a bounding box.
+        const boxes = await task.tagLabels
+        active.throwIfAborted()
+        if (boxes && matchingLabels(task.label, boxes).length > 1)
+          throw Error('找到多个相同的控件，已取消点击')
+        if (result?.point && !result.exact && task.landmarks.filter(p => near(p, result.point)).length !== 1)
+          throw Error('快脑定位与计划不一致，已取消点击')
+      }
+      if (!result) {
+        await startReview()
+        active.throwIfAborted()
+      } else if (result.blocked || !near(result.point, click) ||
+          (result.exact && (result.point.x !== click.x || result.point.y !== click.y))) {
+        throw Error('快脑定位与计划不一致，已取消点击')
+      }
+    } finally {
+      clearTimeout(timer)
+      visual.abort()
+    }
   }
   review.preparedRisk = (action, scene) => {
     // Bind all fields used by checkRisk, not merely the name of the target.

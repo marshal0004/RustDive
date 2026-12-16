@@ -114,7 +114,18 @@ export function action(input) {
   return a
 }
 
-export function parseResult(response) {
+// Resolve both the streamed proposal and the final plan against the same
+// local observation. A supplied control ID takes precedence over any x/y.
+export function modelAction(input, controls) {
+  if (!controls || input?.target == null || !['click', 'doubleClick', 'rightClick', 'mark'].includes(input.name))
+    return action(input)
+  const control = typeof input.target === 'string' && Object.hasOwn(controls, input.target) && controls[input.target]
+  if (!control || !Number.isFinite(control.x) || !Number.isFinite(control.y))
+    throw Error('模型返回了未知的画布控件')
+  return action({ ...input, x: control.x, y: control.y })
+}
+
+export function parseResult(response, controls) {
   const raw = String(response)
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -128,7 +139,7 @@ export function parseResult(response) {
   if (!Array.isArray(data?.actions) || !data.actions.length || data.actions.length > 8) {
     throw Error('每次必须返回 1 到 8 个动作')
   }
-  const list = data.actions.map(action)
+  const list = data.actions.map((input) => modelAction(input, controls))
   if (list.slice(0, -1).some((a) => a.name === 'done')) throw Error('结束动作必须排在最后')
   return list
 }

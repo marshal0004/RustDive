@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { planChatVision } from '../desktop/chat-vision.mjs'
+import { planAnthropic } from '../desktop/anthropic.mjs'
+import { infer } from '../desktop/vision.mjs'
 import { Activity } from '../src/activity.mjs'
 
 const config = { deepseekKey: 'key-must-stay-private' }
@@ -325,3 +327,143 @@ test('buffered numbered replies reject duplicate keys, fractional IDs and refusa
     ),
   )
 })
+
+test('canvas control IDs bind the same local point in the preview and the validated full interaction', async () => {
+  const seen = []
+  const field = { name: 'click', target: 'title', x: 1, y: 2 }
+  const edit = [
+    { name: 'key', key: 'primary+a' },
+    { name: 'type', text: '松林 } ] “笔记”' },
+  ]
+  const trace = { controls: { title: click }, onStreamAction: (candidate) => seen.push(candidate) }
+  const source = live()
+  const pending = run(() => source.response, trace)
+  const full = JSON.stringify({ actions: [field, ...edit] })
+  const at = full.indexOf('},{') + 2
+  source.push(
+    'data: {"choices":\r\ndata: ' + JSON.stringify([{ delta: { content: full.slice(0, at) } }]) + '}\r\n\r\n',
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(seen, [click])
+  assert.equal(source.cancelled(), false)
+  source.push((event(full.slice(at), 'stop') + done).replaceAll('\r\n', '\r'))
+  assert.deepEqual(await pending, [click, ...edit])
+  assert.deepEqual(seen, [click, ...edit])
+  const unknown = JSON.stringify({ actions: [{ ...field, target: 'constructor' }] })
+  for (const response of [sse(event(unknown, 'stop') + done), json(unknown)])
+    await assert.rejects(run(() => response, trace))
+  assert.deepEqual(seen, [click, ...edit])
+})
+
+const packet = (event) => 'data: ' + JSON.stringify(event) + '\n\n'
+const textDelta = { type: 'response.output_text.delta', delta: body }
+const textBlock = { type: 'content_block_delta', delta: { type: 'text_delta', text: body } }
+const stopBlock = { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } }
+const stopMessage = { type: 'message_stop' }
+const complete = {
+  type: 'response.completed',
+  response: {
+    status: 'completed',
+    usage: { input_tokens: 9, output_tokens: 2 },
+    output: [{ type: 'message', content: [{ type: 'output_text', text: body }] }],
+  },
+}
+
+for (const { provider, plan, prefix, terminal, failures, plain } of [
+  {
+    provider: 'Responses',
+    plan: (t, signal, send) => infer({ token: 'test' }, t, image, signal, send),
+    prefix: [textDelta, { type: 'response.output_text.done', text: body }],
+    terminal: [complete],
+    plain: complete.response,
+    failures: [
+      [{ type: 'response.refusal.delta', delta: body }, complete],
+      [textDelta, { type: 'response.incomplete' }, complete],
+      [textDelta, { type: 'response.completed', response: { status: 'failed' } }],
+      [textDelta, { type: 'response.completed', response: { output: [] } }],
+      [textDelta, { type: 'response.output_text.done', text: 'different' }, complete],
+      [
+        { ...textDelta, sequence_number: 1 },
+        { ...complete, sequence_number: 3 },
+      ],
+    ],
+  },
+  {
+    provider: 'Anthropic',
+    plan: (t, signal, send) => planAnthropic({ anthropicKey: 'test' }, t, image, signal, send),
+    prefix: [
+      { type: 'message_start', message: { usage: { input_tokens: 9 } } },
+      { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: body } },
+      textBlock,
+    ],
+    terminal: [stopBlock, stopMessage],
+    plain: { content: [{ type: 'text', text: body }], stop_reason: 'end_turn' },
+    failures: [
+      [textBlock, stopMessage],
+      [textBlock, stopBlock],
+      [textBlock, { type: 'message_delta', delta: { stop_reason: 'max_tokens' } }, stopMessage],
+      [textBlock, { type: 'error' }, stopBlock, stopMessage],
+      [textBlock, stopBlock, textBlock, stopMessage],
+      [
+        { type: 'content_block_start', content_block: { type: 'tool_use' } },
+        textBlock,
+        stopBlock,
+        stopMessage,
+      ],
+    ],
+  },
+]) {
+  test(provider + ' starts review early but waits for its terminal event and records usage', async () => {
+    const source = live()
+    const seen = []
+    const activity = new Activity()
+    const result = plan(
+      { ...task, activity, onStreamAction: (candidate) => seen.push(candidate) },
+      new AbortController().signal,
+      (_, init) => {
+        assert.equal(JSON.parse(init.body).stream, true)
+        return source.response
+      },
+    )
+    source.push(prefix.map(packet).join(''))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(seen, [click])
+    assert.equal(source.cancelled(), false)
+    source.push(terminal.map(packet).join(''))
+    assert.deepEqual(await result, [click])
+    assert.equal(source.cancelled(), true)
+    assert.deepEqual(activity.report().tokens, { input: 9, output: 2, total: 11 })
+  })
+
+  test(
+    provider + ' rejects partial plans, contradictory final output and unsafe events without retry',
+    async () => {
+      for (const events of [prefix, ...failures]) {
+        let attempts = 0
+        await assert.rejects(
+          plan(task, new AbortController().signal, () => {
+            attempts++
+            return sse(events.map(packet).join(''))
+          }),
+        )
+        assert.equal(attempts, 1)
+      }
+    },
+  )
+
+  test(
+    provider + ' retries unsupported streaming once and keeps the independent reviewer buffered',
+    async () => {
+      const modes = []
+      const send = (_, init) => {
+        modes.push(JSON.parse(init.body).stream)
+        return modes.length === 1
+          ? Response.json({ error: { param: 'stream', code: 'unsupported_parameter' } }, { status: 422 })
+          : Response.json(plain)
+      }
+      for (const reviewing of [false, true])
+        assert.deepEqual(await plan({ ...task, reviewing }, new AbortController().signal, send), [click])
+      assert.deepEqual(modes, [true, undefined, undefined])
+    },
+  )
+}

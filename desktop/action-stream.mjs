@@ -1,4 +1,4 @@
-import { action, visibleOnly } from '../src/actions.mjs'
+import { modelAction, visibleOnly } from '../src/actions.mjs'
 
 function invalid() {
   throw Error('模型流式响应无效')
@@ -6,7 +6,7 @@ function invalid() {
 
 // Scan the canonical {"actions":[...]} envelope once. Only a closed object
 // is a preview candidate. parseResult still validates the entire final plan.
-function candidates(signal, notify) {
+function candidates(signal, notify, controls) {
   let text = '',
     start = 0,
     end = 0,
@@ -41,7 +41,7 @@ function candidates(signal, notify) {
         depth--
         if (depth !== 1) continue
         end = i + 1
-        const candidate = action(JSON.parse(text.slice(start, end)))
+        const candidate = modelAction(JSON.parse(text.slice(start, end)), controls)
         if (!visibleOnly.has(candidate.name)) {
           // Without transport sequence numbers a repeated input is ambiguous.
           // Never merge arbitrary equal text deltas (e.g. digits in a label).
@@ -87,8 +87,102 @@ function singleTag(signal, notify, resolveTag) {
   }
 }
 
-function completion(signal, notify, resolveTag) {
-  const plan = resolveTag ? singleTag(signal, notify, resolveTag) : candidates(signal, notify)
+// The first closed action starts read-only review. Only a valid provider
+// terminator can resolve the plan, including a single click with no suffix.
+function responses(plan) {
+  let sequence,
+    responseId,
+    itemId,
+    textDone = false
+  return (event) => {
+    const { type, response, sequence_number: n, item_id: item } = event
+    if (
+      typeof type !== 'string' ||
+      event.error ||
+      response?.error ||
+      type === 'error' ||
+      /refusal|failed|incomplete|function_call/.test(type)
+    )
+      invalid()
+    if (n != null) {
+      if (!Number.isSafeInteger(n) || (sequence != null && n !== sequence + 1)) invalid()
+      sequence = n
+    }
+    if (response?.id != null) {
+      responseId ??= response.id
+      if (response.id !== responseId) invalid()
+    }
+    if (type === 'response.output_text.delta' || type === 'response.output_text.done') {
+      if (textDone) invalid()
+      if (item != null) {
+        itemId ??= item
+        if (itemId !== item) invalid()
+      }
+      if (type === 'response.output_text.done') {
+        if (event.text !== plan.complete()) invalid()
+        textDone = true
+      } else {
+        if (typeof event.delta !== 'string') invalid()
+        plan.append(event.delta)
+      }
+    }
+    if (type !== 'response.completed') return
+    const text = plan.complete()
+    if (response?.status != null && response.status !== 'completed') invalid()
+    const output = response?.output ?? [{ type: 'message', content: [{ type: 'output_text', text }] }]
+    const messages = output.filter((o) => o.type !== 'reasoning')
+    if (
+      messages.length !== 1 ||
+      messages[0].type !== 'message' ||
+      messages[0].content?.length !== 1 ||
+      messages[0].content[0].type !== 'output_text' ||
+      messages[0].content[0].text !== text
+    )
+      invalid()
+    return { status: 'completed', output, usage: response?.usage }
+  }
+}
+
+function anthropic(plan) {
+  let usage,
+    stop,
+    started = false
+  return (event) => {
+    const { type, delta } = event
+    if (event.error || type === 'error' || typeof type !== 'string') invalid()
+    if (type === 'ping') return
+    if (type === 'message_stop') {
+      if (!stop) invalid()
+      return { content: [{ type: 'text', text: plan.complete() }], stop_reason: stop, usage }
+    }
+    if (stop) invalid()
+    if (type === 'message_start') {
+      if (started) invalid()
+      started = true
+      usage = event.message?.usage
+    } else if (type === 'content_block_start') {
+      const block = event.content_block
+      if (!['thinking', 'redacted_thinking', 'text'].includes(block?.type)) invalid()
+      if (block.type === 'text' && block.text) {
+        if (typeof block.text !== 'string') invalid()
+        plan.append(block.text)
+      }
+    } else if (type === 'content_block_delta') {
+      if (['thinking_delta', 'signature_delta'].includes(delta?.type)) return
+      if (delta?.type !== 'text_delta' || typeof delta.text !== 'string') invalid()
+      plan.append(delta.text)
+    } else if (type === 'message_delta') {
+      stop = delta?.stop_reason
+      if (stop != null && !['end_turn', 'stop_sequence'].includes(stop)) invalid()
+      usage = { ...usage, ...event.usage }
+    } else if (type !== 'content_block_stop') invalid()
+  }
+}
+
+function completion(signal, notify, { protocol, resolveTag, controls }) {
+  const plan = resolveTag ? singleTag(signal, notify, resolveTag) : candidates(signal, notify, controls)
+  const handle =
+    protocol === 'responses' ? responses(plan) : protocol === 'anthropic' ? anthropic(plan) : null
   const delivered = new Map()
   let previous, streamId, finish, usage
   return (payload, id) => {
@@ -107,6 +201,7 @@ function completion(signal, notify, resolveTag) {
       }
       delivered.set(id, payload)
     }
+    if (handle) return handle(JSON.parse(payload))
     if (payload === '[DONE]') {
       if (finish !== 'stop') invalid()
       return { choices: [{ finish_reason: finish, message: { content: plan.complete() } }], usage }
@@ -122,8 +217,8 @@ function completion(signal, notify, resolveTag) {
     if (finish || event.choices.length !== 1) invalid()
     const { delta, finish_reason, index = 0 } = event.choices[0]
     if (index !== 0 || delta?.tool_calls || delta?.function_call || delta?.refusal) invalid()
-    if (finish_reason != null && finish_reason !== 'stop') invalid()
-    finish = finish_reason
+    finish = protocol === 'chat' && finish_reason === 'end_turn' ? 'stop' : finish_reason
+    if (finish != null && finish !== 'stop') invalid()
     if (delta?.content != null) {
       if (typeof delta.content !== 'string') invalid()
       plan.append(delta.content)
@@ -131,11 +226,11 @@ function completion(signal, notify, resolveTag) {
   }
 }
 
-// Chat Completions sends data-only SSE with a terminal [DONE]. A server ignoring
-// stream:true can still return an ordinary JSON completion. Bound both paths.
-export async function readCompletion(response, signal, notify, resolveTag) {
+// Each protocol has its own terminal event. A provider can also ignore
+// stream:true and return ordinary JSON. Bound both response formats.
+export async function readCompletion(response, signal, notify, options = {}) {
   const sse = /^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')
-  const consume = sse && notify && completion(signal, notify, resolveTag)
+  const consume = sse && notify && completion(signal, notify, options)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const reader = response.body.getReader()
   const cancel = () => reader.cancel().catch(() => {})
@@ -145,7 +240,8 @@ export async function readCompletion(response, signal, notify, resolveTag) {
     let bytes = 0,
       pending = '',
       id,
-      data = []
+      data = [],
+      trailingCR = false
     for (;;) {
       signal.throwIfAborted()
       const { value, done } = await reader.read()
@@ -156,12 +252,19 @@ export async function readCompletion(response, signal, notify, resolveTag) {
       }
       bytes += value.byteLength
       if (bytes > (sse ? 2 * 1024 * 1024 : 256 * 1024)) invalid()
-      const chunk = decoder.decode(value, { stream: true })
-      if (!consume || !chunk.includes('\n')) {
+      let chunk = decoder.decode(value, { stream: true })
+      if (!consume || !chunk) {
         pending += chunk
         continue
       }
-      const lines = (pending + chunk).split(/\r?\n/)
+      // CR, LF and CRLF are all SSE line endings, even across chunks.
+      if (trailingCR && chunk.startsWith('\n')) chunk = chunk.slice(1)
+      trailingCR = chunk.endsWith('\r')
+      if (!/[\r\n]/.test(chunk)) {
+        pending += chunk
+        continue
+      }
+      const lines = (pending + chunk).split(/\r\n|\r|\n/)
       pending = lines.pop()
       for (const line of lines) {
         if (!line) {
@@ -196,4 +299,40 @@ export async function rejectsStream(response, signal) {
     signal.throwIfAborted()
     return false
   }
+}
+
+// All native vision providers share one opt-in, cancellation and retry policy.
+// A speculative lookup or independent reviewer never owns a session channel.
+export async function requestPlan(task, signal, send, { protocol, resolveTag, prepare, buffered } = {}) {
+  const streaming =
+    task.config.speed === 'fast' &&
+    typeof task.onStreamAction === 'function' &&
+    !task.reviewing &&
+    !buffered &&
+    (!!resolveTag || (!task.unit && !task.landmarks))
+  const notify = (candidate, index) => {
+    if (task.config.guide && !visibleOnly.has(candidate.name)) invalid()
+    prepare?.(candidate)
+    task.onStreamAction(candidate, index)
+  }
+  const request = async (stream) => {
+    signal.throwIfAborted()
+    const record = task.activity?.request?.()
+    const res = await send(stream ? { stream: true } : {})
+    if (stream && !res.ok && (await rejectsStream(res, signal))) {
+      record?.()
+      return request(false)
+    }
+    if (!res.ok) {
+      res.body?.cancel().catch(() => {})
+      return { res }
+    }
+    const data = stream
+      ? await readCompletion(res, signal, notify, { protocol, resolveTag, controls: task.controls })
+      : await res.json()
+    signal.throwIfAborted()
+    record?.(data?.usage)
+    return { res, data }
+  }
+  return request(streaming)
 }

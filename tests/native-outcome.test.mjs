@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
+import { PlanningTurn } from '../src/planning-turn.mjs'
 import { planWithGoalCheck, requiresSave } from '../desktop/goal-check.mjs'
 
 const done = [{ name: 'done', text: 'Palette and title updated.' }]
@@ -143,4 +144,170 @@ test('one fresh observation can resolve a contradiction but cannot trigger anoth
     else await assert.rejects(result, /无法确认/)
     assert.deepEqual(images, ['old', 'fresh'])
   }
+})
+
+// The outcome and previous-step questions share a single request. Skipping
+// a slow vote for an independent proposal must never relax the final guard.
+for (const action of [next[0], { name: 'scroll', dy: 400 }]) {
+  test('a fresh single ' + action.name + ' can proceed to session review while step verification is pending', async () => {
+    let verification, checked
+    const pending = Promise.withResolvers()
+    const actions = await observe({
+      task: { ...task, assertNextStep: (proposed) => { checked = proposed } },
+      outcome: { observation: { expected_effect: effect }, effect },
+      decide: (_input, signal) => {
+        verification = signal
+        return pending.promise
+      },
+      plan: async () => [action],
+    })
+    assert.deepEqual(actions, [action])
+    assert.equal(checked, action)
+    assert.equal(verification.aborted, true)
+    pending.resolve({ ...incomplete, step: 'not_applied' })
+  })
+}
+
+for (const actions of [
+  done,
+  [{ ...next[0], review: 'Confirm this change' }],
+  [{ name: 'key', key: 'primary+s' }],
+  [{ name: 'type', text: 'Draft' }],
+  [...next, { name: 'type', text: 'Draft' }],
+]) {
+  test('dependent ' + actions.map(({ name }) => name).join(' and ') + ' waits for step verification', async () => {
+    let planned = false, released = false
+    const step = Promise.withResolvers()
+    const pending = observe({
+      step: step.promise,
+      decide: async () => actions === done ? complete : incomplete,
+      plan: async () => {
+        planned = true
+        return actions
+      },
+    })
+    pending.then(() => { released = true })
+    await flush()
+    await flush()
+    assert.equal(planned, true)
+    assert.equal(released, false)
+    step.resolve('applied')
+    const result = await pending
+    assert.equal(result[0].name, actions[0].name)
+  })
+}
+
+test('a timely failed step blocks even an independent click and requests one correction', async () => {
+  const plans = []
+  const corrected = [{ ...next[0], x: 550 }]
+  const result = await observe({
+    outcome: { observation: { expected_effect: effect }, effect },
+    decide: async () => ({ ...complete, step: 'not_applied' }),
+    plan: async (_signal, feedback) => {
+      plans.push(feedback)
+      return feedback ? corrected : next
+    },
+  })
+  assert.deepEqual(plans, [undefined, { result: 'not_applied', expectedEffect: effect }])
+  assert.deepEqual(result, corrected)
+})
+
+test('a repeated click is held for a late verdict and cannot bypass a failed step', async () => {
+  const pending = Promise.withResolvers()
+  const checked = Promise.withResolvers()
+  const result = observe({
+    task: { ...task, assertNextStep: () => {
+      checked.resolve()
+      throw Error('repeated click')
+    } },
+    outcome: { observation: { expected_effect: effect }, effect },
+    decide: () => pending.promise,
+    plan: async () => next,
+  })
+  await checked.promise
+  pending.resolve({ ...complete, step: 'not_applied' })
+  await assert.rejects(result, /repeated click/)
+})
+
+test('an interrupted dependent plan ignores a late step and a stale completion vote', async () => {
+  const controller = new AbortController()
+  const check = Promise.withResolvers()
+  let verification
+  const pending = observe({
+    signal: controller.signal,
+    outcome: { observation: { expected_effect: effect }, effect },
+    decide: (_input, current) => {
+      verification = current
+      return check.promise
+    },
+    plan: async (_signal, feedback) => {
+      assert.equal(feedback, undefined)
+      return [{ name: 'type', text: 'Draft' }]
+    },
+  })
+  await flush()
+  controller.abort(Error('revision'))
+  assert.equal(verification.aborted, true)
+  check.resolve({ ...complete, step: 'not_applied' })
+  await assert.rejects(pending, /revision/)
+})
+
+for (const [name, change] of [
+  ['an unchanged screen', { canVerifyGoal: () => false }],
+  ['an unconfirmed save', { goal: 'Save the draft' }],
+]) {
+  test('a single click still waits for the step verdict after ' + name, async () => {
+    const step = Promise.withResolvers()
+    const plans = []
+    let released = false
+    const result = observe({
+      task: { ...task, ...change },
+      step: step.promise,
+      decide: async () => incomplete,
+      plan: async (_signal, feedback) => {
+        plans.push(feedback)
+        return feedback ? [{ ...next[0], x: 610 }] : next
+      },
+    })
+    result.then(() => { released = true })
+    await flush()
+    await flush()
+    assert.equal(released, false)
+    step.resolve('not_applied')
+    assert.equal((await result)[0].x, 610)
+    assert.deepEqual(plans, [undefined, { result: 'not_applied', expectedEffect: effect }])
+  })
+}
+
+test('a first streamed click cannot bypass a failed step while a related edit is outstanding', async () => {
+  const parent = new AbortController()
+  const turn = new PlanningTurn(parent.signal)
+  const tail = Promise.withResolvers()
+  const step = Promise.withResolvers()
+  const corrected = [{ ...next[0], x: 550 }]
+  const result = observe({
+    task: { ...task, isStreamPrefix: actions => turn.isPrefix(actions) },
+    step: step.promise,
+    decide: async () => incomplete,
+    plan: (signal, feedback) => {
+      if (feedback) return Promise.resolve(corrected)
+      return turn.stream(async notify => {
+        notify(next[0], 0)
+        await tail.promise
+        const edit = { name: 'type', text: 'Draft' }
+        notify(edit, 1)
+        return [next[0], edit]
+      }, signal, true)
+    },
+  })
+  await flush()
+  await flush()
+  tail.resolve()
+  await flush()
+  step.resolve('not_applied')
+  const plan = await result
+  turn.select(plan)
+  assert.deepEqual(plan, corrected)
+  assert.equal(turn.streaming, false)
+  turn.abort()
 })

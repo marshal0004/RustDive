@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { decisionQuestion, verdict } from './dual-brain.mjs'
 import { choiceAnswer } from './decision-answer.mjs'
 import { selectModel } from './config.mjs'
@@ -221,7 +222,18 @@ export async function planWithGoalCheck({ verifier, task, visibleState, image, l
   const usablePlan = planned
     .then(async (actions) => {
       planSignal.throwIfAborted()
-      if (outcome) actions = await guardOutcome(actions, { ...outcome, step: stepVote }, status, plan, planSignal)
+      if (outcome) {
+        // A newly grounded click or scroll can proceed to the session's
+        // own checks while verification is slow. Give already available
+        // step votes a turn to settle. A repeated proposal still fails
+        // assertNextStep below and waits for the full completion verdict.
+        const [next] = actions
+        const independent = canCheck && outcome.effect && !outcome.retried && !requiresSave(task.goal) &&
+          actions.length === 1 && !task.isStreamPrefix?.(actions) && !next.review &&
+          ['click', 'scroll'].includes(next.name)
+        const step = independent ? Promise.race([stepVote, nextTurn()]) : stepVote
+        actions = await guardOutcome(actions, { ...outcome, step }, status, plan, planSignal)
+      }
       planSignal.throwIfAborted()
       task.assertNextStep?.(actions[0])
       return actions

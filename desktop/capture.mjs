@@ -189,6 +189,37 @@ export function selectionPanels(nativeImage, before, after, point) {
   }
 }
 
+export async function revalidateAction({ planned, action, capture, review, signal, verifyTarget, settle = [0] }) {
+  signal.throwIfAborted()
+  if (!planned?.evidence) return false
+  // A cleared approval marker can survive for one compositor frame.
+  // Re-sample a covered target only, and never retry after a model vote.
+  let current
+  for (const ms of settle) {
+    const sample = await capture(ms)
+    signal.throwIfAborted()
+    if (!comparable(planned.evidence, sample?.evidence)) return false
+    if (!verifyTarget || inspectTarget(planned.evidence, sample.evidence, action)) {
+      current = sample
+      break
+    }
+  }
+  if (!current) return false
+
+  const options = { bodyFraction: 0.03 }
+  if (!compareEvidence(planned.evidence, current.evidence, action, options).relevant) return true
+
+  const verdict = await review(current)
+  signal.throwIfAborted()
+  if (verdict !== 'keep') return false
+  // A vote can only authorize the frame the reviewer actually saw.
+  const latest = await capture()
+  signal.throwIfAborted()
+  return comparable(current.evidence, latest?.evidence) &&
+    !compareEvidence(current.evidence, latest.evidence, action, options).relevant &&
+    (!verifyTarget || inspectTarget(current.evidence, latest.evidence, action))
+}
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {

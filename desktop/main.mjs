@@ -17,7 +17,7 @@ import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
-import { snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels } from './capture.mjs'
+import { snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
@@ -539,36 +539,21 @@ const host = {
   async revalidatePlan(a, task, signal) {
     const planned = decisionScenes.get(task.activity)
     if (!planned?.evidence) return false
-    const click = ['click', 'doubleClick', 'rightClick'].includes(a.name)
+    const verifyTarget = !!control && ['click', 'doubleClick', 'rightClick'].includes(a.name)
     mark({ name: 'clearPreview' })
-    // The compositor may still show our approval marker. Give it the same
-    // bounded settle time as Single. The original target must match exactly
-    // under inspectTarget; a model vote may never waive this local check.
-    let frame, evidence
-    const pointer = click && control
-    for (const ms of pointer ? [40, 115, 160] : [0]) {
-      if (ms) await delay(ms, signal)
-      frame = await image(signal, true)
-      signal.throwIfAborted()
-      evidence = visualEvidence(electron.nativeImage, frame)
-      if (!evidence || evidence.sourceWidth !== planned.evidence.sourceWidth ||
-          evidence.sourceHeight !== planned.evidence.sourceHeight) return false
-      if (!pointer || inspectTarget(planned.evidence, evidence, a)) break
-      evidence = null
-    }
-    if (!evidence) return false
-    const current = { frame, evidence, state: { latestScreenAttached: true } }
-    const change = compareEvidence(planned.evidence, current.evidence, a, { bodyFraction: 0.03 })
-    if (change.relevant) {
-      const verdict = await checkReplan(fastDecider, { goal: task.goal, action: a, planned, current, signal, activity: task.activity })
-      if (verdict !== 'keep') return false
-      // A UI may have changed again during inference. The earlier vote cannot
-      // authorize an input on another frame.
-      const latest = visualEvidence(electron.nativeImage, await image(signal, true))
-      if (!latest || compareEvidence(current.evidence, latest, a, { bodyFraction: 0.03 }).relevant ||
-          (click && control && !inspectTarget(current.evidence, latest, a))) return false
-    }
-    return true
+    return revalidateAction({
+      planned, action: a, signal, verifyTarget,
+      settle: verifyTarget ? [40, 115, 160] : [0],
+      async capture(ms = 0) {
+        if (ms) await delay(ms, signal)
+        const frame = await image(signal, true)
+        signal.throwIfAborted()
+        return { frame, evidence: visualEvidence(electron.nativeImage, frame), state: { latestScreenAttached: true } }
+      },
+      review: (current) => checkReplan(fastDecider, {
+        goal: task.goal, action: a, planned, current, signal, activity: task.activity,
+      }),
+    })
   },
   recordAction(action, task) {
     executedActions.set(task.activity, { action, scene: decisionScenes.get(task.activity) })
@@ -737,7 +722,7 @@ const host = {
       if (confirmed) return confirmed
     }
     const explicitClick = task.config.fastDecision && voiceLabel(task.goal)?.gesture === 'click'
-    bindReview(task, frame, explicitClick && !task.history.length ? signal : undefined)
+    bindReview({ ...task, controls: scene?.controls }, frame, explicitClick && !task.history.length ? signal : undefined)
     const draft = currentDraft(task)
     if (flow && task.rounds === 1 && task.config.prelocate) {
       const indexed = targets.lookup(task.goal, frame)

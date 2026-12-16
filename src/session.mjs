@@ -186,6 +186,7 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
           )
         }
       },
+      isStreamPrefix: (actions) => turn.isPrefix(actions),
       streamActions(run, requestSignal, guarded) {
         const owner = config.desktop && host.previewAnnotation ? host.focusToken?.() : null
         const preview = owner == null ? null : {

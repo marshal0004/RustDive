@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { visualEvidence } from '../desktop/capture.mjs'
 import { watchPlanning } from '../desktop/planning-watch.mjs'
+import { PlanningTurn } from '../src/planning-turn.mjs'
 import { defaults, Session } from '../src/session.mjs'
 
 function picture(kind = 'base', width = 160) {
@@ -13,7 +14,8 @@ function picture(kind = 'base', width = 160) {
       const ink = kind !== 'covered' && Math.abs(x - 80) <= 4 && Math.abs(y - 50) <= 2
       const clock = kind === 'clock' && x < 8 && y < 5
       const modal = kind === 'modal' && x > 20 && x < 140 && y > 22 && y < 80
-      const value = ink || clock || modal ? 24 : 240
+      const ring = kind === 'preview' && Math.abs(Math.hypot(x - 80, y - 50) - 5) < 1
+      const value = ink || clock || modal || ring ? 24 : 240
       bitmap.fill(value, (y * width + x) * 4, (y * width + x) * 4 + 3)
     }
   }
@@ -175,5 +177,31 @@ test('a focus switch before or during capture pauses the turn without inspecting
     await watcher.check()
     assert.equal(reads, early ? 0 : 1)
     assert.deepEqual(events, ['focus'])
+  }
+})
+
+test('a desktop mark cannot revoke its own stream, but a changed body or a subsequent click still can', async () => {
+  for (const reason of ['target', 'body']) {
+    const turn = new PlanningTurn(new AbortController().signal)
+    const mark = { name: 'mark', x: 500, y: 500 }
+    let frame = base
+    turn.watch(options => watchPlanning({ ...stable, ...options, read: async () => frame }))
+    try {
+      const plan = await turn.stream(async notify => {
+        notify(mark, 0)
+        await turn.watcher.check()
+        turn.signal.throwIfAborted()
+        return [mark]
+      }, turn.signal, false, {
+        draw: () => { frame = picture('preview') },
+        clear() {},
+      })
+      turn.select(plan)
+      await turn.check(mark)
+      if (reason === 'body') frame = picture('modal')
+      await assert.rejects(turn.check(reason === 'body' ? mark : click), e => e.reason === reason)
+    } finally {
+      turn.abort()
+    }
   }
 })

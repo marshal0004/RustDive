@@ -39,7 +39,9 @@ export class PlanningTurn {
       // The approval overlay covers the click point. Keep checking the
       // background and focus while it is visible, then recheck the original
       // point after the overlay has actually disappeared.
-      action: () => (this.preview ? undefined : this.target),
+      // A streamed shape can appear in our own capture. Its coordinates
+      // are not a pending input. Still watch the body, focus and display.
+      action: () => (this.preview || visibleOnly.has(this.target?.name) ? undefined : this.target),
       invalidate: (reason) => this.abort(new StalePlan(reason)),
     })
   }
@@ -144,6 +146,13 @@ export class PlanningTurn {
       clear()
       requestSignal.removeEventListener('abort', cancel)
     }
+  }
+
+  // A first streamed click may still acquire a dependent field edit.
+  // Only a closed one-object response is a known standalone action.
+  isPrefix(actions) {
+    const c = this.channel
+    return !!c && c.first === actions && (!c.closed || c.items.length !== actions.length)
   }
 
   get streaming() {
