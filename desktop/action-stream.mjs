@@ -229,8 +229,9 @@ function completion(signal, notify, { protocol, resolveTag, controls }) {
 // Each protocol has its own terminal event. A provider can also ignore
 // stream:true and return ordinary JSON. Bound both response formats.
 export async function readCompletion(response, signal, notify, options = {}) {
-  const sse = /^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')
+  const sse = /^text\/event-stream\b/i.test(response?.headers?.get?.('content-type') ?? '')
   const consume = sse && notify && completion(signal, notify, options)
+  if (!response?.body) invalid()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const reader = response.body.getReader()
   const cancel = () => reader.cancel().catch(() => {})
@@ -328,22 +329,32 @@ export async function requestPlan(task, signal, send, { protocol, resolveTag, pr
   }
   const request = async (stream) => {
     signal.throwIfAborted()
-    const record = task.activity?.request?.()
-    const res = await send(stream ? { stream: true } : {})
-    if (stream && !res.ok && (await rejectsStream(res, signal))) {
-      record?.()
-      return request(false)
+    let record = task.activity?.request?.()
+    const finish = (usage) => {
+      record?.(usage)
+      record = null
     }
-    if (!res.ok) {
-      void discardErrorBody(res)
-      return { res }
+    try {
+      const res = await send(stream ? { stream: true } : {})
+      if (stream && !res.ok && (await rejectsStream(res, signal))) {
+        finish()
+        return await request(false)
+      }
+      if (!res.ok) {
+        void discardErrorBody(res)
+        finish()
+        return { res }
+      }
+      const data = stream
+        ? await readCompletion(res, signal, notify, { protocol, resolveTag, controls: task.controls })
+        : await res.json()
+      signal.throwIfAborted()
+      finish(data?.usage)
+      return { res, data }
+    } catch (error) {
+      finish()
+      throw error
     }
-    const data = stream
-      ? await readCompletion(res, signal, notify, { protocol, resolveTag, controls: task.controls })
-      : await res.json()
-    signal.throwIfAborted()
-    record?.(data?.usage)
-    return { res, data }
   }
   return request(streaming)
 }
