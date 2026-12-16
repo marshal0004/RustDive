@@ -18,9 +18,9 @@
 
 <a id="product-demo"></a>
 <p align="center">
-  <a href="docs/media/open-skydive-demo-en.mp4?raw=true"><img src="docs/media/open-skydive-demo-en.gif" width="840" alt="A spoken command turns on Rave mode in RIPPLE16, then a typed request changes the color, date and sticker on a poster"></a>
-  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 27-second demo with sound</b></a>
-  <br><sub>Edited recordings with English captions. Voice clips use synthetic commands and automated approvals. The poster uses typed input.</sub>
+  <a href="docs/media/open-skydive-demo-en.mp4?raw=true"><img src="docs/media/open-skydive-demo-en.gif" width="840" alt="Open Skydive demo preview: dual-brain click in Chrome Settings before speech ends, Rave mode in RIPPLE16, and mouse takeover pausing an action"></a>
+  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 80-second demo with sound</b></a>
+  <br><sub>Edited recordings with English captions, covering Chrome Settings, RIPPLE16, Excalidraw, Seats, LibreOffice Impress, JupyterLab and mouse takeover. Voice clips use synthetic commands and automated approvals. The poster edit uses scripted local commands.</sub>
 </p>
 
 <a id="download"></a>
