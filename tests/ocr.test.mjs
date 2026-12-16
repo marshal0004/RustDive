@@ -108,3 +108,50 @@ test('row layout keeps stable IDs and places columns in visual order', async () 
     ],
   )
 })
+
+test('text planner accepts end_turn, cancels failed streams, and rejects empty payloads', async () => {
+  const config = {
+    responses: 'https://example.invalid/v1/responses',
+    token: 'test',
+    model: 'deepseek-v4.1-flash',
+  }
+  const task = { goal: 'Finish', config: {}, memory: [], history: [] }
+
+  const actions = await textPlan(config, task, [], new AbortController().signal, async () =>
+    Response.json({
+      choices: [
+        { finish_reason: 'end_turn', message: { content: '{"actions":[{"name":"done","text":"OK"}]}' } },
+      ],
+    }),
+  )
+  assert.deepEqual(actions, [{ name: 'done', text: 'OK' }])
+
+  let cancelled = false
+  await assert.rejects(
+    textPlan(config, task, [], new AbortController().signal, async () => ({
+      ok: false,
+      status: 502,
+      body: {
+        cancel() {
+          cancelled = true
+        },
+      },
+    })),
+    /Text model HTTP 502/,
+  )
+  assert.equal(cancelled, true)
+
+  for (const reply of [
+    () => new Response('not json', { status: 200 }),
+    () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '   ' } }] }),
+  ]) {
+    await assert.rejects(textPlan(config, task, [], new AbortController().signal, reply), /Incomplete model/)
+  }
+})
+
+test('OCR TSV parser ignores malformed rows with non-finite or negative coordinates', () => {
+  const malformed =
+    sample +
+    '\n5\t1\t4\t1\t2\t1\tbad\t10\t20\t12\t95\tIgnored\n5\t1\t4\t1\t3\t1\t-5\t10\t20\t12\t95\tNegative'
+  assert.deepEqual(readBoxes(malformed), [{ text: 'Save note', x: 259, y: 658, width: 99, height: 23 }])
+})

@@ -99,7 +99,10 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       signal.throwIfAborted()
       throw Error('Text model request failed or timed out')
     }
-    if (!res.ok) throw Error('Text model HTTP ' + res.status)
+    if (!res.ok) {
+      await res.body?.cancel?.()
+      throw Error('Text model HTTP ' + res.status)
+    }
     const data = await res.json().catch(() => null)
     record?.(data?.usage)
     signal.throwIfAborted()
@@ -108,8 +111,11 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     if (attempt) throw Error('The model reached its output limit before returning an action')
     req.max_tokens *= 2
   }
-  if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
-  const plan = resolveTextActions(choice?.message?.content, targets)
+  if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason))
+    throw Error('Incomplete model response')
+  const content = choice?.message?.content
+  if (typeof content !== 'string' || !content.trim()) throw Error('Incomplete model response')
+  const plan = resolveTextActions(content, targets)
   return labels ? plan.map((a) => bindTextClick(a, labels)) : plan
 }
 
