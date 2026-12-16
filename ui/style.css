@@ -1365,8 +1365,7 @@ body:not(.desktop) #status {
 }
 #launchVoice:hover,
 #launchUnlock:hover,
-#panelBrain:hover,
-#launchPractice:hover {
+#panelBrain:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1388,12 +1387,21 @@ body:not(.desktop) #status {
   font-size: 15px;
   white-space: normal;
 }
+.launchPractice {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
 #launchPractice {
-  display: flex;
-  margin: 11px auto 0;
-  min-height: 32px;
+  width: 100%;
+  min-height: 40px;
+  font-size: 14px;
+}
+#launchPracticeHint {
+  margin-top: 5px;
   color: #506580;
-  font-size: 13px;
+  font-size: 12px;
+  text-align: center;
 }
 #pause:hover {
   background: #edf3ff;
@@ -1417,8 +1425,9 @@ body:not(.desktop) #status {
   #launchStart {
     margin-block: 9px;
   }
-  #launchPractice {
-    margin-top: 0;
+  .launchPractice {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
   }
 }
 @media (max-width: 540px) {

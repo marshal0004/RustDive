@@ -14,7 +14,48 @@
 
 <p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文控制桌面，也可以打字。语音在本机识别，点击前由你确认。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#first-run">第一次使用</a> · <a href="#download">下载安装</a> · <a href="#build">运行新版</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#download">下载安装</a> · <a href="#first-run">立即体验</a> · <a href="#workflows">实录演示</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
+
+<a id="download"></a>
+
+## 下载安装
+
+**Open Skydive 0.4.1 预览版**已包含桌面运行环境。安装后打开应用，点 **进入练习画布**，无需密钥或授权即可离线完成第一项任务。
+
+| 平台 | 安装包 | 首次打开 |
+| --- | --- | --- |
+| macOS · Apple 芯片 | [下载 DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-mac-arm64.dmg) | 打开磁盘映像，把 **Open Skydive** 拖入「应用程序」。本版未经 Apple 公证。如果系统拦截，按 [macOS 首次打开步骤](docs/packaging.md#macos-first-launch)操作。 |
+| Windows · x64 | [下载 EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-windows-x64.exe) | 运行安装程序，再从「开始」菜单打开 **Open Skydive**。安装程序未签名，系统可能显示 SmartScreen 提示。 |
+| Debian / Ubuntu · x64 | [下载 DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive_0.4.1_amd64.deb) | 安装后从应用菜单打开 **Open Skydive**。控制桌面需要 X11。 |
+
+[0.4.1 全部下载](https://github.com/Valen-Team/open-skydive/releases/tag/v0.4.1) · [SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/SHA256SUMS.txt) · [安装和排障](docs/packaging.md) · [稳定版](https://github.com/Valen-Team/open-skydive/releases/latest)
+
+<a id="first-run"></a>
+
+## 一分钟上手
+
+在桌面应用的练习画布中打开 **♫ 夜航现场**，也可以[直接打开在线画布](https://valen-team.github.io/open-skydive/demo/)或[下载单文件 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive.html)离线体验。
+
+1. **改海报。** 点 **♫ 夜航现场 → 海报**，粘贴指令后按 **Enter**。
+
+   ```text
+   把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上
+   ```
+
+   核对黄色底色、**08.24** 和唱片上的贴纸。点 **导出** 保存可编辑的海报。
+2. **换连座。** 点 **选座**，先输入 `选两个连座，越靠前越好`，再输入 `我们三个人坐第三排中间`，核对座位从 **A4–A5** 换到 **C4–C6**。
+
+[![安装版首次打开、改海报和换三个连座](docs/media/first-run-zh.jpg)](docs/media/first-run-zh.mp4?raw=true)
+
+[观看上手演示](docs/media/first-run-zh.mp4?raw=true) · 在安装版应用中由脚本输入文字指令。
+
+<a id="local"></a>
+
+### 安装后，试一次不需要密钥的桌面操作
+
+1. 下载[徒步手册](docs/field-guide-zh.html?raw=true)，用浏览器打开。在应用画布点 **控制电脑 → 框选工作区**，框住网页。
+2. 选 **本地指令**，关闭 **只标注，不操作**，点 **开启主屏控制**。
+3. 点击网页让它获得焦点。在浮动条输入 `查找，然后输入“日落山脊”`，按 Enter 并逐步确认。你会看到出发时间 **17:40**。
 
 <a id="workflows"></a>
 <p align="center">
@@ -49,46 +90,9 @@
 
 [按时间查看全部 24 条口令](docs/examples/voice-commands.md) · [跟着视频操作](docs/getting-started.zh-CN.md#demos)
 
-<a id="first-run"></a>
-
-## 第一次使用，先改一张海报
-
-1. 打开[在线画布](https://valen-team.github.io/open-skydive/demo/)或[下载离线 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive.html)。无需账号、密钥、语音包或桌面权限。
-2. 点 **♫ 夜航现场 → 海报**，粘贴下面的指令，按 **Enter**。
-
-   ```text
-   把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上
-   ```
-
-3. 核对黄色底色、**08.24** 和唱片上的贴纸。点 **导出**，保存可编辑的海报。
-
-画布只操作页面内的内容。要操作其他窗口，安装桌面版或运行新版源码。
-
-<a id="download"></a>
-
-## 下载安装
-
-**v0.4.0 安装版** 打开后进入练习画布。要复现两段全语音实录，或使用单脑、双脑模式，请[运行新版源码](#build)。
-
-| 平台 | 下载 v0.4.0 | 安装和验证范围 |
-| --- | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | 将应用拖入「应用程序」或运行安装器，任选一种。应用只有临时签名，未经 Apple 公证。 |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | 安装到当前用户目录。未签名，已核对安装包内容和 x64 组件，尚未在 Windows 实机运行。 |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [便携版](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | 未签名。控制桌面需要 X11。Wayland 下可以使用练习画布。 |
-
-[SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [安装、签名与测试范围](docs/packaging.md) · [其他版本](https://github.com/Valen-Team/open-skydive/releases)
-
-<a id="local"></a>
-
-### 安装后，试一次不需要密钥的桌面操作
-
-1. 下载[徒步手册](docs/field-guide-zh.html?raw=true)，用浏览器打开。在应用画布点 **控制电脑 → 框选工作区**，框住网页。
-2. 选 **本地指令**，关闭 **只标注，不操作**，点 **开启主屏控制**。
-3. 点击网页让它获得焦点。在浮动条输入 `查找，然后输入“日落山脊”`，按 Enter 并逐步确认。你会看到出发时间 **17:40**。
-
 <a id="build"></a>
 
-## 运行新版，复现桌面演示
+## 从源码运行
 
 在有图形界面的电脑上安装 Node.js 22.12 或更高版本和 npm，再运行以下命令。macOS 和 Windows 的桌面控制仍属实验功能。
 
@@ -102,13 +106,13 @@ npm start
 
 **复现 PPT 和 JupyterLab**　从练习画布进入 **控制电脑**，选 **本地指令** 并启用 **本地文字定位**。准备好语音包、英文菜单和 Tesseract 英文数据即可，无需 API 密钥。[分步操作](docs/getting-started.zh-CN.md#demos)
 
-**使用视觉模型**
+**在 0.4.1 安装版或源码版中使用视觉模型**
 
 1. **选模式**　先选 **单脑**，填写 DeepSeek API 密钥。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
 2. **选范围**　先关闭敏感窗口。点 **允许截图并开启桌面控制** 会共享整个主屏。只想分享某个区域，请改从 **更多设置 → 模型连接** 填写密钥，再框选工作区。
 3. **下指令**　可以直接打字。想用语音，先下载约 134 MB 的中英文语音包，再点麦克风。让目标窗口获得焦点，先试试 `圈出搜索框`。
 
-**接管与退出**　点击前核对位置，键盘输入会发到当前焦点窗口。移动鼠标暂停。新版按一次 **Esc** 中断当前任务，一秒内按两次 **Esc** 退出桌面控制。
+**接管与退出**　点击前核对位置，键盘输入会发到当前焦点窗口。移动鼠标暂停。按一次 **Esc** 中断当前任务，一秒内按两次 **Esc** 退出桌面控制。
 
 <a id="privacy"></a>
 
