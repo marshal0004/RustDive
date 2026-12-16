@@ -8,9 +8,11 @@ export function preferredBrain() {
 
 export function dualDisclosure(fast) {
   if (!fast) return t('同一模型独立核对点击位置，共用密钥，可能额外计费。')
-  return en
-    ? `Valen ${fast.model} (${fast.endpoint}) also receives screenshots and speech transcripts to check actions.`
-    : `快脑 ${fast.model}（${fast.endpoint}）也会收到截图和语音转写，用于核对指令和动作。`
+  const name = [fast.name, fast.model].filter(Boolean).join(' · ')
+  const notice = en
+    ? `${name} (${fast.endpoint}) also receives screenshots and speech transcripts to check actions.`
+    : `快脑 ${name}（${fast.endpoint}）也会收到截图和语音转写，用于核对指令和动作。`
+  return fast.endpoint?.startsWith('http:') ? notice + ' ' + t('当前连接使用明文 HTTP。') : notice
 }
 
 // Keep setup separate from the active desktop. Editing the draft, unlocking

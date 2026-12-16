@@ -79,6 +79,24 @@ export function splitSpeech(text) {
   return units
 }
 
+// Keep confirmations and state changes on the full-context planner.
+const consequential =
+  /\b(?:yes|ok|accept|agree|continue|discard|destroy|empty|trash|erase|overwrite|replace|save|apply|grant|enable|disable|start|run|uninstall|disconnect|exit|purchase|order|cancel|proceed|allow|deny|reject|block|sign|archive)\b|同意|确认|继续|丢弃|放弃|销毁|清空|回收站|覆盖|替换|保存|应用更改|允许|拒绝|授权|启用|禁用|取消|执行|归档|购买|退出/iu
+
+// Only fully parsed, literal click requests can use frame-local control IDs.
+// Keep open-ended tails, edits, goals and mixed gestures on the full planner.
+export function literalClicks(task) {
+  const { config, goal, history } = task
+  if (task.voice || task.flow || typeof goal !== 'string' || !config.desktop || !config.fastDecision ||
+      config.speed !== 'fast' || config.modelSlot !== 'deepseek' || config.guide || config.instructions ||
+      config.quick === false || history.some(a => a.name !== 'click')) return
+  const units = splitSpeech(goal) ?? [voiceUnit(goal)]
+  if (history.length > units.length || units.some(unit =>
+      unit?.gesture !== 'click' || unit.desired || !unit.label || consequential.test(unit.label) ||
+      /(?: icon|图标)$/i.test(unit.label))) return
+  return units
+}
+
 export function supportsFlow(cfg) {
   return (
     cfg.incremental &&
@@ -165,7 +183,7 @@ export class VoiceFlow {
   previewClause(text) {
     if (!this.prepare || this.issued || this.planning) return
     const index = this.index
-    if (index && (!this.observation || this.observation.signal.aborted)) return
+    if (index && (!this.observation || this.observation.signal.aborted)) return this.discardLookup()
     if (typeof text !== 'string' || text.length > 480 || vetoSpeech(text) || this.hold)
       return this.discardLookup()
     const parts = text.split(boundary)
@@ -174,9 +192,11 @@ export class VoiceFlow {
     const unit = parts[index] && voiceUnit(parts[index])
     const sealed = parts.length > index + 1
     if (this.lookup && (!sealed || this.lookup.key !== unit?.key)) this.discardLookup()
+    // An existing lookup must also retire when focus moves, even if
+    // this step has already spent its one speculative request.
+    if (this.focus() !== this.origin) return this.discardLookup()
     if (this.attempted === index || this.ready > index || unit?.gesture !== 'click' || !this.canStart(unit))
       return
-    if (this.focus() !== this.origin) return this.discardLookup()
     if (!sealed) {
       if (index && this.primed !== index) {
         this.primed = index
@@ -221,6 +241,18 @@ export class VoiceFlow {
     this.lookup = null
     this.inflight = found.controller
     return found
+  }
+
+  // The visible control changed before dispatch. Keep the spoken units and
+  // acknowledged prefix, discarding only the unexecuted proposal and reads.
+  discardProposal() {
+    this.discardLookup()
+    this.inflight?.abort()
+    this.inflight = null
+    this.issued = null
+    this.expected = null
+    this.planning = null
+    this.observation = null
   }
 
   cancel() {
@@ -269,11 +301,26 @@ export class VoiceFlow {
     this.previewClause(text)
     const edit = amendSpeech(text)
     if (edit.pending && !cancelled(text) && !vetoSpeech(text.split(correctionMarker)[1] || '')) {
-      if (this.issued || this.planning) return this.reject()
       const prior = splitSpeech(edit.base)
       if (!this.matches(prior)) return this.reject()
+      if (this.issued || this.planning) {
+        // A slow lookup for the first clause can overlap a repair to
+        // the last one. Keep the gate closed until final recognition
+        // confirms both the repair and the identical earlier action.
+        if (!this.config.fastDecision || !prior || this.index >= prior.length - 1)
+          return this.reject()
+        this.awaitRepair = true
+        this.hold = true
+      }
       this.freeze()
       this.stage('revising')
+      return
+    }
+    if (this.awaitRepair) {
+      // A partial "but[ton]" may temporarily make the suffix invalid.
+      // No input can resume before finalize validates the entire request.
+      if (cancelled(text) || !this.matches(edit.text.split(boundary).map(voiceUnit)))
+        return this.reject()
       return
     }
     text = edit.text
@@ -281,7 +328,9 @@ export class VoiceFlow {
     // decision until the next packet disambiguates it. A real restriction,
     // changed prefix or ambiguous endpoint must still cancel the request.
     if (this.started && / but$/i.test(text)) {
-      const preceding = splitSpeech(text.slice(0, -4))
+      // A correction can itself end in the partial word "but[ton]".
+      // Check the amended prefix before deciding that the goal changed.
+      const preceding = splitSpeech(amendSpeech(text.slice(0, -4)).text)
       if (preceding && this.matches(preceding)) {
         if (!this.issued && !this.planning) return this.freeze()
         this.hold = true
@@ -359,7 +408,7 @@ export class VoiceFlow {
   finalize(text) {
     if (this.closed) throw changed()
     const edit = amendSpeech(text)
-    if (edit.pending) throw changed()
+    if (edit.pending || (this.awaitRepair && !edit.revised)) throw changed()
     if (edit.revised) {
       this.stage('revising')
       text = edit.text
@@ -422,11 +471,11 @@ export class VoiceFlow {
     if (this.lookup) this.timing?.('clauseLead', this.lookup.start)
   }
 
-  // Final classification can freeze a step while its vision request
-  // finishes. Recheck the now-current unit after the verdict, in the
-  // same synchronous turn as issue(), before any approval is offered.
   async issueWhenReady(unit, actions, signal, controls) {
-    if (this.hold) await this.wait(signal, true)
+    // A lookup can finish after the ASR endpoint froze the prefix but
+    // before the final decision. Never turn this short hold into a failure
+    // or release an action for a clause that has subsequently changed.
+    if (this.hold || (!this.ended && this.index >= this.ready)) await this.wait(signal)
     signal.throwIfAborted()
     if (this.planning && this.origin !== this.focus()) throw changed()
     return this.issue(unit, actions, controls)

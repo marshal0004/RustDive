@@ -14,6 +14,7 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `SKYDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
+| `npm run benchmark:streaming` | Offline paired replay of a click with buffered and [streaming responses](streaming-planner.zh-CN.md). Measures review, approval prompt and dispatch with fixed simulated delays. |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
 | `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |
 | `SKYDIVE_TEST_WAV=/path/to/command.wav npm run test:desktop` | Add a simulated microphone after installing the voice pack. Use a mono WAV saying “Change the color to sunset” followed by at least two seconds of silence. |
@@ -185,7 +186,7 @@ For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both 
 
 The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and Open Skydive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
 
-**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both voice modes send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. The default matches the launch screen with prelocation off. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
+**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both typed and spoken tasks send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. Prelocation defaults to off. The benchmark keeps the historical same-planner comparison for `--brain dual` unless you specify `--decider`. Use `--decider valen`, `decisions` or `jev` to include a [decision provider](performance.md#decision-providers). Only source runs can use `proxy` and `jev-proxy`. Installed builds use `--decider jev` with a TypeSafe API key. The selected service also receives screenshots and transcripts. Put its credentials in the file named by `--env`. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
 
 ```sh
 mkdir -p out
@@ -202,8 +203,13 @@ browser_trial() {
 
 browser_trial --task todos --probe
 browser_trial --task todos --env .env --audio out/todos.wav --brain single --record out/single.mp4
-browser_trial --task todos --env .env --audio out/todos.wav --brain dual --record out/dual.mp4
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider planner --record out/dual.mp4
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider jev
+# Only in a source checkout with a configured internal decisions gateway
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider proxy
 ```
+
+For the [decision benchmark](performance.md#decision-benchmark), use the exact commands in [the trial data](benchmarks/dual-decision.json), 5.8 seconds of leading silence and 5 seconds of padding, identical WAVs across profiles, and no `--record`. Use `--task settings --sequence Appearance,Performance,System` with a matching WAV for the second task. Capture stdout as JSON. Compare `completed` across all attempts before comparing successful `taskMs` and `fromLastVoiceMs.click`. Check `decisionTargetCalls` and `visualReviewerCalls` for the actual review path.
 
 Use a new output filename for each recording or omit `--record`. The MP4 contains the entire test display and the same synthetic WAV. To check a [packaged Linux build](packaging.md#portable-linux) from the same revision, export `SKYDIVE_TEST_EXECUTABLE=/absolute/path/to/open-skydive-linux-x64/open-skydive` before running the voice trials. The benchmark still runs from the source checkout. The installed speech pack can also be selected via `SKYDIVE_ASR_DIR`.
 
@@ -211,4 +217,30 @@ Use a new output filename for each recording or omit `--record`. The MP4 contain
 - **Chromium settings** uses `--task settings` and a WAV saying “Click Appearance then click Performance then click Languages”. The verifier checks the selected sidebar link and URL. This task only navigates within the temporary profile.
 - Use `--sequence Active,Completed` with matching speech to run a shorter task. The browser supplies no target coordinates to the app. Each simulated approval requires an in-order click proposal inside the current visible link. Open Skydive then sends real X11 input.
 
-Require a zero exit code and `completed: true` for a voice trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.
+Require a zero exit code and `completed: true` for each trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.
+
+### Streaming navigation, disturbances and spoken corrections
+
+Use the same isolated display and source checkout as above. See the [trial log](benchmarks/streaming-navigation.json) and [measurements in Chinese](streaming-planner.zh-CN.md). In these examples the source-only internal decision adapter is selected. For a public build use `--decider jev` with TypeSafe credentials. Expect different timing from a different endpoint.
+
+```sh
+export TODO_SITE=/absolute/path/to/todomvc
+navigation_trial() {
+  browser_trial --env .env --brain dual --decider proxy "$@"
+}
+
+navigation_trial --typed --task todos --site "$TODO_SITE"
+navigation_trial --typed --task settings --sequence Appearance,Performance,System
+for disturbance in clock refresh dialog
+do
+  navigation_trial --typed --task todos --site "$TODO_SITE" --sequence Active --disturbance "$disturbance"
+done
+
+ffmpeg -f lavfi -i "flite=text='Click on the Active button then click on the All button actually click on the Completed button instead':voice=rms" \
+  -af 'adelay=5800:all=1,apad=pad_dur=5' -ar 16000 -ac 1 out/correction.wav
+navigation_trial --task todos --site "$TODO_SITE" --sequence Active,Completed --audio out/correction.wav
+```
+
+Typed trials submit the selected sequence through the app without opening the microphone. They use the same desktop profile and still require the speech pack. Omit `--audio`, `--prelocate` and `--record`. Only the local TodoMVC snapshot supports disturbances. The clock ticks at the edge of the viewport. Refresh reloads and shifts the list during planning. The dialog covers the target during review and is removed once cancellation is observed. The original approval must remain unused.
+
+Use `firstClickMs` from submission or speech onset, `steps[].sincePreviousClickMs` between trusted clicks, and `taskMs` through browser verification. The subsequent app result is separate. Subtract `fromLastVoiceMs.firstVoice` from `fromLastVoiceMs.result` for speech, or read `fromSubmitMs.result` directly for text. `interruptionMs` measures time since the injected change including any reload. `timings.planInterrupted` is measured from the start of each cancelled plan. Compare `streamFirstAction` with `planComplete` only for matching, uninterrupted generations.

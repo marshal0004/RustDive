@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SpeechTurns } from '../desktop/duplex.mjs'
-import { VoiceFlow, amendSpeech, splitSpeech, supportsFlow, voiceUnit } from '../desktop/voice-flow.mjs'
+import {
+  literalClicks,
+  VoiceFlow,
+  amendSpeech,
+  splitSpeech,
+  supportsFlow,
+  voiceUnit,
+} from '../desktop/voice-flow.mjs'
 
 const deepseek = { incremental: true, speed: 'fast', mode: 'vision', modelSlot: 'deepseek' }
 const dual = { ...deepseek, brain: 'dual' }
@@ -453,5 +460,137 @@ test('a partial word during approval blocks dispatch until disambiguated or canc
     flow.update(two + ' but' + suffix)
     if (suffix === 'ton') await release
     else await assert.rejects(release, /更改/)
+  }
+})
+
+test('a stale visual proposal only retires the pending clause of a spoken sequence', async (t) => {
+  const { flow } = setup(t, { ...dual, desktop: true })
+  flow.finish(two)
+  flow.issue(flow.units[0], [click()])
+  flow.acknowledge(click())
+  const second = flow.units[1]
+  flow.issue(second, [click()])
+  const inflight = (flow.inflight = new AbortController())
+  flow.discardProposal()
+  assert(inflight.signal.aborted)
+  assert.equal(flow.index, 1)
+  assert.deepEqual(flow.completed, [flow.units[0]])
+  assert(!flow.closed)
+  await flow.wait(signal())
+  const fresh = { ...click(), x: 810 }
+  assert.equal(flow.issue(second, [fresh])[0].x, 810)
+  flow.acknowledge(fresh)
+  assert.deepEqual(flow.completed, flow.units)
+})
+
+test('literal navigation is limited to complete, low-risk explicit click clauses', () => {
+  const config = { ...dual, desktop: true, fastDecision: true }
+  const steps = (goal, overrides) => literalClicks({ goal, config, history: [], ...overrides })
+  const request = 'Click Reports then click Details'
+  assert.deepEqual(
+    steps(request).map((u) => u.label),
+    ['Reports', 'Details'],
+  )
+  assert.equal(steps('点击日落')[0].label, '日落')
+  for (const goal of [
+    'Click Pay',
+    'Click Reset',
+    'Click Password',
+    'Click Agree',
+    '点击永久销毁',
+    'Click Discard',
+    'Click Empty trash',
+    'Click Reports if visible',
+    'Click Reports then type a memo',
+    'Click Reports then scroll down',
+    'Click Reports actually click Inbox',
+    { originalRequest: request, revisions: ['Open Settings'] },
+  ])
+    assert.equal(steps(goal), undefined)
+  for (const overrides of [
+    { voice: true },
+    { flow: {} },
+    { history: [{ name: 'type' }] },
+    ...[
+      { guide: true },
+      { quick: false },
+      { fastDecision: false },
+      { modelSlot: 'chat' },
+      { instructions: 'custom' },
+    ].map((change) => ({ config: { ...config, ...change } })),
+  ])
+    assert.equal(steps(request, overrides), undefined)
+})
+
+test('an in-flight location waits for the end-of-speech verdict and cannot outlive its clause', async (t) => {
+  const { flow, tick } = setup(t, { ...dual, desktop: true, fastDecision: true })
+  flow.update(two)
+  tick()
+  await flow.wait(signal())
+  const first = flow.units[0]
+  flow.freeze()
+  flow.hold = true
+  const pending = flow.issueWhenReady(first, [click()], signal())
+  assert(!flow.issued)
+  flow.finish(two)
+  assert.equal((await pending)[0].name, 'click')
+  flow.acknowledge(click())
+  await assert.rejects(flow.issueWhenReady(first, [click()], signal()), /更改/)
+})
+
+test('a repaired label ending in a partial "but" waits for "button" without losing the delivered prefix', async (t) => {
+  const { flow, tick, log } = setup(t, { ...dual, desktop: true, fastDecision: true, continuous: true })
+  const base = 'Click on the active button, then click on the all button'
+  flow.update(base)
+  tick()
+  await flow.wait(signal())
+  flow.issue(flow.units[0], [click()])
+  flow.acknowledge(click())
+  const following = flow.wait(signal())
+  const correction = base + ' actually click on the completed'
+  for (const text of [
+    base + ' actually',
+    correction,
+    correction + ' but',
+    correction + ' button',
+    correction + ' button inste',
+    correction + ' button instead',
+  ]) {
+    flow.update(text)
+    tick()
+    assert(!flow.closed)
+    assert(flow.ready <= 1)
+  }
+  flow.finish(correction + ' button instead')
+  await following
+  assert.equal(log.stops, 0)
+  assert.deepEqual(
+    flow.completed.map((u) => u.label),
+    ['active'],
+  )
+  assert.equal(flow.units[flow.index].label, 'completed')
+})
+
+test('a slow earlier proposal waits for a final correction to the unissued suffix', async (t) => {
+  const { createFlow, tick } = setup(t, { ...dual, desktop: true, fastDecision: true, continuous: true })
+  for (const final of [two + ' actually click Favorite', two, two + ' actually', 'Click Sky then click Favorite']) {
+    const flow = createFlow()
+    flow.update(two)
+    tick()
+    await flow.wait(signal())
+    flow.issue(flow.units[0], [click()])
+    flow.update(two + ' actually')
+    assert.ok(flow.hold)
+    const pending = flow.wait(signal(), true)
+    flow.update(two + ' actually click Favorite but')
+    assert.ok(!flow.closed)
+    flow.update(two + ' actually click Favorite')
+    assert.ok(flow.hold)
+    flow.finish(final)
+    if (final.includes('actually click Favorite')) {
+      await pending
+      assert.equal(flow.units[1].target, 'star')
+      assert.equal(flow.issued.target, 'dusk')
+    } else await assert.rejects(pending, /已更改/)
   }
 })

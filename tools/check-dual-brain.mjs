@@ -40,6 +40,8 @@ function imageReply(req, body) {
   const frame = createHash('sha256').update(image.image_url.url).digest('hex')
   const reviewing = currentRequest === 'Mark Sunset'
   const stage = reviewing ? 'review' : completedActions.length ? 'result' : 'plan'
+  if (stage === 'plan') assert.equal(body.stream, true)
+  if (stage === 'review') assert.equal(body.stream, undefined)
   calls.push({ scenario, provider: 'image', stage })
   let action
   if (reviewing) {
@@ -70,6 +72,23 @@ const server = createServer(async (req, res) => {
     if (req.url === '/image/v1/chat/completions') {
       const reply = imageReply(req, body)
       if (scenario === 'double' && calls.at(-1).stage === 'result') await sleep(180)
+      if (body.stream && calls.at(-1).stage === 'plan') {
+        // Keep the envelope open until the other brain has started. This
+        // proves the actual Electron planner consumes SSE incrementally.
+        const event = (content, finish_reason = null) =>
+          'data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason }] }) + '\n\n'
+        const text = reply.choices[0].message.content
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.write(event(text.slice(0, -2)))
+        if (scenario === 'double') {
+          const check = nativeDecider === 'valen' ? 'risk' : 'review'
+          for (let i = 0; i < 250 && !calls.some(c => c.scenario === 'double' && c.stage === check); i++)
+            await sleep(10)
+          assert(calls.some(c => c.scenario === 'double' && c.stage === check), 'review did not overlap generation')
+        }
+        res.end(event(']}', 'stop') + 'data: [DONE]\n\n')
+        return
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
       return
     }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
+import { planChatVision } from '../desktop/chat-vision.mjs'
 import { Activity } from '../src/activity.mjs'
 
 const config = { deepseekKey: 'key-must-stay-private' }
@@ -244,4 +245,83 @@ test('one-step, reviewer, tag, slow and non-subscribed routes keep ordinary JSON
     }),
   )
   assert.equal(calls, 0)
+})
+
+test('compatible chat accepts SSE, plain JSON or one explicit unsupported-parameter retry', async () => {
+  for (const mode of ['sse', 'ignore', 'reject', 'refusal']) {
+    const calls = [],
+      candidates = []
+    const result = planChatVision(
+      { chatUrl: 'http://localhost/v1/chat/completions', model: 'test' },
+      { ...task, onStreamAction: (a) => candidates.push(a) },
+      image,
+      new AbortController().signal,
+      async (_, init) => {
+        calls.push(JSON.parse(init.body).stream)
+        if (mode === 'reject' && calls.length === 1)
+          return Response.json({ error: { param: 'stream', code: 'unsupported_parameter' } }, { status: 422 })
+        if (mode === 'refusal')
+          return sse(
+            event(first) +
+              'data: {"choices":[{"delta":{"refusal":"declined"}}]}\n\n' +
+              event(']}', 'stop') +
+              done,
+          )
+        return mode === 'sse' ? sse(event(body, 'stop') + done) : json()
+      },
+    )
+    if (mode === 'refusal') await assert.rejects(result)
+    else assert.deepEqual(await result, [click])
+    assert.deepEqual(calls, mode === 'reject' ? [true, undefined] : [true])
+    assert.deepEqual(candidates, mode === 'reject' || mode === 'ignore' ? [] : [click])
+  }
+})
+
+test('a closed numbered choice streams only a point from the current frame, with no extra fields', async () => {
+  const tagged = { streamTag: true, landmarks: [click], unit: true, label: 'Reports' }
+  const seen = []
+  const source = live()
+  const result = run(
+    (_url, opts) => {
+      assert.equal(JSON.parse(opts.body).stream, true)
+      return source.response
+    },
+    { ...tagged, onStreamAction: (a, i) => seen.push([a, i]) },
+  )
+  source.push(event('{"id":'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(seen, [])
+  source.push(event('1}'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(seen, [[click, 0]])
+  source.push(event('', 'stop') + done)
+  assert.deepEqual(await result, [click])
+  for (const payload of ['{"id":0}', '{"id":2}', '{"id":1,"x":1}', '{"id":1,"id":1}', '[{"id":1}]']) {
+    const candidates = []
+    await assert.rejects(
+      run(() => sse(event(payload, 'stop') + done), {
+        ...tagged,
+        onStreamAction: (a) => candidates.push(a),
+      }),
+    )
+    assert.deepEqual(candidates, [])
+  }
+  await assert.rejects(run(() => sse(event('{"id":1}') + event('{"id":1}', 'stop') + done), tagged))
+  await assert.rejects(run(() => sse(event('{"id":1}')), tagged))
+})
+
+test('buffered numbered replies reject duplicate keys, fractional IDs and refusals', async () => {
+  const tagged = { streamTag: true, landmarks: [click], unit: true, label: 'Reports' }
+  for (const payload of ['{"id":1,"id":1}', '{"id":1.0}', '{"id":1e0}', '{"id":1,"action":"click"}']) {
+    await assert.rejects(run(() => json(payload), tagged))
+  }
+  await assert.rejects(
+    run(
+      () =>
+        Response.json({
+          choices: [{ finish_reason: 'stop', message: { content: '{"id":1}', refusal: 'declined' } }],
+        }),
+      tagged,
+    ),
+  )
 })

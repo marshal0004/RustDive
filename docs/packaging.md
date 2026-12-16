@@ -65,6 +65,8 @@ To transfer a model offline, pass the path of the original `.tar.bz2` archive as
 
 Use a clean checkout, Node.js 22.12 or newer, npm with optional dependencies enabled, and a temporary filesystem that permits execution. From the project root, run `npm ci` and `npm test`. For each installer, place the matching [official Electron 45.7.0 ZIP](https://github.com/electron/electron/releases/tag/v45.7.0) in the checkout or pass an absolute path. Leave the ZIP compressed.
 
+The public package excludes `tools/internal-decisions.mjs`, test profiles and project `.env` files. To use Jev with the current source build of the app, start it with `SKYDIVE_DUAL_DECIDER=jev` and a personal `TYPESAFE_API_KEY` or `JEV_API_KEY`. Use `SKYDIVE_GOAL_DECIDER=jev` separately for OCR verification. Both use [TypeSafe System One](https://docs.typesafe.ai/introduction/quickstart) directly. The installed app never uses the planner's proxy token for Jev. Do not embed a key in a package.
+
 The [installer script](../tools/build-installers.mjs) checks host tools, application files, native dependency versions and the ZIP digest pinned by the installed Electron package. Append `--check` after the ZIP to run these checks alone. Completed packages and matching SHA-256 files appear under `out/`.
 
 ### Apple silicon Mac

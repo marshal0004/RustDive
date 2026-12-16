@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { SpeechTurns } from '../desktop/duplex.mjs'
-import { createDecider, decisionQuestion, decisionReviewer, routeSpeech, verdict } from '../desktop/dual-brain.mjs'
+import { confirmListSelection, createDecider, decisionQuestion, decisionReviewer, routeSpeech, verdict } from '../desktop/dual-brain.mjs'
 import { Session, defaults } from '../src/session.mjs'
 
 const { signal } = new AbortController()
@@ -200,4 +200,47 @@ test('a new utterance during pointer travel blocks mouse-down on the old approva
   assert.equal(moved, true)
   assert.equal(pressed, false)
   assert.equal(session.state.phase, 'error')
+})
+
+test('a subtle filter update requires a fresh, high-confidence selection verdict', async () => {
+  const options = { action: click, label: 'Assigned', frame: 'latest', signal }
+  for (const [choice, probability, expected] of [
+    ['bottom', 0.98, true],
+    ['bottom', 0.78, false],
+    ['bottom', 0.8395, false],
+    ['top', 0.99, false],
+    ['unknown', 0.99, false],
+  ]) {
+    const decide = async ({ questions, input, image }) => {
+      assert.equal(questions.length, 1)
+      assert.equal(questions[0].name, 'selection')
+      assert.deepEqual(input, { target_label: 'Assigned' })
+      assert.equal(image, 'latest')
+      return [answer('selection', choice, probability)]
+    }
+    assert.equal(await confirmListSelection(decide, options), expected)
+  }
+  const shouldSkip = () => assert.fail('missing label, frame or click')
+  for (const problem of [{ label: '' }, { frame: null }, { action: { name: 'type' } }])
+    assert(!await confirmListSelection(shouldSkip, { ...options, ...problem }))
+  const cancelled = new AbortController()
+  await assert.rejects(confirmListSelection(async () => {
+    cancelled.abort()
+    return [answer('selection', 'bottom')]
+  }, { ...options, signal: cancelled.signal }), { name: 'AbortError' })
+})
+
+test('typed tag review vetoes repeated OCR labels and non-unique adjacent coordinates', async () => {
+  const decide = async () => [{
+    name: 'target_bbox', type: 'bbox', confidence: 0.75,
+    bbox: [0.21, 0.38, 0.29, 0.42], point: [0.25, 0.4],
+  }]
+  const review = (labels, landmarks) => decisionReviewer(decide, {
+    goal: 'Click Details', streamTag: true, label: 'Details', landmarks,
+    tagLabels: Promise.resolve(labels),
+  }, 'frame', null, () => assert.fail('no fallback on ambiguity'))
+  const repeated = [{ text: 'Details' }, { text: ' details ' }]
+  await assert.rejects(review(repeated, [click])(click, signal), /多个/)
+  await assert.rejects(review([], [click, { x: 265, y: 400 }])(click, signal), /不一致/)
+  await review([{ text: 'Details' }], [click])(click, signal)
 })

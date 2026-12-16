@@ -1,144 +1,167 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { withActionFeedback } from '../desktop/action-stream.mjs'
+import { setImmediate as flush, setTimeout as delay } from 'node:timers/promises'
 import { Session, defaults } from '../src/session.mjs'
 
 const click = { name: 'click', x: 362, y: 167 }
-const flush = () => new Promise((resolve) => setImmediate(resolve))
+const done = { name: 'done', text: 'ok' }
+const shapes = [
+  { name: 'mark', x: 10, y: 22, label: 'Unconfirmed label' },
+  { name: 'arrow', x: 12, y: 45, x2: 89, y2: 100, label: 'Second' },
+  { name: 'draw', points: [[12, 45], [89, 100]], label: 'Third' },
+]
+const bounded = { timeout: 3000 }
+
+// Independently drive complete candidate objects, the response terminator,
+// the desktop watcher and the human review for each observed frame.
+function start({ guide = false, veto = false } = {}) {
+  const streams = [], checks = [], reviews = [], performed = [], previews = [], events = []
+  let focus = 'original'
+  const session = new Session({
+    focusToken: () => focus,
+    watchPlanning({ invalidate }) {
+      streams.at(-1).invalidate = invalidate
+      return { check() {}, stop() {} }
+    },
+    plan(task, signal) {
+      task.observe({ hash: task.rounds })
+      if (task.history.length) return [done]
+      const tail = Promise.withResolvers()
+      const stream = { tail }
+      streams.push(stream)
+      task.watchFrame('frame-' + task.rounds, true)
+      task.setReviewer(async (a, active) => {
+        checks.push({ x: a.x, signal: active })
+        if (veto) throw Error('wrong target')
+      })
+      return task.streamActions((notify, generation) => {
+        Object.assign(stream, { notify, generation })
+        return tail.promise
+      }, signal)
+    },
+    previewAnnotation(a) {
+      previews.push({ ...a })
+      events.push('preview')
+    },
+    clearPreview() {
+      events.push('clear')
+    },
+    perform(a) {
+      performed.push(a)
+      events.push('perform')
+    },
+  }, (state) => {
+    if (state.phase === 'review') reviews.push(state.id)
+  })
+  session.config = {
+    ...defaults, mode: 'vision', brain: 'dual', desktop: true, speed: 'fast', quick: false, countdown: false, guide,
+  }
+  const run = session.submit('Find the requested panel')
+  return {
+    session, run, streams, checks, reviews, performed, previews, events,
+    moveFocus() {
+      focus = 'other'
+      streams.at(-1).invalidate('focus')
+    },
+  }
+}
 
 for (const mode of ['approved', 'veto', 'truncated', 'takeover']) {
-  test('a streamed candidate overlaps target verification but cannot authorize input: ' + mode, async () => {
-    const tail = Promise.withResolvers()
-    const log = []
-    let streamSignal
-    const session = new Session(
-      {
-        focusToken: () => 1,
-        plan(task, signal) {
-          task.observe({ hash: task.rounds })
-          if (task.rounds > 1) return [{ name: 'done', text: 'ok' }]
-          const verify = async (_a, s) => {
-            streamSignal = s
-            log.push('verify')
-            if (mode === 'veto') throw Error('wrong target')
-          }
-          task.setReviewer(verify)
-          task.streamReviewer = verify
-          return withActionFeedback(
-            async (view) => {
-              view.onStreamAction(click, 0)
-              await tail.promise
-              if (mode === 'truncated') throw Error('truncated')
-              return [click]
-            },
-            (run) => run(task, 'image', signal),
-            signal,
-            { current: () => true, paint: (a) => log.push(a.name) },
-          )
-        },
-        perform() {
-          log.push('dispatch')
-        },
-      },
-      (state) => {
-        if (state.phase === 'review') {
-          log.push('review')
-          queueMicrotask(() => session.review(state.id, true))
-        }
-      },
-    )
-    Object.assign(session.config, { mode: 'vision', brain: 'dual', desktop: true, quick: false })
-    const running = session.submit('look up this panel')
+  test('an early review cannot release an unconfirmed streamed click: ' + mode, bounded, async () => {
+    const fx = start({ veto: mode === 'veto' })
+    const stream = fx.streams[0]
+    stream.notify(click, 0)
     await flush()
-    assert.deepEqual(log, ['mark', 'verify'])
-    assert.equal(session.approval, null)
-    if (mode === 'takeover') session.takeOver()
-    tail.resolve()
-    await running
-    assert.equal(log.filter((v) => v === 'verify').length, 1)
-    assert.equal(log.filter((v) => v === 'clearPreview').length, 1)
-    assert.equal(log.includes('review'), mode === 'approved' || mode === 'veto')
-    assert.equal(log.includes('dispatch'), mode === 'approved')
-    if (mode === 'takeover' || mode === 'truncated') assert.ok(streamSignal.aborted)
+    assert.equal(fx.checks.length, 1)
+    assert.equal(fx.reviews.length, 1)
+    fx.session.review(fx.reviews[0], true)
+    await flush()
+    assert.deepEqual(fx.performed, [])
+    if (mode === 'takeover') fx.session.takeOver()
+    if (mode === 'truncated') stream.tail.reject(Error('truncated'))
+    else stream.tail.resolve([click])
+    await fx.run
+    assert.equal(fx.checks.length, 1)
+    assert.deepEqual(fx.performed, mode === 'approved' ? [click] : [])
+    assert.equal(fx.session.state.phase, mode === 'approved' ? 'done' : mode === 'takeover' ? 'paused' : 'error')
+    if (mode !== 'approved') assert.ok(fx.checks[0].signal.aborted && stream.generation.aborted)
   })
 }
 
-test('a retried plan retires the speculative check, and only the last matching frame can bind', async () => {
-  const signal = new AbortController().signal
-  const checks = [],
-    previews = []
-  let bound
-  const task = {
-    config: defaults,
-    streamReviewer: (a, s) => checks.push(s),
-    setReviewer: (fn) => (bound = fn),
-  }
-  const final = { ...click, x: 450 }
-  await withActionFeedback(
-    async (view, frame) => {
-      const a = frame === 'old' ? click : final
-      view.onStreamAction(a, 0)
-      return [a]
-    },
-    async (run) => {
-      await run(task, 'old', signal)
-      return run(task, 'new', signal)
-    },
-    signal,
-    { current: () => true, paint: (a) => previews.push(a.name) },
-  )
-  assert.deepEqual(previews, ['mark', 'clearPreview', 'mark', 'clearPreview'])
-  assert.deepEqual(
-    checks.map((x) => x.aborted),
-    [true, false],
-  )
-  await assert.rejects(bound(click, signal), /目标已变化/)
-  await bound(final, signal)
+test('only the replacement frame can bind a target check and its approval', bounded, async () => {
+  const fx = start()
+  const old = fx.streams[0]
+  old.notify(click, 0)
+  await flush()
+  old.invalidate('body')
+  await flush()
+  assert.ok(old.generation.aborted && fx.checks[0].signal.aborted)
+  const next = fx.streams[1]
+  const replacement = { ...click, x: 450 }
+  next.notify(replacement, 0)
+  await flush()
+  assert.deepEqual(fx.checks.map(c => c.x), [click.x, replacement.x])
+  assert.equal(fx.reviews.length, 2)
+  assert.notEqual(fx.reviews[0], fx.reviews[1])
+  old.tail.resolve([click])
+  next.tail.resolve([replacement])
+  fx.session.review(fx.reviews[0], true)
+  await flush()
+  assert.deepEqual(fx.performed, [])
+  assert.equal(fx.session.state.phase, 'review')
+  fx.session.review(fx.reviews[1], true)
+  await fx.run
+  assert.deepEqual(fx.performed, [replacement])
 })
 
-test('guide marks arrive in order and clear on an aborted stream; late callbacks cannot paint again', async () => {
-  const ctl = new AbortController()
-  const events = []
-  await assert.rejects(
-    withActionFeedback(
-      async (view) => {
-        view.onStreamAction({ name: 'mark', x: 10, y: 22, label: 'untrusted' }, 0)
-        view.onStreamAction({ name: 'arrow', x: 12, y: 45 }, 1)
-        ctl.abort()
-        view.onStreamAction({ name: 'mark', x: 25, y: 68 }, 2)
-        return []
-      },
-      (run) => run({ config: { guide: true } }, 'image', ctl.signal),
-      ctl.signal,
-      {
-        current: () => true,
-        paint: (a) => events.push(a),
-      },
-    ),
-    { name: 'AbortError' },
-  )
-  assert.deepEqual(
-    events.map((x) => x.name),
-    ['mark', 'arrow', 'clearPreview'],
-  )
-  assert.ok(events[0].preview && !events[0].label)
+test('focus loss before a candidate arrives prevents previews and approval', bounded, async () => {
+  const fx = start()
+  const stream = fx.streams[0]
+  fx.moveFocus()
+  await fx.run
+  assert.equal(fx.session.state.phase, 'paused')
+  assert.ok(stream.generation.aborted)
+  assert.throws(() => stream.notify(click, 0))
+  stream.tail.resolve([click])
+  await flush()
+  assert.deepEqual([...fx.previews, ...fx.reviews, ...fx.checks, ...fx.performed], [])
 })
 
-test('no early target display when the focused window has changed', async () => {
-  const ctl = new AbortController()
-  const events = []
-  const result = await withActionFeedback(
-    async (view) => {
-      view.onStreamAction(click, 0)
-      return [click]
-    },
-    (run) => run({ config: defaults }, 'image', ctl.signal),
-    ctl.signal,
-    {
-      current: () => false,
-      paint: (a) => events.push(a),
-    },
-  )
-  assert.deepEqual(events, [])
-  assert.deepEqual(result, [click])
-})
+for (const mode of ['complete', 'truncated', 'focus']) {
+  test('guide previews withhold model labels and commit only a complete stream: ' + mode, bounded, async () => {
+    const fx = start({ guide: true })
+    const stream = fx.streams[0]
+    for (const [i, shape] of shapes.entries()) {
+      stream.notify(shape, i)
+      // Session may apply a short visual settle delay between shapes.
+      for (let n = 0; n < 50 && fx.previews.length <= i; n++) await delay(10)
+      assert.equal(fx.previews[i]?.name, shape.name)
+      assert.equal(fx.previews[i].preview, true)
+      assert.equal(fx.previews[i].label, '')
+      assert.deepEqual(fx.performed, [])
+    }
+    if (mode === 'complete') {
+      stream.notify(done, shapes.length)
+      await flush()
+      assert.deepEqual(fx.performed, [])
+      stream.tail.resolve([...shapes, done])
+    } else if (mode === 'truncated') stream.tail.reject(Error('truncated'))
+    else {
+      fx.moveFocus()
+      assert.throws(() => stream.notify(done, shapes.length))
+      stream.tail.resolve([...shapes, done])
+    }
+    await fx.run
+    assert.equal(fx.previews.length, shapes.length)
+    assert.ok(fx.events.includes('clear'))
+    if (mode === 'complete') {
+      assert.equal(fx.session.state.phase, 'done')
+      assert.ok(fx.events.indexOf('clear') < fx.events.indexOf('perform'))
+      assert.deepEqual(fx.performed.map(a => [a.name, a.label]), shapes.map(a => [a.name, a.label]))
+      assert.ok(fx.performed.every(a => !a.preview))
+    } else {
+      assert.equal(fx.session.state.phase, mode === 'focus' ? 'paused' : 'error')
+      assert.deepEqual(fx.performed, [])
+    }
+  })
+}

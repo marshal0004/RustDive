@@ -66,27 +66,30 @@ export function observeAudio({ ipcMain, BrowserWindow }, url) {
 export async function injectAudio(wav) {
   const trace = (window.trace = { times: {}, reviews: [], dispatches: [], results: 0 })
   const at = (key) => (trace.times[key] ??= Date.now())
-  const ctx = new AudioContext({ sampleRate: 16000 })
-  const source = ctx.createBufferSource()
-  source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer)
-  if (source.buffer.duration > 30) throw Error()
-  source.onended = () => {
-    trace.audioEnded = true
-  }
-  const dest = ctx.createMediaStreamDestination()
-  source.connect(dest)
-  Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-    value: async (constraints) => {
-      if (!constraints.audio || constraints.video || trace.opened) throw Error()
-      trace.opened = true
-      return dest.stream
-    },
-  })
-  window.playFixture = async () => {
-    await ctx.resume()
-    trace.playing = true
-    trace.audioStart = Date.now() + 100
-    source.start(ctx.currentTime + 0.1)
+  if (wav) await installAudio(wav)
+  async function installAudio(wav) {
+    const ctx = new AudioContext({ sampleRate: 16000 })
+    const source = ctx.createBufferSource()
+    source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer)
+    if (source.buffer.duration > 30) throw Error()
+    source.onended = () => {
+      trace.audioEnded = true
+    }
+    const dest = ctx.createMediaStreamDestination()
+    source.connect(dest)
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async (constraints) => {
+        if (!constraints.audio || constraints.video || trace.opened) throw Error()
+        trace.opened = true
+        return dest.stream
+      },
+    })
+    window.playFixture = async () => {
+      await ctx.resume()
+      trace.playing = true
+      trace.audioStart = Date.now() + 100
+      source.start(ctx.currentTime + 0.1)
+    }
   }
   window.sky.listen((op, data) => {
     // Entering desktop mode first resets the session and emits a nonempty idle state.
@@ -116,11 +119,16 @@ export async function injectAudio(wav) {
       trace.reason = [
         '目标已变化',
         '未能确认目标变化',
+        '界面已变化',
+        '指令未确认',
+        '独立定位失败',
         '未观察到界面变化',
         '语音步骤尚未就绪',
         '屏幕帧已过期',
         '视觉核验未完成',
         '两次定位不一致',
+        '快脑定位与计划不一致',
+        '无法确认目标已完成',
         '已点击一次',
         '指令已更改',
         '无法确认目标窗口',
@@ -143,7 +151,7 @@ export async function readWave(audio, check) {
 
 export async function launchAgent(env, profile, report) {
   report.stage = 'configuration'
-  const childEnv = { ...voiceEnvironment(env, 'vision'), XDG_SESSION_TYPE: 'x11' }
+  const childEnv = { ...voiceEnvironment(env, 'vision', report.decider), XDG_SESSION_TYPE: 'x11' }
   const flags = [
     '--user-data-dir=' + profile,
     '--disable-gpu',

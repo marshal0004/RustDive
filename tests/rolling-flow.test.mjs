@@ -177,3 +177,45 @@ for (const mode of ['during check', 'during travel']) {
     assert.equal(session.state.phase, mode === 'during check' ? 'done' : 'error')
   })
 }
+
+test('an aborted post-click observation cannot start a later read', async (t) => {
+  const { flow, calls, input } = await first(t)
+  flow.acknowledge(click())
+  flow.observed(50, input.signal)
+  input.abort()
+  flow.update(two + ' then')
+  assert.equal(calls.length, 1)
+  flow.cancel()
+})
+
+test('a partial after a focus change retires an already prepared clause immediately', async (t) => {
+  const { flow, calls, input, move } = await first(t)
+  flow.acknowledge(click())
+  flow.observed(50, input.signal)
+  flow.update(two + ' then')
+  assert.equal(calls[1].signal.aborted, false)
+  move()
+  flow.update(three)
+  assert.equal(calls[1].signal.aborted, true)
+  assert.equal(flow.lookup, null)
+  flow.cancel()
+})
+
+test('a late classification cannot issue a prepared clause after a focus change', async (t) => {
+  const { flow, input, tick, move } = await first(t)
+  flow.acknowledge(click())
+  flow.observed(50, input.signal)
+  flow.update(three)
+  tick()
+  await flow.wait(input.signal)
+  const unit = flow.units[1]
+  assert.ok(flow.claim(unit, 'frame2'))
+  flow.freeze()
+  flow.hold = true
+  const issuing = flow.issueWhenReady(unit, [click()], input.signal)
+  move()
+  flow.finish(three)
+  await assert.rejects(issuing, /指令已更改/)
+  assert.equal(flow.issued, null)
+  flow.cancel()
+})

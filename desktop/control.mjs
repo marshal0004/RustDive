@@ -89,7 +89,7 @@ export class Control {
     }
   }
 
-  async perform(a, cfg, signal, assertFocus) {
+  async perform(a, cfg, signal, assertFocus, beforePress) {
     signal.throwIfAborted()
     this.assertDisplay()
     if (visibleOnly.has(a.name)) {
@@ -103,7 +103,7 @@ export class Control {
       if (this.panel.isFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
       assertFocus?.()
       if (a.name === 'key') this.driver.key(a.key)
-      else await this.driver.type(a.text, signal)
+      else await this.driver.type(a.text, signal, assertFocus)
       return
     }
     const guard = (p) => {
@@ -133,6 +133,12 @@ export class Control {
     }
     if (a.x != null) await move(a, false)
     if (a.name === 'move') return
+    if (a.name === 'click' && beforePress) {
+      await beforePress()
+      signal.throwIfAborted()
+      this.observe()
+      if (distance(toPoint(a, this.area), this.sample) > 3) throw Error('指针偏离目标，已停止')
+    }
     if (a[ocrTarget]) {
       // The preview was cleared before the pointer animation. Re-read after
       // hover and settling, then check for takeover during the OCR pass.

@@ -101,7 +101,7 @@ async function reviewing(assess) {
     transcript() {},
     classify: () => assess,
     takeover: () => session.takeOver(),
-    holdInput: () => session.holdVoiceInput(),
+    holdInput: (owner) => session.holdVoiceInput(owner),
     submit(text, route) {
       if (route === 'pause') return session.takeOver()
       if (route === 'stop') return session.stop()
@@ -129,6 +129,7 @@ test('five 10 ms packets block an approval before any transcript or network call
   assert.equal(reserve(turns, session), true)
   const hold = session.voiceHold
   assert.equal(hold.task, session.task)
+  assert.equal(hold.owner, undefined)
   assert.equal(turns.current, undefined)
   assert.equal(reserve(turns, session), false)
   approve()
@@ -382,4 +383,26 @@ test('speech evidence distinguishes a mic toggle from ongoing listening and limi
     assert.equal(current.speech.source, 'ambient')
     assert.doesNotMatch(JSON.stringify(current), /private|toggle-on|push_to_talk/)
   }
+})
+
+test('only the running clause can own its final speech hold', async () => {
+  const verdict = Promise.withResolvers()
+  const { turns, session, approve, run, clicks } = await reviewing(() => verdict.promise)
+  const turn = turns.begin()
+  turn.flow = {
+    started: true,
+    freeze() {},
+    finish() { this.ended = true },
+  }
+  const pending = turns.finish(turn, 'Click on Appearance then click on Performance')
+  assert.equal(session.voiceHold.owner, turn.flow)
+  approve()
+  await flush()
+  assert.deepEqual(clicks, [])
+  verdict.resolve('start')
+  await pending
+  assert.equal(turn.flow.ended, true)
+  assert.equal(session.voiceHold, null)
+  await run
+  assert.deepEqual(clicks, ['click'])
 })

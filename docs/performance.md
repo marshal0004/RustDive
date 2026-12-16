@@ -7,11 +7,30 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 1. **Audio.** The [worklet](../ui/audio-worklet.js) delivers 160 mono samples at 16 kHz per message, or 10 ms of audio. Recognition runs locally and can produce partial words while the microphone remains open. A packet interval gives no upper bound on inference or action latency.
 2. **Early planning.** The [incremental planner](../desktop/incremental.mjs) can send a stable transcript fragment with a current screenshot before the speaker stops. Each turn owns its own draft. A changed instruction, scene or foreground window can invalidate it. A discarded request may still incur charges. Microphone audio stays local.
 3. **Early execution.** A draft cannot click. The [step controller](../desktop/voice-flow.mjs) can release a clearly delimited prefix while the next instruction is being spoken. The final step waits for the recognizer's final result. Every desktop click needs manual approval in continuous mode.
-4. **Dual verification.** For a model-driven click, [Dual](../desktop/native-route.mjs) sends the current frame to the same model with the same credential, withholding the proposed point. For an explicit spoken click both requests can start in parallel. For a general task the second call starts alongside approval once there is a click proposal. Numbered targets require the same center. For continuous coordinates the second point must be within 24 horizontal and 18 vertical units of the proposal on 0–1000 axes. A 4.5-second timeout or an inconclusive result blocks the click. Two calls to the same model can agree on the wrong location. Local shortcuts bypass this model check and retain the desktop approval rules.
+4. **Dual verification.** The [decision model](../desktop/decision-provider.mjs) sees the unmarked frame without the planner's proposed point. For a named click it can locate the target in parallel with the planner. If a spoken step resolves to one local landmark, the model can also assess risk early. Reuse requires the same frame, empty control state, gesture and exact point. A disagreement blocks the click. An inconclusive location can trigger an independent read by the planner. The app checks the original target again after approval. Local shortcuts retain the desktop approval rules.
 5. **Takeover.** In decision mode, sustained voice activity can hold an old approval before the first transcript arrives. A new utterance transfers the hold to the classifier. A background verdict releases it. A missing verdict or stalled recognizer can pause work. The driver rechecks any target validated across a hold and blocks a mouse-down interrupted in flight. A correction cannot undo input already delivered.
 6. **Feedback.** The planner observes each interaction. A click and one field edit may stay together while the window remains unchanged. After input, observation starts immediately, with retries after 50 and 150 ms if needed. An unchanged screen blocks a new input or completion claim. An unrelated animation can still change the image digest.
 
-Set `SKYDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures the parallel check in Dual. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+Set `SKYDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+
+## Decision providers
+
+Choose one `SKYDIVE_DUAL_DECIDER` in [`.env`](../.env.example) and restart. The decision endpoint is bound at startup. Check the recipient in the launch screen before sharing a workspace. A decision service receives transcript text, task context and screenshots. Use HTTPS for remote traffic. The native vision planner and text-only OCR verifier have separate settings.
+
+| Value | Destination and model |
+| --- | --- |
+| `valen` (default) | Hosted Valen or `VALEN_API_URL`. Uses `VALEN_MODEL` (default `valen-4b` in Dual) and optional `VALEN_API_KEY`. |
+| `proxy` (source only) | The decisions route under `BASE_URL`. Requires `AUTH_TOKEN`. Uses `DECISION_MODEL` (default `valen-4b`). Jev model IDs use System One. |
+| `jev-proxy` (source only) | Internal `/v1/systemone` with `BASE_URL`, `AUTH_TOKEN` and `JEV_MODEL`. Requires a gateway with the named model enabled. |
+| `decisions` | Set `DECISION_BASE_URL` and `DECISION_MODEL`. Uses only the optional `DECISION_API_KEY`. |
+| `jev` | TypeSafe `/v1/systemone`, `TYPESAFE_API_KEY` or `JEV_API_KEY`, and `JEV_MODEL` (default `jev-latest`). [Image input](https://docs.typesafe.ai/images) and [Box](https://docs.typesafe.ai/primitives/box) are experimental. |
+| `planner` | The planner rereads the target without the proposed point. No separate decision model. |
+
+For both Dual and OCR, `jev` always uses the official TypeSafe endpoint. HTTP errors, missing API keys and timeouts never switch the request to a gateway. Installers exclude the development module and reject internal decision profiles. The planner's separate OpenAI-compatible configuration remains available.
+
+The non-Jev proxy and custom routes require `POST /v1/decisions` with named `choice` and `bbox` answers. A chat-only vLLM deployment needs a protocol adapter. To add another protocol, bind a `query({ text, image, questions }, signal, send)` function in [decision-provider.mjs](../desktop/decision-provider.mjs) and normalize answers like [the Jev adapter](../desktop/jev-decision.mjs). Keep the credential in the binding. Honor cancellation and return only observed probabilities and normalized coordinates. Missing or conflicting votes are inconclusive.
+
+For native plans after an executed action, the step effect and whole goal can share one request. A contradicted step vetoes completion even if the goal vote is positive. On a contradiction the app samples the screen once more. A changed frame gets its own review. Otherwise only a corrective action can proceed. The retry cannot start a second retry. An unresolved outcome stops without reporting success. Save tasks require fresh evidence. Local shortcuts and bounded spoken sequences have their own effect checks.
 
 Use `voiceToFirstPartial` and `voiceToHold` for latency from the first audible PCM packet. Audio activity is detected locally at 0.015 RMS for 50 ms, with 200 ms of quiet to rearm. These are detection thresholds. Noise can cause false holds, and ordinary continuation of the active utterance is handled by the semantic gate.
 
@@ -28,9 +47,9 @@ The desktop launch screen enables **Fast**, **Plan as you speak** and **Run each
 
 When a step has been clicked and the expected screen change is visible, the sampler can wake as the next label emerges. A connector can start a single read-only lookup for this step. The speech controller still requires the next verb and a stable prefix, or a final transcript. It checks the exact frame digest, clause, step, window and age before reuse. A stale request can cost an additional model call. Click approval and the fresh target check still apply. The last clause still waits for the speech endpoint.
 
-DeepSeek Fast supports [streamed action feedback](../desktop/action-stream.mjs) for general desktop plans. Complete objects can preview shapes or start an independent target check while later objects arrive. The original task is the only owner of the input driver. A truncated response, changed target or failed revalidation cannot authorize input. Short landmark IDs and independent reviewers keep their compact responses. If a provider explicitly rejects streaming before transmitting a response, the client can retry once with a regular JSON request. It never retries a partially delivered stream. Numbered events can be deduplicated. Unnumbered fragments cannot in general be reordered or deduplicated safely.
+DeepSeek Fast supports [streamed action feedback](../desktop/action-stream.mjs) for general desktop plans. Complete objects can preview shapes or start an independent target check while later objects arrive. The original task is the only owner of the input driver. A truncated response, changed target or failed revalidation cannot authorize input. Explicit typed clicks may stream a frame-local ID. Spoken steps and independent reviewers keep their compact responses. If a provider explicitly rejects streaming before transmitting a response, the client can retry once with a regular JSON request. It never retries a partially delivered stream. Numbered events can be deduplicated. Unnumbered fragments cannot in general be reordered or deduplicated safely.
 
-With timings enabled, `clauseLead` measures time from the start of a lookup to semantic release. `rollingStart` is relative to the ASR turn. Count `rollingMatch` to measure successful reuse after the first click. `firstStreamAction` measures the arrival of the first validated object from the start of a planning request. It is a preview metric, separate from click and verification.
+With timings enabled, `clauseLead` measures time from the start of a lookup to semantic release. `rollingStart` is relative to the ASR turn. Count `rollingMatch` to measure successful reuse after the first click. `streamFirstAction` (previously `firstStreamAction`) measures the arrival of the first validated object from the start of a planning request. It is a preview metric, separate from click and verification.
 
 #### Browser replay, 2026-12-16
 
@@ -55,7 +74,33 @@ A named click followed by a connector can start one read-only lookup before the 
 
 A prepared result is valid only for the original clause, foreground window and exact frame digest for up to 2.2 seconds. A mismatch discards the result and can incur another request. Approval still requires a fresh check at the target. A moving page or an incomplete spoken instruction can delay or prevent a click.
 
+### Decision benchmark
+
+[Trial data](benchmarks/dual-decision.json) · [Replay instructions](testing.md#voice-control-of-a-separate-chromium-browser)
+
+The Linux source build drove a separate Chrome 159 profile with native X11 clicks. Each trial used the same DeepSeek Flash planner, local streaming ASR and one of two synthetic English WAVs. Tasks were TodoMVC (Active → Completed → All) and Settings (Appearance → Performance → System). Prelocation was off. The script approved only the next expected target. It verified the trusted event and resulting browser state after each click.
+
+The table counts every attempt in each comparison block. Timings are in milliseconds for successful trials only. First click and task time start at the first audible packet. Task time ends when the browser verifies the third action. The last column counts all model requests in a successful trial, including speculative work, as a median.
+
+| Configuration | Completed | Verified clicks | First click p50 | Task p50 | Task p95 | Requests p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original Dual with internal Valen 4B | 1/6 | 3/18 | 5,078 | 7,377 | — | 21 |
+| Original Dual with planner review | 5/6 | 16/18 | 3,057 | 6,280 | 7,172 | 6 |
+| Intermediate Dual before early risk assessment | 6/6 | 18/18 | 3,382.5 | 6,453 | 6,623 | 15 |
+| Updated Dual with internal Valen 4B | 10/10 | 30/30 | 2,906.5 | 5,891.5 | 7,314 | 15 |
+| Updated Single | 9/10 | 28/30 | 3,230 | 6,002 | 7,864 | 3 |
+
+The original scheduler used `305c21d` with benchmark routing and counters. Its one completed Valen run cannot establish a baseline latency distribution. In the first three trials per task, both intermediate and updated Dual completed 6/6, with median times of 6,453 and 5,804 ms. Earlier risk assessment overlapped planning. Network load and other changes also varied. In the four extra pairs, run sequentially with alternating order, each mode won twice. The observed 110.5 ms advantage across all successful Single and updated Dual runs is too small to establish a consistent speed advantage. Short sample sizes make nearest-rank p95 the slowest run in each group.
+
+Updated Dual consumed early risk checks for all 30 clicks, with no planner location fallback and no logged decision errors or timeouts. The first click preceded the end of speech in 9/10 trials. Decision call p50 / p95 was 99 / 172 ms for speech routing, 228.5 / 266 ms for target localization and 225.5 / 315 ms for risk. A separate set of ten text-only probes to the same internal llm-proxy had a 107.5 ms median. HTTP success alone says nothing about routing accuracy.
+
+These numbers exclude speech worker startup (updated Dual median 4,369.5 ms) and human response time. Trials 1–3 used blocks with possible overlap on independent displays. The proxy speaks HTTP on the test network. Only synthetic inputs and disposable pages were used. No live Jev timings are available because the endpoint returned HTTP 451 from this host. The benchmarks do not cover arbitrary apps, spontaneous speech, or API pricing.
+
+After adding a single fresh observation on conflicting outcomes, two additional Dual checks passed in 6,313 ms (TodoMVC) and 8,022 ms (Settings). These are separate from the comparison above. Including both gives 12/12 and a median of 5,989 ms across the updated Dual runs. In the slowest run 4,282 ms elapsed between the first verified click and the second proposal, including the rest of the utterance. No decision call exceeded 267 ms on that run. Faster decision inference alone cannot remove all of that delay.
+
 ### Browser measurements
+
+#### Packaged app with same-planner review
 
 The [twelve packaged-app trials](benchmarks/native-browser.json) used the Linux x64 application extracted from a .deb, native X11 input, Chrome for Testing 159 and DeepSeek Flash. Each task used one synthetic English utterance repeated three times per mode. The app received the same audio through its 16 kHz worklet. Advance localization was off. The [browser harness](testing.md) automatically confirmed only proposals that matched the next visible control. It measured trusted clicks and verified the resulting URL, selection and, for TodoMVC, list contents.
 

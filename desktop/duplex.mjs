@@ -233,7 +233,7 @@ export class SpeechTurns {
     if (turn.assess) {
       turn.flow?.freeze()
       if (turn.flow?.started) turn.flow.hold = true
-      turn.release ??= this.holdInput?.()
+      turn.release ??= this.holdInput?.(turn.flow?.started ? turn.flow : undefined)
       this.watch(turn)
       return this.check(turn, text, true)
     }
