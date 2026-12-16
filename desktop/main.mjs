@@ -26,7 +26,7 @@ import { Control } from './control.mjs'
 import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
-import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
+import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
 import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
@@ -36,8 +36,6 @@ import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
-const screenshotSize = (frame) => electron.nativeImage.createFromDataURL(frame).getSize()
-const nativePlanner = (slot, provider) => createNativePlanner(slot, provider, screenshotSize)
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
 const development = await developmentDecisions(base, app.isPackaged)
@@ -1472,9 +1470,7 @@ app.whenReady().then(async () => {
   })
   app.on('activate', () => win.show())
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
-    screen.on(event, (_event, _display, metrics) => {
-      // The menu bar and Dock can change the work area without changing capture coordinates.
-      if (metrics?.length === 1 && metrics[0] === 'workArea') return
+    screen.on(event, () => {
       selecting?.destroy()
       if (control) closeSession()
     })
