@@ -1470,7 +1470,9 @@ app.whenReady().then(async () => {
   })
   app.on('activate', () => win.show())
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
-    screen.on(event, () => {
+    screen.on(event, (_event, _display, metrics) => {
+      // The menu bar and Dock can change the work area without changing capture coordinates.
+      if (metrics?.length === 1 && metrics[0] === 'workArea') return
       selecting?.destroy()
       if (control) closeSession()
     })
