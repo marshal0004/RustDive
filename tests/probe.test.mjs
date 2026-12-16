@@ -124,6 +124,15 @@ test('chat probe accepts end_turn, keyless local Ollama, and cancels oversized s
     'text',
   )
 
+  // A native DeepSeek vision response needs stop, even if a chat adapter accepts end_turn.
+  assert.equal(
+    await probeConnection(
+      { provider: 'deepseek', token: draft.token },
+      { send: async () => Response.json(openrouterReply) },
+    ),
+    'invalid',
+  )
+
   let authHeader = 'unset'
   let targetUrl = ''
   assert.equal(

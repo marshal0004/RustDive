@@ -161,6 +161,10 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
   assert.equal(badImgPath.result.isError, true)
   assert.match(badImgPath.result.content[0].text, /non-empty string/)
 
+  // An explicit invalid input must never silently fall back to a desktop capture.
+  for (const input of [{ image_path: '' }, { image_url: '' }, { image_path: null }])
+    await assert.rejects(server.runTool('skydive_observe', input), /non-empty string|base64/)
+
   const bothActArgs = await server.handleMessage({
     jsonrpc: '2.0',
     id: 65,
@@ -369,6 +373,14 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
       assert.equal(badBody.status, 400)
       assert.match((await badBody.json()).error, /JSON object/)
     }
+
+    const ambiguous = await fetch(`${base}/v1/act`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ actions: [{ name: 'scroll', dy: 20 }], command: 'scroll down' }),
+    })
+    assert.equal(ambiguous.status, 400)
+    assert.deepEqual(submitted, [])
 
     const client = createBridgeClient({ url: base, token })
     const server = createMcpServer({

@@ -196,6 +196,9 @@ test('text planner accepts end_turn, cancels failed streams, and rejects empty p
 test('OCR TSV parser ignores malformed rows with non-finite or negative coordinates', () => {
   const malformed =
     sample +
-    '\n5\t1\t4\t1\t2\t1\tbad\t10\t20\t12\t95\tIgnored\n5\t1\t4\t1\t3\t1\t-5\t10\t20\t12\t95\tNegative'
+    '\n5\t1\t4\t1\t2\t1\tbad\t10\t20\t12\t95\tIgnored\n5\t1\t4\t1\t3\t1\t-5\t10\t20\t12\t95\tNegative' +
+    '\n5\t1\t4\t1\t3\t1\t10\t10\tNaN\t12\t95\tBadWidth' +
+    '\n5\t1\t4\t1\t3\t1\t10\t10\t20\t12\tNaN\tUnknownConfidence'
+  assert.throws(() => readBoxes(sample.replace('800', 'Infinity')), /image dimensions/)
   assert.deepEqual(readBoxes(malformed), [{ text: 'Save note', x: 259, y: 658, width: 99, height: 23 }])
 })

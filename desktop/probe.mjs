@@ -97,7 +97,9 @@ async function checkText(config, signal, send) {
   const completed = anthropic
     ? Array.isArray(result?.content) && result.content.some((b) => b?.type === 'text' && nonempty(b.text))
     : chat
-      ? (['stop', 'end_turn'].includes(choice?.finish_reason) || (chatApi && !choice?.finish_reason)) &&
+      ? (choice?.finish_reason === 'stop' ||
+          (!deepseek && choice?.finish_reason === 'end_turn') ||
+          (chatApi && !choice?.finish_reason)) &&
         nonempty(chatText)
       : result?.status === 'completed' &&
         Array.isArray(result.output) &&

@@ -448,6 +448,17 @@ test('numeric zero focus tokens remain valid for incremental planning', async (t
   assert.equal(marks[0].name, 'mark')
 })
 
+test('invalid focus tokens never start a speculative read', async (t) => {
+  let focus
+  const { draft, stages, calls, tick } = setup(t, { focus: () => focus })
+  for (focus of [false, null, undefined, '', '  ', NaN, Infinity, {}]) {
+    draft.partial('Click Save')
+    await tick()
+  }
+  assert.deepEqual(stages, [])
+  assert.deepEqual(calls, [])
+})
+
 test('failed previews do not emit spurious clearPreview on discard', async (t) => {
   const events = []
   const { draft, calls, tick } = setup(t, {

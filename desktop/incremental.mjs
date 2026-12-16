@@ -110,7 +110,7 @@ export class IncrementalPlan {
     if (this.job?.intent.key === intent.key) return
     this.discard()
     const focus = this.foreground()
-    if (focus == null || focus === '') return
+    if (!Number.isFinite(focus) && !(typeof focus === 'string' && focus.trim())) return
     const job = (this.job = {
       intent,
       focus,

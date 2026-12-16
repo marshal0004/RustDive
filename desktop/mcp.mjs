@@ -269,11 +269,11 @@ export function createMcpServer({
   let pending = new AbortController()
 
   async function getImage(args = {}, signal) {
-    if (args.image_url) {
+    if (args.image_url !== undefined) {
       splitDataUrl(args.image_url)
       return args.image_url
     }
-    if (args.image_path) return readImageFile(args.image_path)
+    if (args.image_path !== undefined) return readImageFile(args.image_path)
     if (bridge) return bridge.observe(signal)
     return capture(signal)
   }
@@ -339,7 +339,7 @@ export function createMcpServer({
     }
 
     if (name === 'skydive_decide') {
-      const attach = args.image_url || args.image_path || (args.include_screen ?? args.text === undefined)
+      const attach = args.image_url !== undefined || args.image_path !== undefined || (args.include_screen ?? args.text === undefined)
       const dataUrl = attach ? await getImage(args, signal) : undefined
       signal.throwIfAborted()
       const result = await valen.ask({
