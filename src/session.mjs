@@ -607,7 +607,13 @@ export class Session {
         task.inputInFlight = isInput(a) ? a.name : null
         task.pending.shift()
         if (a.name === 'wait') await delay(a.ms, signal)
-        else await this.host.perform(a, cfg, signal, assertFocus)
+        else await this.host.perform(a, cfg, signal, () => {
+          // A new utterance can start during pointer travel or focus restore.
+          // Never send a key or mouse-down on the preceding approval then.
+          if (cfg.fastDecision && this.voiceHold?.task === task && !this.voiceHold.signal.aborted)
+            throw Error('指令未确认，已暂停操作')
+          assertFocus()
+        })
         signal.throwIfAborted()
         if (!task.local && task.inputInFlight) {
           task.before = task.frame

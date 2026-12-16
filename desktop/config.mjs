@@ -71,7 +71,14 @@ export function loadConfig(file, env = process.env) {
     goalDecider: opts.SKYDIVE_GOAL_DECIDER?.trim() || 'valen',
     dualDecider: opts.SKYDIVE_DUAL_DECIDER?.trim() || 'valen',
     valenDualModel: opts.VALEN_MODEL?.trim() || 'valen-4b',
-    typesafeKey: opts.TYPESAFE_API_KEY?.trim() || '',
+    // Distinguish an explicit BASE_URL from a direct OpenAI planner.
+    usesProxy: proxy,
+    decisionUrl: opts.SKYDIVE_DUAL_DECIDER?.trim() === 'decisions' && opts.DECISION_BASE_URL?.trim()
+      ? endpoint(opts.DECISION_BASE_URL, 'decisions') : null,
+    decisionKey: opts.DECISION_API_KEY?.trim() || '',
+    decisionModel: opts.DECISION_MODEL?.trim() || '',
+    jevModel: opts.JEV_MODEL?.trim() || 'jev-latest',
+    typesafeKey: opts.TYPESAFE_API_KEY?.trim() || opts.JEV_API_KEY?.trim() || '',
     voicePath: opts.SKYDIVE_ASR_DIR,
   }
 }

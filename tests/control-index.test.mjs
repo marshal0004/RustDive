@@ -24,7 +24,8 @@ function describe(scene) {
       if (scene === 'other' && other) v = 119
       if (scene === 'navigation' && y < 40) v = 80
       if (scene === 'blank') v = 246
-      bytes.set([v, v, v], (y * width + x) * 4)
+      const mask = scene === 'overlay' && x >= 58 && x <= 64 && y >= 40 && y <= 48
+      bytes.set(mask ? [239, 233, 228] : [v, v, v], (y * width + x) * 4)
     }
   }
   const source = { isEmpty: () => false, getSize: () => ({ width, height }), toBitmap: () => bytes }
@@ -67,7 +68,7 @@ test('one read-only preflight supports exact proposals without a second upload o
   assert.deepEqual(state.descriptions, [frame])
   assert.deepEqual(index.lookup('请点击扫码按钮', 'fresh'), click)
   assert.deepEqual(index.lookup('Circle Sunset', 'fresh'), { name: 'mark', x: 250, y: 500, label: 'Sunset' })
-  assert.deepEqual(state.descriptions, [frame, 'fresh', 'fresh'])
+  assert.deepEqual(state.descriptions, [frame, 'fresh'])
   assert.equal(state.captures.length, 1)
   assert.equal(state.reads.length, 1)
   assert.equal(JSON.stringify(index), '{}')
@@ -175,11 +176,69 @@ test('partial, corrected, compound, indirect and sensitive requests cannot take 
 test('matching labels still require a fresh stable target and no broad navigation', async (t) => {
   const { index } = setup(t)
   await index.warm()
-  for (const scene of [null, 'shift', 'blank', 'navigation']) {
+  for (const scene of [null, 'shift', 'blank', 'navigation', 'overlay']) {
     assert.equal(index.lookup('点击扫码', scene), null, scene)
   }
   assert.equal(index.lookup('Click Sunset', 'other'), null)
   assert.deepEqual(index.lookup('点击扫码', 'other'), click)
+})
+
+test('observation, speculative lookup and approval proposal decode identical bytes once per index', async (t) => {
+  const { index, state } = setup(t)
+  await index.warm()
+  const before = index.describeFrame(frame)
+  assert.equal(index.matchesFrame('点击扫码', frame), true)
+  assert.deepEqual(index.lookup('点击扫码', frame), click)
+  assert.deepEqual(state.descriptions, [frame])
+  // Only the other control changed, so keep the first target and recheck
+  // the second even when the wide comparison is already available.
+  const changed = index.describeFrame('other')
+  assert.notEqual(before, changed)
+  assert.equal(index.matchesFrame('点击扫码', 'other'), true)
+  assert.deepEqual(index.lookup('点击扫码', 'other'), click)
+  assert.equal(index.lookup('Click Sunset', 'other'), null)
+  assert.deepEqual(state.descriptions, [frame, 'other'])
+  assert.equal(index.lookup('点击扫码', 'navigation'), null)
+  assert.equal(index.lookup('Click Sunset', 'navigation'), null)
+  assert.equal(index.lookup('点击扫码', 'shift'), null)
+  assert.equal(index.lookup('点击扫码', 'blank'), null)
+  assert.deepEqual(state.descriptions, [frame, 'other', 'navigation', 'shift', 'blank'])
+  assert.equal(state.reads.length, 1)
+  assert.equal(JSON.stringify(index), '{}')
+  state.owner++
+  assert.notEqual(index.describeFrame('other'), changed)
+  state.owner--
+  assert.equal(index.lookup('点击扫码', 'other'), null)
+  assert.ok(state.captures[0].aborted)
+})
+
+test('no index means no retained evidence, and expiry drops an exact frame match', async (t) => {
+  const { index, state } = setup(t)
+  assert.notEqual(index.describeFrame(frame), index.describeFrame(frame))
+  await index.warm()
+  const first = index.describeFrame(frame)
+  assert.equal(index.describeFrame(frame), first)
+  state.now += 30_000
+  assert.notEqual(index.describeFrame(frame), first)
+  assert.equal(index.lookup('点击扫码', frame), null)
+  await index.warm()
+  assert.notEqual(index.describeFrame(frame), first)
+  index.clear()
+  assert.notEqual(index.describeFrame(frame), index.describeFrame(frame))
+})
+
+test('an unreadable focus revokes the index but leaves ordinary frame observation available', async (t) => {
+  const { index, state } = setup(t)
+  await index.warm()
+  const first = index.describeFrame(frame)
+  index.focus = () => {
+    throw Error('foreground unavailable')
+  }
+  const fresh = index.describeFrame(frame)
+  assert.ok(fresh)
+  assert.notEqual(fresh, first)
+  assert.ok(state.captures[0].aborted)
+  assert.equal(index.lookup('点击扫码', frame), null)
 })
 
 test('expiry is measured from capture, and losing focus permanently drops this generation', async (t) => {

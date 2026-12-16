@@ -22,6 +22,7 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'action-stream.mjs',
     'anthropic.mjs',
     'bridge.mjs',
     'capture.mjs',
@@ -30,6 +31,8 @@ const sources = {
     'control.mjs',
     'control-index.mjs',
     'deepseek-vision.mjs',
+    'decision-answer.mjs',
+    'decision-provider.mjs',
     'doctor.mjs',
     'dual-brain.mjs',
     'duplex.mjs',
@@ -45,6 +48,7 @@ const sources = {
     'preload.cjs',
     'probe.mjs',
     'native-route.mjs',
+    'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
     'speech-worker.mjs',

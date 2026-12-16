@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { voiceLabel } from './voice-intent.mjs'
 import { compareEvidence, inspectTarget } from './capture.mjs'
 
@@ -49,9 +50,33 @@ export class ControlIndex {
 
   #current(job) {
     if (this.#job !== job) return false
-    if (this.now() - job.start < ttl && this.focus() === job.owner) return true
+    try {
+      const age = this.now() - job.start
+      if (age >= 0 && age < ttl && this.focus() === job.owner) return true
+    } catch {
+      // Losing the foreground identity also revokes the cached evidence.
+    }
     this.clear()
     return false
+  }
+
+  // Observation, read-only hints and final lookup often inspect the same
+  // JPEG. Keep one exact-content entry per mic preflight, never the image
+  // or a cached authorization. A different JPEG always gets new evidence.
+  #features(job, frame) {
+    if (typeof frame !== 'string' || !frame) return {}
+    const hash = createHash('sha256').update(frame).digest('hex')
+    if (job.latest?.hash === hash) return job.latest
+    const evidence = this.describe(frame)
+    if (!evidence) return {}
+    job.latest = { hash, evidence }
+    return job.latest
+  }
+
+  describeFrame(frame) {
+    const job = this.#job
+    if (!job?.rows || !this.#current(job)) return this.describe(frame)
+    return this.#features(job, frame).evidence ?? null
   }
 
   async warm() {
@@ -69,7 +94,7 @@ export class ControlIndex {
       if (!job.owner) throw Error()
       const frame = await this.capture(controller.signal)
       if (!this.#current(job)) return
-      job.evidence = this.describe(frame)
+      job.evidence = this.#features(job, frame).evidence
       if (!job.evidence) throw Error()
       const rows = await this.read(frame, controller.signal)
       if (!this.#current(job)) return
@@ -107,11 +132,15 @@ export class ControlIndex {
       const point = job.rows.find((r) => label === r.label)
       if (!point) return miss('Unknown')
       if (verify) {
-        const current = this.describe(frame)
+        const current = this.#features(job, frame)
         // A small update elsewhere can leave this control intact. Never
         // cross navigation, a moved target or a foreground switch.
-        if (!inspectTarget(job.evidence, current, point)) return miss('TargetChanged')
-        if (compareEvidence(job.evidence, current, point).body) return miss('SceneChanged')
+        if (!inspectTarget(job.evidence, current.evidence, point)) return miss('TargetChanged')
+        // Body coverage is independent of the point. Local texture, masks
+        // and movement above must be verified separately for every target.
+        current.body ??=
+          current.evidence !== job.evidence && compareEvidence(job.evidence, current.evidence).body
+        if (current.body) return miss('SceneChanged')
         if (record) this.trace('prelocationHit', this.now() - job.start)
       }
       return { unit, point }

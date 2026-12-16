@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { toPoint } from '../src/actions.mjs'
 import { summarize } from './benchmark-browser-results.mjs'
+import { voiceDeciders } from './voice-trial.mjs'
 import { parseArgs } from 'node:util'
 import {
   openBrowser,
@@ -25,6 +26,9 @@ const usage = [
   'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser /path/to/chrome',
   '  --task todos|settings [--site /path/to/todomvc] [--zoom 0..3] [--sequence Active,Completed,All]',
   '  --probe | --env .env --audio synthetic.wav --brain single|dual [--record demo.mp4] [--prelocate]',
+  '  With --brain dual, optionally use --decider valen|jev|decisions|proxy|jev-proxy|planner (default planner).',
+  '  Source only: proxy / jev-proxy use BASE_URL and AUTH_TOKEN. Installed apps use jev with a TypeSafe key.',
+  '  The selected decider also receives screenshots and text. Credentials come only from --env.',
   'With --prelocate, opening the microphone sends a screenshot before speech begins.',
   'Requires non-root Linux, an empty private Xvfb (e.g. 1440x900), compositor, xdotool and a speech pack.',
   'Speak “Click Active then click Completed then click All” in the WAV; settings uses Appearance, Performance, Languages.',
@@ -45,19 +49,23 @@ function check(ok, reason) {
 }
 async function run(options) {
   const { task = 'todos', browser, site, sequence, probe, env, audio, brain = 'single', zoom = '2' } = options
+  const decider = options.decider ?? 'planner'
   check(
     browser &&
       /^[0-3]$/.test(zoom) &&
       (!site || task === 'todos') &&
       ['single', 'dual'].includes(brain) &&
+      voiceDeciders.includes(decider) &&
+      (options.decider === undefined || (!probe && brain === 'dual')) &&
       (probe || (env && audio)),
     'arguments',
   )
   const steps = expectedSteps(task, sequence)
-  const settings = { ...options, brain, task, zoom: Number(zoom) }
+  const settings = { ...options, brain, decider, task, zoom: Number(zoom) }
   Object.assign(report, {
     task,
     brain,
+    decider,
     sequence: steps.map((s) => s.label),
     source:
       task === 'settings'
@@ -104,6 +112,7 @@ async function launchDesktop(page, options) {
       settings.modelSlot === 'deepseek' &&
       settings.mode === 'vision' &&
       settings.brain === options.brain &&
+      !!settings.fastDecision === (options.decider !== 'planner') &&
       settings.incremental &&
       settings.continuous &&
       settings.speed === 'fast' &&
@@ -175,7 +184,9 @@ async function review(page, i) {
   )
   check(approved, 'invalid or off-target proposal')
   stage('real browser click')
-  await scene.page.waitForFunction((i) => window.observedClicks?.length > i, i, { timeout: 3500 })
+  // A fast target request can fall back to a second planner read after approval.
+  const timeout = report.decider === 'planner' ? 3500 : 10000
+  await scene.page.waitForFunction((i) => window.observedClicks?.length > i, i, { timeout })
   const events = await browserEvents(scene)
   check(
     events.length === i + 1 && events[i].trusted && events[i].target === step.label,
@@ -276,6 +287,7 @@ try {
       env: { type: 'string' },
       audio: { type: 'string' },
       brain: { type: 'string' },
+      decider: { type: 'string' },
       zoom: { type: 'string' },
       prelocate: { type: 'boolean' },
       record: { type: 'string' },

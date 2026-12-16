@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { delay, ocrTarget } from '../src/actions.mjs'
-import { checkReplan, checkRisk, checkStep, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
+import { checkReplan, checkRisk, stepEvidence, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
+import { decisionProvider, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
-import { SpeechTurns } from './duplex.mjs'
+import { speechEvidence, SpeechTurns } from './duplex.mjs'
 import { IncrementalPlan, speechRoute, VoiceOnset } from './incremental.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
@@ -27,7 +28,7 @@ import { executionSettings, nativePlanner, visualReviewer } from './native-route
 import { landmarks } from './landmarks.mjs'
 import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
-import { createGoalVerifier, planWithGoalCheck, requiresSave } from './goal-check.mjs'
+import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave } from './goal-check.mjs'
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
@@ -35,14 +36,11 @@ import { startBridge } from './bridge.mjs'
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
-const goalVerifier = createGoalVerifier(base)
-const fastProvider = base.valenUrl && base.dualDecider === 'valen'
-  ? { ...selectModel(base, 'valen'), model: base.valenDualModel }
-  : null
-const fastDecider = fastProvider && createDecider(fastProvider)
-const fastGoalVerifier = fastProvider && createGoalVerifier({
-  ...base, goalDecider: 'valen', valenModel: fastProvider.model,
-})
+const development = await developmentDecisions(base, app.isPackaged)
+const goalVerifier = createGoalVerifier(base, development)
+const fastProvider = decisionProvider(base, development)
+const fastDecider = fastProvider && createDecider(fastProvider, fetch, timing)
+const fastGoalVerifier = fastProvider && nativeGoalVerifier(fastProvider)
 let config = base,
   setup,
   installing = false
@@ -145,7 +143,7 @@ async function observeFrame(task, signal, compact) {
     digest,
     (sample) => {
       if (!checking) return true
-      evidence = visualEvidence(electron.nativeImage, sample)
+      evidence = targets.describeFrame(sample)
       const change = compareEvidence(task.priorEvidence, evidence, previous, {
         allowListUpdate: !!task.flow && !task.flow.tail && task.flow.index < task.flow.units.length,
       })
@@ -156,7 +154,7 @@ async function observeFrame(task, signal, compact) {
   )
   if (checking && !relevant) throw Error('未能确认目标变化，请检查屏幕')
   if (control && (task.flow || task.config.brain === 'dual') && !task.config.localOcr) {
-    const next = evidence || visualEvidence(electron.nativeImage, frame)
+    const next = evidence || targets.describeFrame(frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
     task.recordEvidence(next)
     task.observedEvidence = next
@@ -273,16 +271,16 @@ function prepareSpeech(turn) {
   })
 }
 
-function bindReview(task, frame, earlySignal) {
+function bindReview(task, frame, earlySignal, plannerFrame = frame) {
   if (task.config.brain !== 'dual' || task.config.guide) return
   const run = nativePlanner(task.config.modelSlot, selectModel(config, task.config.modelSlot))
   const view = { ...task, controls: control ? undefined : (task.controls ?? geometry) }
-  const fallback = visualReviewer(run, view, frame, task.config.fastDecision ? undefined : earlySignal, timing)
+  const fallback = visualReviewer(run, view, plannerFrame, task.config.fastDecision ? undefined : earlySignal, timing)
   const scene = decisionScenes.get(task.activity)
   const controls = task.controls ?? scene?.controls ?? (!control ? geometry : undefined)
   const labels = scene?.frame === frame ? scene.labels : null
   task.setReviewer(task.config.fastDecision
-    ? decisionReviewer(fastDecider, view, frame, controls, fallback, labels)
+    ? decisionReviewer(fastDecider, view, frame, controls, fallback, labels, earlySignal, timing)
     : fallback)
 }
 
@@ -321,14 +319,22 @@ async function unitPlan(task, frame, signal) {
       controls,
     )
   }
-  const ready = !flow.index && flow.claim(unit, digest(frame))
+  const ready = flow.claim(unit, digest(frame))
   if (ready) {
-    if (ready.reviewer) step.setReviewer(ready.reviewer)
     const { actions, error } = await ready.proposal
     signal.throwIfAborted()
-    if (error) throw error
-    timing('clauseMatch', ready.start)
-    return flow.issue(unit, actions)
+    ready.signal.throwIfAborted()
+    if (!error) {
+      if (ready.reviewer) step.setReviewer(ready.reviewer)
+      timing('clauseMatch', ready.start)
+      if (flow.index) timing('rollingMatch', ready.start)
+      return flow.issue(unit, actions)
+    }
+    // A speculative request may fail before the clause is released.
+    // Stop its independent reviewer and use the normal fresh-frame path.
+    ready.controller.abort()
+    timing('clauseMiss', ready.start)
+    if (!flow.index) throw error
   }
   let indexed = task.config.prelocate && targets.lookup(unit.goal, frame)
   if (!indexed && flow.index && task.config.prelocate && targets.hasCandidate(unit.goal)) {
@@ -345,7 +351,7 @@ async function unitPlan(task, frame, signal) {
   if (unit.gesture === 'click') {
     const raw = frame
     if (!indexed || task.config.brain === 'dual') frame = tagStep(step, unit, frame)
-    bindReview(step, task.config.fastDecision ? raw : frame, signal)
+    bindReview(step, task.config.fastDecision ? raw : frame, signal, frame)
   }
   if (indexed) return flow.issue(unit, [indexed])
   const run = nativePlanner(task.config.modelSlot, selectModel(config, task.config.modelSlot))
@@ -359,7 +365,9 @@ async function decisionScene(task, frame, signal) {
   // Text evidence for the saved-receipt guard is optional in native mode.
   // Without it, a Save task stays with the planner for goal verification.
   const save = requiresSave(task.goal)
-  const shouldRead = control && (save || voiceLabel(task.goal))
+  // A spoken sequence already binds every step to a fresh screenshot.
+  // Do not rescan the first clause's label before each later step.
+  const shouldRead = control && (save || (!task.flow?.sequence && !task.flow?.started && voiceLabel(task.goal)))
   const readSignal = shouldRead && AbortSignal.any([signal, AbortSignal.timeout(700)])
   const labels = shouldRead ? await ocr.scan(frame, readSignal, config.ocrLang).catch(() => null) : null
   signal.throwIfAborted()
@@ -376,39 +384,34 @@ async function decisionScene(task, frame, signal) {
   return { frame, state, controls, labels, evidence: task.observedEvidence ?? visualEvidence(electron.nativeImage, frame) }
 }
 
-async function planNativeDual(task, scene, run, signal) {
+async function planNativeDual(task, scene, run, signal, retried = false) {
   const previous = executedActions.get(task.activity)
   const effect = previous && expectedEffect(previous.action)
-  const verified = new AbortController()
-  const checked = effect
-    ? checkStep(fastDecider, {
-        action: previous.action, effect, before: previous.scene, current: scene,
-        signal: AbortSignal.any([signal, verified.signal]), activity: task.activity,
-      }).catch(() => 'unknown')
-    : Promise.resolve('unknown')
-  const plan = async (requestSignal) => {
-    const proposed = await run(task, scene.frame, requestSignal)
-    requestSignal.throwIfAborted()
-    const verdict = await checked
-    requestSignal.throwIfAborted()
-    if (verdict !== 'not_applied') return proposed
-    // Read the failed effect once with the planner rather than retrying it from
-    // old coordinates or claiming the attempted input worked.
-    const stepFeedback = { result: verdict, expectedEffect: effect }
-    return run({ ...task, stepFeedback }, scene.frame, requestSignal)
+  const observation = effect && stepEvidence({ action: previous.action, effect, before: previous.scene, current: scene })
+  const plan = (requestSignal, stepFeedback) =>
+    run(stepFeedback ? { ...task, stepFeedback } : task, scene.frame, requestSignal)
+  const visibleState = {
+    ...scene.state,
+    ...(previous && { lastAction: previous.action.name }),
+    ...(control && { latestScreenAttached: true }),
   }
-  try {
-    const visibleState = {
-      ...scene.state,
-      ...(previous && { lastAction: previous.action.name }),
-      ...(control && { latestScreenAttached: true }),
-    }
-    return await planWithGoalCheck({
-      verifier: fastGoalVerifier, task, visibleState, image: scene.frame, plan, signal,
-    })
-  } finally {
-    verified.abort()
+  const retry = async (requestSignal, stepFeedback) => {
+    // A delayed UI update can resolve a contradiction. Rebind the reviewer
+    // and risk assessment to the fresh frame before using any new proposal.
+    const next = { ...task, inputAt: performance.now(), stepFeedback }
+    const frame = await observeFrame(next, requestSignal, task.config.speed === 'fast' && !task.config.localOcr)
+    requestSignal.throwIfAborted()
+    if (frame === scene.frame) return
+    const updated = await decisionScene(next, frame, requestSignal)
+    decisionScenes.set(task.activity, updated)
+    next.controls = updated.controls ?? undefined
+    bindReview(next, frame)
+    return planNativeDual(next, updated, run, requestSignal, true)
   }
+  return planWithGoalCheck({
+    verifier: fastGoalVerifier, task, visibleState, image: scene.frame, plan, signal,
+    outcome: previous && { observation, effect, retry, retried },
+  })
 }
 
 const host = {
@@ -451,8 +454,10 @@ const host = {
       )
       if (matching.length === 1) a[ocrTarget] = matching[0].text
     }
-    const risk = await checkRisk(fastDecider, { action: a, scene, signal, activity: task.activity })
-    if (risk !== 'low' && !a.review) a.review = risk === 'needs_review' ? 'Valen · 需确认' : 'Valen · 风险待确认'
+    const risk = await (task.reviewer?.preparedRisk?.(a, scene) ??
+      checkRisk(fastDecider, { action: a, scene, signal, activity: task.activity }))
+    signal.throwIfAborted()
+    if (risk !== 'low' && !a.review) a.review = fastProvider.name + (risk === 'needs_review' ? ' · 需确认' : ' · 风险待确认')
     return a
   },
   async revalidatePlan(a, task, signal) {
@@ -460,18 +465,24 @@ const host = {
     if (!planned?.evidence) return false
     const click = ['click', 'doubleClick', 'rightClick'].includes(a.name)
     mark({ name: 'clearPreview' })
-    if (click && control) await delay(40, signal)
-    const frame = await image(signal, true)
-    signal.throwIfAborted()
-    const evidence = visualEvidence(electron.nativeImage, frame)
-    if (!evidence || evidence.sourceWidth !== planned.evidence.sourceWidth ||
-        evidence.sourceHeight !== planned.evidence.sourceHeight) return false
+    // The compositor may still show our approval marker. Give it the same
+    // bounded settle time as Single. The original target must match exactly
+    // under inspectTarget; a model vote may never waive this local check.
+    let frame, evidence
+    const pointer = click && control
+    for (const ms of pointer ? [40, 115, 160] : [0]) {
+      if (ms) await delay(ms, signal)
+      frame = await image(signal, true)
+      signal.throwIfAborted()
+      evidence = visualEvidence(electron.nativeImage, frame)
+      if (!evidence || evidence.sourceWidth !== planned.evidence.sourceWidth ||
+          evidence.sourceHeight !== planned.evidence.sourceHeight) return false
+      if (!pointer || inspectTarget(planned.evidence, evidence, a)) break
+      evidence = null
+    }
+    if (!evidence) return false
     const current = { frame, evidence, state: { latestScreenAttached: true } }
     const change = compareEvidence(planned.evidence, current.evidence, a, { bodyFraction: 0.03 })
-    if (click && control && !inspectTarget(planned.evidence, current.evidence, a)) {
-      await checkReplan(fastDecider, { goal: task.goal, action: a, planned, current, signal, activity: task.activity })
-      return false
-    }
     if (change.relevant) {
       const verdict = await checkReplan(fastDecider, { goal: task.goal, action: a, planned, current, signal, activity: task.activity })
       if (verdict !== 'keep') return false
@@ -501,7 +512,12 @@ const host = {
         // Verify the click while the user finishes the next clause. A
         // long pause still requires a fresh frame for the next proposal.
         const at = performance.now()
-        const [sample] = await Promise.all([observeFrame(task, signal, true), flow.wait(signal)])
+        const observation = observeFrame(task, signal, true).then((frame) => {
+          signal.throwIfAborted()
+          flow.observed(task.inputAt, signal)
+          return frame
+        })
+        const [sample] = await Promise.all([observation, flow.wait(signal)])
         signal.throwIfAborted()
         if (performance.now() - at <= 110) feedback = sample
       } else await flow.wait(signal)
@@ -597,7 +613,8 @@ const host = {
       signal.throwIfAborted()
       if (confirmed) return confirmed
     }
-    bindReview(task, frame)
+    const explicitClick = task.config.fastDecision && voiceLabel(task.goal)?.gesture === 'click'
+    bindReview(task, frame, explicitClick && !task.history.length ? signal : undefined)
     const draft = currentDraft(task)
     if (flow && task.rounds === 1 && task.config.prelocate) {
       const indexed = targets.lookup(task.goal, frame)
@@ -661,7 +678,7 @@ const host = {
 
 const session = new Session(host, (state) => {
   if (state.checkingTarget || !['thinking', 'running'].includes(state.phase)) stream.stop()
-  else if (session.task?.flow) startStream(turns.current)
+  else if (state.phase === 'thinking' && session.task?.flow) startStream(turns.current)
   // Growing the panel before the fresh screenshot would invalidate a valid
   // draft by changing the mask. Only the first planning status stays inline.
   const draft = control && state.phase === 'thinking' && session.task && currentDraft(session.task)
@@ -694,32 +711,25 @@ const turns = new SpeechTurns({
     const id = 'utterance-' + ++utteranceId
     const started = performance.now()
     const task = session.task
-    const openedForUtterance = started - openedMicAt <= 8000
+    const openedAgo = Math.round(started - openedMicAt)
     openedMicAt = -Infinity
-    return async (text, final, signal, activity) => {
-      const command = text.trim().replace(/[。.!！]$/, '').toLowerCase()
-      if (final && /^(?:暂停|先暂停|先等一下|pause)$/.test(command)) return 'pause'
-      if (final && /^(?:停止|停下|取消|stop|cancel)$/.test(command)) return 'stop'
+    return async (text, final, signal, activity, readPartial) => {
+      const captured = Math.round(performance.now() - started)
       if (!final) {
         // Debounce unstable ASR, keeping local previews and stopping signals
         // independent of the remote service.
         if (unfinished(text) || cancelled(text)) return 'unknown'
         await delay(120, signal)
       }
-      const at = Math.round(performance.now() - started)
-      const input = {
-        decision_ms: at,
-        speech: { utterance_id: id, captured_ms: at, transcript: text, stage: final ? 'final' : 'partial', source: 'ambient' },
-        dialogue: [],
-        task: task ? {
-          id: 'active-task', state: session.state.phase === 'paused' ? 'paused' : 'running',
-          summary: task.revisions?.at(-1) || task.goal,
-        } : null,
-        visible_context: openedForUtterance ? 'This is the first utterance immediately after the user enabled voice input.' : null,
-      }
+      const input = speechEvidence({
+        id, text, final, captured, openedAgo, fullText: readPartial?.(),
+        decision: Math.round(performance.now() - started),
+        task: task === session.task ? task : null,
+        phase: session.state.phase,
+      })
       const result = await decideSpeech(fastDecider, input, signal, activity)
       const route = routeSpeech(result, {
-        justOpened: openedForUtterance,
+        justOpened: openedAgo <= 8000,
         explicitRevision: final && !!task && /^(?:改口\s*[:：]?\s*\S|revise\s*[:：]\s*\S)/i.test(text),
       })
       if (['revise', 'pause', 'stop', 'resume'].includes(route) && (!task || task !== session.task))
@@ -739,10 +749,20 @@ const turns = new SpeechTurns({
         const current = stream.peek({ maxAge: 900 })
         return current && targets.matchesFrame(unit.goal, current.frame)
       },
-      prepare(unit, signal) {
-        if (!control || settings.guide || turn.draft.spent || session.task || unit.desired) return
-        const current = stream.peek({ maxAge: 800 })
-        if (!current || (settings.prelocate && targets.matchesFrame(unit.goal, current.frame))) return
+      timing,
+      prime: (after) => stream.prime({ after, maxAge: 110 }),
+      async prepare(unit, signal, after) {
+        if (!control || settings.guide || settings.modelSlot !== 'deepseek' || unit.desired) return
+        const rolling = after !== undefined
+        if (rolling) {
+          if (!stream.active || session.task?.flow !== turn.flow) return
+          await stream.read(signal, { after, maxAge: 110 })
+          signal.throwIfAborted()
+          if (session.task?.flow !== turn.flow || turn.flow.closed || turn.flow.hold) return
+        } else if (turn.draft.spent || session.task) return
+        const current = stream.peek({ after, maxAge: rolling ? 110 : 800 })
+        if (!current || current.focus !== turn.flow.origin ||
+            (settings.prelocate && targets.matchesFrame(unit.goal, current.frame))) return
         const draft = {
           goal: unit.goal,
           rounds: 1,
@@ -755,11 +775,13 @@ const turns = new SpeechTurns({
         }
         const frame = tagStep(draft, unit, current.frame)
         if (!draft.landmarks) return
-        turn.draft.spent = true
+        if (!rolling) turn.draft.spent = true
+        else timing('rollingStart', turn.start)
         const plan = nativePlanner(settings.modelSlot, selectModel(config, settings.modelSlot))
-        const verify = visualReviewer(plan, draft, frame, settings.fastDecision ? undefined : signal, timing)
+        const verify = settings.brain === 'dual' &&
+          visualReviewer(plan, draft, frame, settings.fastDecision ? undefined : signal, timing)
         const reviewer = settings.brain === 'dual' && (settings.fastDecision
-          ? decisionReviewer(fastDecider, draft, current.frame, undefined, verify)
+          ? decisionReviewer(fastDecider, draft, current.frame, undefined, verify, undefined, signal, timing)
           : verify)
         const proposal = plan(draft, frame, signal).then(
           (actions) => ({ actions }),
@@ -964,6 +986,14 @@ function makeStudio() {
 
 async function configure(options, notify = true) {
   const settings = executionSettings(options, config, !!goalVerifier, !!fastDecider)
+  if (app.isPackaged && ((settings.brain === 'dual' && ['proxy', 'jev-proxy'].includes(base.dualDecider)) ||
+      (options.verifyGoal && base.goalDecider === 'jev-proxy')))
+    throw Error('安装版不支持内部决策代理。使用 Jev 请选择 jev 并设置 TYPESAFE_API_KEY')
+  if (settings.brain === 'dual' && base.dualDecider === 'jev' && !fastProvider)
+    throw Error('请设置 TypeSafe 官方密钥 TYPESAFE_API_KEY 或 JEV_API_KEY 后重启')
+  if (settings.brain === 'dual' && !settings.guide && !fastProvider && base.dualDecider !== 'planner' &&
+      !(base.dualDecider === 'valen' && !base.valenUrl))
+    throw Error('双脑决策服务配置不完整，请检查 SKYDIVE_DUAL_DECIDER、模型地址和密钥')
   const { region } = settings
   if (region) {
     const d = screen.getPrimaryDisplay()
@@ -996,7 +1026,7 @@ async function configure(options, notify = true) {
             changedFocus ||
             (session.state.countdownMs > 0 && !onPanel)
           ) {
-            if (!onPanel && (changedFocus || (turns.current && !turns.current.committed))) supersedeSpeech()
+            if (!onPanel && (changedFocus || turns.acoustic || (turns.current && !turns.current.committed))) supersedeSpeech()
             session.takeOver()
           }
         },
@@ -1022,6 +1052,7 @@ async function configure(options, notify = true) {
 async function startMic(inStudio = false) {
   if (inStudio && (session.config.mode !== 'local' || control || session.config.guide || session.controller))
     throw Error('请先回到本地练习画布')
+  if (mic) stopMic()
   const run = ++voiceRun
   if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) {
     throw Error('麦克风权限未开启')
@@ -1029,7 +1060,7 @@ async function startMic(inStudio = false) {
   if (run !== voiceRun) return
   if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
   const started = performance.now()
-  if (session.config.incremental && !session.config.fastDecision) onset = new VoiceOnset()
+  if (!inStudio && (session.config.incremental || session.config.fastDecision)) onset = new VoiceOnset(timing)
   speech.start({
     path: config.voicePath,
     speed: session.config.speed,
@@ -1050,6 +1081,7 @@ async function startMic(inStudio = false) {
         send('studioTranscript', { text, final })
         return
       }
+      onset?.transcript(final)
       turns.local(text, final)
     },
   })
@@ -1076,7 +1108,7 @@ function capabilities() {
     mode: session.config.mode,
     settings: session.config,
     ...modelMenu(config),
-    fastDecider: fastProvider ? { model: fastProvider.model, endpoint: fastProvider.valenUrl.origin } : null,
+    fastDecider: fastProvider ? { name: fastProvider.name, model: fastProvider.model, endpoint: fastProvider.endpoint } : null,
     goalVerifier: goalVerifier ? { name: goalVerifier.name, endpoint: goalVerifier.endpoint } : null,
     defaultVisionSlot: defaultVisionSlot(config),
     voice: !!modelFiles(config.voicePath),
@@ -1098,12 +1130,15 @@ function register() {
   })
   ipcMain.on('pcm', (e, chunk) => {
     if (!valid(e) || !mic || !(chunk instanceof Float32Array) || chunk.length > 2400) return
-    if (
-      onset?.push(chunk) &&
-      session.controller &&
-      !(session.task?.flow?.started && !session.task.flow.ended)
-    )
-      session.takeOver('正在听你的新指令')
+    if (onset?.push(chunk)) {
+      const { task, controller } = session
+      if (session.config.fastDecision) {
+        if (turns.onset(() => session.task === task && session.controller === controller)) onset.held()
+      } else if (controller && !(task?.flow?.started && !task.flow.ended)) {
+        session.takeOver('正在听你的新指令')
+        onset.held()
+      }
+    }
     speech.push(chunk)
   })
   ipcMain.handle('control', async (e, op, data) => {

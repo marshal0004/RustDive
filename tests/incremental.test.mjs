@@ -95,6 +95,33 @@ test('local onset needs 50 ms of continuous energy and 200 ms of quiet before re
   assert.equal(voiced(800), true)
 })
 
+test('hold and partial latencies share the first audible packet, once per utterance', (t) => {
+  const seen = []
+  let time = 0
+  t.mock.method(performance, 'now', () => time)
+  const gate = new VoiceOnset((name, start) => seen.push([name, time - start]))
+  const quiet = new Float32Array(160)
+  const packet = (value) => {
+    if (gate.push(value ? new Float32Array(160).fill(value) : quiet)) gate.held()
+    time += 10
+  }
+  // A stray packet without a transcript must not contaminate the next measurement.
+  packet(0.03)
+  for (let n = 0; n < 160; ++n) packet(0)
+  for (const delay of [770, 900]) {
+    packet(0.011)
+    for (let n = 0; n < 5; ++n) packet(0.05)
+    for (let n = 60; n < delay; n += 10) packet(0)
+    gate.transcript(false)
+    gate.transcript(false)
+    gate.transcript(true)
+  }
+  assert.deepEqual(seen, [
+    ['voiceToHold', 50], ['voiceToFirstPartial', 770],
+    ['voiceToHold', 50], ['voiceToFirstPartial', 900],
+  ])
+})
+
 test('a partial overlaps inference but only a matching final command can open desktop approval', async (t) => {
   const { draft, calls, marks, tick } = setup(t)
   const performed = []

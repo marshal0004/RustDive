@@ -39,7 +39,7 @@ export class VisualStream {
     this.#begin(owner, compact, Symbol())
   }
 
-  #begin(owner, compact, lease) {
+  #begin(owner, compact, lease, afterInput = false) {
     this.stop()
     const run = (this.#run = {
       owner,
@@ -49,7 +49,12 @@ export class VisualStream {
       controller: new AbortController(),
       interval: movingMs,
     })
-    if (this.active) this.#background(run)
+    if (!this.active) return
+    // Session records inputAt after perform() returns. A capture started
+    // synchronously inside perform() would always miss that barrier. Give
+    // the consumer first refusal and otherwise prefetch on the next tick.
+    if (afterInput) this.#schedule(run, 0)
+    else this.#background(run)
   }
 
   stop() {
@@ -64,7 +69,19 @@ export class VisualStream {
   invalidate() {
     const run = this.#run
     if (!run) return
-    this.#begin(run.owner, run.compact, run.lease)
+    this.#begin(run.owner, run.compact, run.lease, true)
+  }
+
+  // A clause can wake a sleeping sampler while recognition continues.
+  // This is only a hint. read() still checks acquisition time and focus.
+  prime({ after = -Infinity, maxAge = 110 } = {}) {
+    if (!this.active || this.#flight || this.peek({ after, maxAge })) return
+    if (this.#run) this.#background(this.#run)
+  }
+
+  #schedule(run, delay) {
+    run.timer = setTimeout(() => this.#background(run), delay)
+    run.timer.unref?.()
   }
 
   #background(run) {
@@ -74,23 +91,20 @@ export class VisualStream {
 
   async #pull(run) {
     if (this.#run !== run || !this.active) throw cancelled()
+    clearTimeout(run.timer)
     if (this.#flight) {
       if (this.#flight.run === run) return this.#flight.work
       // A compositor capture can ignore abort. Serialize across generations too.
       await this.#flight.work.catch(() => {})
       return this.#pull(run)
     }
-    clearTimeout(run.timer)
     const work = this.#sample(run)
     this.#flight = { run, work }
     try {
       return await work
     } finally {
       this.#flight = null
-      if (this.#run === run && this.active) {
-        run.timer = setTimeout(() => this.#background(run), run.interval)
-        run.timer.unref?.()
-      }
+      if (this.#run === run && this.active) this.#schedule(run, run.interval)
     }
   }
 

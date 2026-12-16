@@ -39,6 +39,29 @@ test('browser probe never opens a browser without an explicit private display', 
   )
 })
 
+test('browser deciders are opt-in for dual voice runs and are recorded before launch', () => {
+  const script = fileURLToPath(new URL('../tools/benchmark-browser.mjs', import.meta.url))
+  const trial = ['--env', 'unused', '--audio', 'unused', '--brain', 'dual']
+  for (const [options, decider] of [
+    [trial, 'planner'],
+    [[...trial, '--decider', 'jev'], 'jev'],
+    [[...trial, '--decider', 'other'], null],
+    [['--env', 'unused', '--audio', 'unused', '--decider', 'valen'], null],
+    [['--probe', '--brain', 'dual', '--decider', 'decisions'], null],
+  ]) {
+    assert.throws(() => execFileSync(process.execPath, [script, '--browser', 'unused', ...options], {
+      env: { PATH: process.env.PATH },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }), (error) => {
+      const result = JSON.parse(error.stdout)
+      return error.status === 1 && (decider
+        ? result.stage === 'private Xvfb required' && result.decider === decider
+        : result.stage === 'arguments')
+    })
+  }
+})
+
 function sample() {
   const sequence = ['Active', 'Completed']
   return {
@@ -99,6 +122,29 @@ test('dual results require a second visual check per action', () => {
   run.report.timings.visualReviewer.push(380)
   assert.equal(score(run).completed, true)
   assert.equal(run.report.visualReviewerCalls, 2)
+})
+
+test('fast dual results count target checks separately from same-planner fallback reads', () => {
+  for (const decider of ['valen', 'jev', 'decisions', 'proxy']) {
+    const run = sample()
+    run.report.brain = 'dual'
+    run.report.decider = decider
+    run.report.timings.visualReviewer = [420, 380]
+    run.report.timings.decisionTarget = [100]
+    assert.equal(score(run).completed, false)
+    run.report.timings.decisionTarget.push(105)
+    run.report.timings.visualReviewer.pop()
+    assert.equal(score(run).completed, true)
+    assert.equal(run.report.decisionTargetCalls, 2)
+    assert.equal(run.report.visualReviewerCalls, 1)
+  }
+  for (const brain of ['single', 'dual']) {
+    const run = sample()
+    run.report.brain = brain
+    run.report.decider = 'planner'
+    run.report.timings.decisionTarget = [100, 105]
+    assert.equal(score(run).completed, false)
+  }
 })
 
 test('a done message alone cannot validate browser task completion', () => {

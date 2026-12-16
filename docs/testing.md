@@ -185,7 +185,7 @@ For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both 
 
 The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and Open Skydive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
 
-**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both voice modes send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. The default matches the launch screen with prelocation off. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
+**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both voice modes send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. Prelocation defaults to off. The benchmark keeps the historical same-planner comparison for `--brain dual` unless you specify `--decider`. Use `--decider valen`, `decisions` or `jev` to include a [decision provider](performance.md#decision-providers). Only source runs can use `proxy` and `jev-proxy`. Installed builds use `--decider jev` with a TypeSafe API key. The selected service also receives screenshots and transcripts. Put its credentials in the file named by `--env`. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
 
 ```sh
 mkdir -p out
@@ -202,8 +202,13 @@ browser_trial() {
 
 browser_trial --task todos --probe
 browser_trial --task todos --env .env --audio out/todos.wav --brain single --record out/single.mp4
-browser_trial --task todos --env .env --audio out/todos.wav --brain dual --record out/dual.mp4
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider planner --record out/dual.mp4
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider jev
+# Only in a source checkout with a configured internal decisions gateway
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decider proxy
 ```
+
+For the [decision benchmark](performance.md#decision-benchmark), use the exact commands in [the trial data](benchmarks/dual-decision.json), 5.8 seconds of leading silence and 5 seconds of padding, identical WAVs across profiles, and no `--record`. Use `--task settings --sequence Appearance,Performance,System` with a matching WAV for the second task. Capture stdout as JSON. Compare `completed` across all attempts before comparing successful `taskMs` and `fromLastVoiceMs.click`. Check `decisionTargetCalls` and `visualReviewerCalls` for the actual review path.
 
 Use a new output filename for each recording or omit `--record`. The MP4 contains the entire test display and the same synthetic WAV. To check a [packaged Linux build](packaging.md#portable-linux) from the same revision, export `SKYDIVE_TEST_EXECUTABLE=/absolute/path/to/open-skydive-linux-x64/open-skydive` before running the voice trials. The benchmark still runs from the source checkout. The installed speech pack can also be selected via `SKYDIVE_ASR_DIR`.
 

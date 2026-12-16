@@ -158,3 +158,80 @@ test('slow capture cannot freshen an expired frame or spin on demand', async (t)
   assert.equal(stream.peek(), null)
   assert.equal(state.calls.length, 2)
 })
+
+test('post-input consumers avoid one obsolete acquisition without weakening the timestamp barrier', async (t) => {
+  // Simulate a 36 ms compositor and a 1 ms gap between driver completion
+  // and the session timestamp. Use the real stream for both schedules.
+  let release
+  const { stream, state } = setup(t, (s) => {
+    if (s.calls.length === 1) return 'initial'
+    const capturedAt = s.clock
+    return new Promise((resolve) => {
+      release = () => resolve(String(capturedAt))
+    })
+  })
+  stream.start('turn')
+  await flush()
+  async function measure(eager) {
+    const count = state.calls.length
+    stream.invalidate()
+    assert.equal(stream.peek(), null)
+    if (eager) stream.prime() // previous eager start inside perform()
+    const after = ++state.clock
+    let result
+    const pending = stream.read(signal(), { after, maxAge: 360 }).then((frame) => {
+      assert.ok(Number(frame) >= after)
+      result = { captures: state.calls.length - count, elapsed: state.clock - after }
+    })
+    for (let i = 0; i < 2 && release; i++) {
+      state.clock = state.calls.at(-1).at + 36
+      release()
+      release = null
+      await flush()
+    }
+    assert.ok(result)
+    await pending
+    return result
+  }
+  assert.deepEqual(await measure(true), { captures: 2, elapsed: 71 })
+  assert.deepEqual(await measure(false), { captures: 1, elapsed: 36 })
+  assert.equal(state.peak, 1)
+})
+
+test('unclaimed input refreshes next tick and a review transition cancels that refresh', async (t) => {
+  const { stream, state, advance } = setup(t, (s) => String(s.clock))
+  stream.start('turn')
+  await flush()
+  stream.invalidate()
+  assert.equal(state.calls.length, 1)
+  await advance(1)
+  assert.equal(state.calls.length, 2)
+  assert.equal(stream.peek().startedAt, 1)
+  stream.invalidate()
+  state.allowed = false
+  await advance(1)
+  stream.prime()
+  assert.equal(stream.active, false)
+  assert.equal(state.calls.length, 2)
+})
+
+test('a spoken target wakes idle backoff and all hints and readers share one frame', async (t) => {
+  const pending = Promise.withResolvers()
+  const { stream, state, advance } = setup(t, (s) => (s.calls.length <= 4 ? 'same' : pending.promise))
+  stream.start('turn')
+  await flush()
+  for (const ms of [100, 200, 400, 111]) await advance(ms)
+  assert.equal(state.calls.length, 4)
+  stream.prime()
+  stream.prime()
+  assert.equal(state.calls.length, 5)
+  const read = stream.read(signal(), { maxAge: 110 })
+  await advance(35)
+  pending.resolve('new')
+  assert.equal(await read, 'new')
+  stream.prime()
+  assert.equal(state.calls.length, 5)
+  assert.equal(state.peak, 1)
+  await advance(100)
+  assert.equal(state.calls.length, 6)
+})

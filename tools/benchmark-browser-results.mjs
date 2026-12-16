@@ -12,6 +12,7 @@ export function summarize(report, audio, trace, events, verified) {
   report.reviews = reviews.length
   report.clicks = events.length
   report.visualReviewerCalls = report.timings.visualReviewer?.length ?? 0
+  report.decisionTargetCalls = report.timings.decisionTarget?.length ?? 0
   report.fromLastVoiceMs = offsets({
     ...trace.times,
     firstVoice: audio.firstVoice,
@@ -37,6 +38,14 @@ export function summarize(report, audio, trace, events, verified) {
     )
   })
   const count = report.sequence.length
+  // A same-planner fallback may accompany an inconclusive target check, but
+  // cannot stand in for a missing call to the selected decision provider.
+  const fast = report.decider != null && report.decider !== 'planner'
+  const reviewed = report.brain === 'dual'
+    ? fast
+      ? report.decisionTargetCalls >= count
+      : report.visualReviewerCalls >= count && report.decisionTargetCalls === 0
+    : !fast && report.visualReviewerCalls === 0 && report.decisionTargetCalls === 0
   report.clickedBeforeSpeechEnd = !!(
     audio.voiced &&
     trace.audioEnded &&
@@ -54,7 +63,7 @@ export function summarize(report, audio, trace, events, verified) {
     count === dispatches.length &&
     count === report.steps.length &&
     report.steps.every((s) => s.verified) &&
-    (report.brain === 'dual' ? report.visualReviewerCalls >= count : report.visualReviewerCalls === 0)
+    reviewed
   )
   if (report.completed) {
     report.stage = 'passed'
