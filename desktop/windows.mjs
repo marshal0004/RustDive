@@ -141,6 +141,7 @@ export function openWindows({ screen }, _display, api = user32()) {
       // Control.restore also waits for an exact foreground match before typing.
     },
     sample() {
+      if (closed) throw Error(inputError)
       const pos = screen.getCursorScreenPoint()
       const esc = down(vk.escape)
       const buttons = Number(down(1)) | (Number(down(2)) << 1) | (Number(down(4)) << 2)
@@ -181,13 +182,14 @@ export function openWindows({ screen }, _display, api = user32()) {
       guardFocus(foreground(), api.focus())
       send([...press, ...release], 'shortcut')
     },
-    async type(text, signal) {
+    async type(text, signal, assertFocus) {
       const target = foreground()
       const child = api.focus()
       const chars = Array.from(text)
       for (let i = 0; i < chars.length; i += 12) {
         signal.throwIfAborted()
         guardFocus(target, child)
+        assertFocus?.()
         // Split on code points, then send UTF-16 units as paired VK_PACKET events.
         const chunk = chars.slice(i, i + 12).join('')
         const packets = []

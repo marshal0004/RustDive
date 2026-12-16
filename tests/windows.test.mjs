@@ -81,6 +81,7 @@ test('Win64 mouse coordinates use the Electron display conversion, including dur
   driver.button('left', true)
   driver.close()
   assert.deepEqual(env.batches.at(-1), [[4, 0]])
+  assert.throws(() => driver.sample(), /Windows/)
   assert.throws(() => driver.move({ x: 5, y: 5 }))
 })
 
@@ -190,4 +191,20 @@ test('Windows reports Esc, buttons and activity without retaining typed keys', (
   assert.equal(driver.sample().typing, false)
   driver.key('enter')
   assert.equal(driver.sample().typing, false)
+})
+
+test('Windows checks external approval callback before each text batch even when focus stays unchanged', async () => {
+  const { driver, env } = fixture()
+  let revoked = false
+  let checks = 0
+  const assertFocus = () => {
+    checks++
+    if (revoked) throw Error('voice takeover')
+  }
+  const pending = driver.type('123456789012rest', new AbortController().signal, assertFocus)
+  revoked = true
+  await assert.rejects(pending, /voice takeover/)
+  assert.equal(checks, 2)
+  assert.equal(env.batches.length, 1)
+  assert.equal(env.batches[0].length, 24)
 })
