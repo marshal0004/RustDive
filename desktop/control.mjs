@@ -20,8 +20,13 @@ export class Control {
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[process.platform]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
-    this.sample = this.driver.sample()
-    this.target = this.driver.foreground()
+    try {
+      this.sample = this.driver.sample()
+      this.target = this.driver.foreground()
+    } catch (e) {
+      this.driver.close()
+      throw e
+    }
     this.timer = setInterval(() => {
       try {
         this.observe()
@@ -169,7 +174,11 @@ export class Control {
       } finally {
         this.release()
       }
-      if (a.name === 'doubleClick' && count === 1) await delay(55, signal)
+      if (a.name === 'doubleClick' && count === 1) {
+        await delay(55, signal)
+        this.observe()
+        signal.throwIfAborted()
+      }
     }
   }
 
@@ -177,7 +186,10 @@ export class Control {
     if (this.closed) return
     this.closed = true
     clearInterval(this.timer)
-    this.release()
-    this.driver.close()
+    try {
+      this.release()
+    } finally {
+      this.driver.close()
+    }
   }
 }
