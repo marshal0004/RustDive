@@ -19,7 +19,7 @@
 <a id="product-demo"></a>
 <p align="center">
   <a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><img src="docs/media/open-skydive-demo-zh.gif" width="840" alt="一句语音打开 RIPPLE16 的电音模式，一条文字指令更改海报的底色、日期和贴纸"></a>
-  <br><a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><b>▶ 观看 26 秒有声演示</b></a>
+  <br><a href="docs/media/open-skydive-demo-zh.mp4?raw=true"><b>▶ 观看 27 秒有声演示</b></a>
   <br><sub>实录剪辑，配中文字幕。录制时用合成语音下令，由脚本确认操作。海报用文字指令编辑。</sub>
 </p>
 

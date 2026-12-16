@@ -19,7 +19,7 @@
 <a id="product-demo"></a>
 <p align="center">
   <a href="docs/media/open-skydive-demo-en.mp4?raw=true"><img src="docs/media/open-skydive-demo-en.gif" width="840" alt="A spoken command turns on Rave mode in RIPPLE16, then a typed request changes the color, date and sticker on a poster"></a>
-  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 26-second demo with sound</b></a>
+  <br><a href="docs/media/open-skydive-demo-en.mp4?raw=true"><b>▶ Watch the 27-second demo with sound</b></a>
   <br><sub>Edited recordings with English captions. Voice clips use synthetic commands and automated approvals. The poster uses typed input.</sub>
 </p>
 
