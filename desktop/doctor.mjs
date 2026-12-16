@@ -103,14 +103,22 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
     ]
   }
   if (platform === 'linux') {
-    const wayland = Boolean(env.WAYLAND_DISPLAY) && !env.DISPLAY
+    const xwayland = Boolean(env.DISPLAY) && env.XDG_SESSION_TYPE === 'wayland'
+    const wayland = Boolean(env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland') && !env.DISPLAY
+    const ok = Boolean(env.DISPLAY) && !xwayland
     return [
       {
         id: 'display',
         label: 'Linux Display',
-        status: env.DISPLAY ? 'ok' : 'warn',
-        detail: env.DISPLAY ? `X11 (${env.DISPLAY})` : wayland ? 'Wayland only (no X11 DISPLAY)' : 'no DISPLAY set',
-        fix: env.DISPLAY ? '' : 'Desktop control requires an X11 session; practice canvas works on Wayland.',
+        status: ok ? 'ok' : 'warn',
+        detail: ok
+          ? `X11 (${env.DISPLAY})`
+          : xwayland
+            ? `Wayland session (XDG_SESSION_TYPE=wayland, DISPLAY=${env.DISPLAY})`
+            : wayland
+              ? 'Wayland only (no X11 DISPLAY)'
+              : 'no DISPLAY set',
+        fix: ok ? '' : 'Desktop control requires an X11 session; practice canvas works on Wayland.',
       },
     ]
   }
