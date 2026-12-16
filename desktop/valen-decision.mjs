@@ -89,10 +89,19 @@ export async function askValen({
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    redirect: 'error',
     signal: combined,
   })
-  if (!res.ok) throw Error(`Valen-Decision API returned HTTP ${res.status}`)
-  const data = await res.json()
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error(`Valen-Decision API returned HTTP ${res.status}`)
+  }
+  let data
+  try {
+    data = await res.json()
+  } catch {
+    throw Error('Valen-Decision API returned an invalid response')
+  }
   if (!Array.isArray(data?.answers)) throw Error('Valen-Decision API returned an invalid response')
   return { model: data.model || model, answers: data.answers }
 }
@@ -112,10 +121,12 @@ export async function locateWithValen({ image, target, ...opts }) {
     !ans ||
     !Array.isArray(ans.bbox) ||
     ans.bbox.length !== 4 ||
-    !ans.bbox.every(Number.isFinite) ||
+    !ans.bbox.every(validUnit) ||
     !Array.isArray(ans.point) ||
     ans.point.length !== 2 ||
-    !ans.point.every(Number.isFinite)
+    !ans.point.every(validUnit) ||
+    ans.bbox[2] <= ans.bbox[0] ||
+    ans.bbox[3] <= ans.bbox[1]
   ) {
     throw Error('Valen-Decision did not return a bounding box')
   }
