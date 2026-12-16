@@ -27,7 +27,13 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 **v0.4.0** — From the canvas, choose **Connect model**, select a provider, enter your key and choose **Test connection → Use connection**. Try **Practice canvas → Allow canvas screenshots**, enter `Circle Favorite` and check the circle.
 
-**[Current source build](../README.md#build)** — Click **Home** on the canvas. Choose **Single** for direct targeting. **Dual** checks clicks independently with a second request to the same model and key. Disagreement or timeout blocks the click. Expect extra latency and possible charges.
+**[Current source build](../README.md#build)** — Click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
+
+**Dual** also sends workspace screenshots and speech transcripts to Valen 4B by default. It checks intent, targets, risk and visible results. A disagreement blocks the click. Desktop clicks still require your approval. Extra requests can add latency and cost.
+
+During a task, say “Revise: keep the title but use the evening slot.” A recognized revision invalidates pending approvals and starts a new plan from the current screen. To use the original planner for the second click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
+
+**Choose what to share**
 
 - **Selected area** — Start with **More settings → Model connection**. Choose a provider, enter your key and click **Test connection → Use connection**. Choose **Select area**, check the selection and click **Allow screenshots & control**.
 - **Entire primary display** — Enter your **DeepSeek API key** on the launch screen. Verify the provider and click **Allow screenshots and desktop control**.
@@ -37,6 +43,13 @@ With the field guide visible, try `Circle the start time`. Review each proposed 
 <img src="media/launch-en.png" width="560" alt="Current launch screen with Single, Dual, speech download and practice canvas">
 
 **Privacy** — The connection test sends a fixed text. Vision tasks share screenshots, commands, partial transcripts and recent actions with your provider. Enabling early location sends DeepSeek a screenshot when the mic opens. API fees may apply. Keys last until you quit by default. Applying a new connection replaces any saved one.
+
+<details>
+<summary>Optional goal checks for DeepSeek Flash text mode</summary>
+
+When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the original window, start a correction with `Revise:` while a task is active or paused.
+
+</details>
 
 ## 4. Optional English and Mandarin speech
 

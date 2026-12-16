@@ -69,6 +69,8 @@ export function loadConfig(file, env = process.env) {
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
     goalDecider: opts.SKYDIVE_GOAL_DECIDER?.trim() || 'valen',
+    dualDecider: opts.SKYDIVE_DUAL_DECIDER?.trim() || 'valen',
+    valenDualModel: opts.VALEN_MODEL?.trim() || 'valen-4b',
     typesafeKey: opts.TYPESAFE_API_KEY?.trim() || '',
     voicePath: opts.SKYDIVE_ASR_DIR,
   }

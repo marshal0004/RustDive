@@ -12,25 +12,42 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文说出任务，也可以打字。语音在本机识别，视觉模型定位控件，点击前由你确认。</p>
+<p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文控制桌面，也可以打字。语音在本机识别，点击前由你确认。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#first-run">第一次使用</a> · <a href="#download">下载安装</a> · <a href="#build">运行新版</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
 
 <a id="workflows"></a>
 <p align="center">
-  <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive 在 Impress 中改标题、调整页序并放映摄影稿，在 JupyterLab 中口述变量名并导出双图报告"></a>
-  <br><sub>动图预览无声 · 在下方选择实录，听完整语音口令</sub>
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="给旋律加上鼓点和贝斯，在 Excalidraw 修改演出海报，再换成三个连座"></a>
+  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ 有声合辑 · 35 秒</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md#zh">原速分段与素材</a>
+  <br><sub>桌面实录剪辑 · 编曲和模拟选座使用合成中文语音 · 海报编辑由脚本提交指令</sub>
 </p>
 
-| 看原速实录 | 任务与结果 | 练习文件 |
-| --- | --- | --- |
-| [▶ PPT 编辑 · 94 秒](docs/media/impress-voice.mp4?raw=true) | 17 条口令、37 个动作。在 Impress 改写四页标题，重排照片，保存后逐页放映。 | [原稿](docs/examples/Studio.pptx?raw=true) · [成稿](docs/examples/Chasing-light.pptx?raw=true) |
-| [▶ JupyterLab · 67 秒](docs/media/jupyter-voice.mp4?raw=true) | 7 条口令、21 个动作。口述标题与变量名，逐格运行，导出含 22 年数据和两张图的报告。 | [Notebook](docs/examples/Study.ipynb?raw=true) · [报告](docs/examples/Report.html?raw=true) |
-| [▶ Calc · 26 秒](docs/media/calc-averages.mp4?raw=true) | 用三条中文语音指令填入两条平均值公式，汇总 12 次测试。 | [练习表格](docs/examples/browser-timings.xlsx?raw=true) |
+## 全程语音操作
 
-录自 Linux X11。PPT 与 JupyterLab 全程使用英文合成语音，由本地语音识别解析口令，OCR 定位菜单。Calc 使用中文语音和 DeepSeek 单脑模式。录制时由脚本核对并批准动作，日常使用时由你确认。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/impress-voice.gif" width="440" alt="在 LibreOffice Impress 中口述标题、重排照片并放映演示文稿"></a>
+      <br><a href="docs/media/impress-voice.mp4?raw=true"><strong>▶ PPT 编辑 · 94 秒</strong></a>
+      <br><sub>17 条口令 · 37 个动作</sub>
+      <p>在 Impress 口述四页标题，重排照片，保存后逐页放映。</p>
+      <a href="docs/examples/Studio.pptx?raw=true">下载原稿</a> · <a href="docs/examples/Chasing-light.pptx?raw=true">查看成稿</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/media/jupyter-voice.mp4?raw=true"><img src="docs/media/jupyter-voice.gif" width="440" alt="在 JupyterLab 逐格运行代码，导出苹果与微软的股价对比图表"></a>
+      <br><a href="docs/media/jupyter-voice.mp4?raw=true"><strong>▶ 股价分析 · 67 秒</strong></a>
+      <br><sub>7 条口令 · 21 个动作</sub>
+      <p>在 JupyterLab 逐格运行代码，导出苹果与微软 22 年的股价对比图。</p>
+      <a href="docs/examples/Study.ipynb?raw=true">Notebook</a> · <a href="docs/examples/Report.html?raw=true">报告</a>
+    </td>
+  </tr>
+</table>
 
-[按时间查看 24 条语音口令](docs/examples/voice-commands.md) · [复现步骤](docs/getting-started.zh-CN.md#demos) · [测试数据](docs/benchmarks/native-browser.json)
+两段均为 Linux X11 原速实录。Open Skydive 在本机识别英文合成语音，用 OCR 定位菜单。录制时由脚本核对并批准动作，日常使用时由你确认。
+
+[按时间查看全部 24 条口令](docs/examples/voice-commands.md) · [跟着视频操作](docs/getting-started.zh-CN.md#demos)
 
 <a id="first-run"></a>
 
@@ -43,7 +60,7 @@
    把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上
    ```
 
-3. 核对黄色底色、**08.24** 和唱片上的贴纸。点 **导出**，保存可编辑的海报。[看 13 秒实录](docs/moon-beat/one-sentence.mp4?raw=true)
+3. 核对黄色底色、**08.24** 和唱片上的贴纸。点 **导出**，保存可编辑的海报。
 
 画布只操作页面内的内容。要操作其他窗口，安装桌面版或运行新版源码。
 
@@ -51,7 +68,7 @@
 
 ## 下载安装
 
-**v0.4.0 安装版** 打开后进入练习画布。要使用视频中的单脑模式、双脑复核或边说边操作，请[运行新版源码](#build)。
+**v0.4.0 安装版** 打开后进入练习画布。要复现两段全语音实录，或使用单脑、双脑模式，请[运行新版源码](#build)。
 
 | 平台 | 下载 v0.4.0 | 安装和验证范围 |
 | --- | --- | --- |
@@ -83,7 +100,11 @@ npx install-electron
 npm start
 ```
 
-1. **选模式**　启动页选 **单脑**，填写 DeepSeek API 密钥。**双脑** 会额外请求同一模型复核点击位置，可能增加延迟和费用。
+**复现 PPT 和 JupyterLab**　从练习画布进入 **控制电脑**，选 **本地指令** 并启用 **本地文字定位**。准备好语音包、英文菜单和 Tesseract 英文数据即可，无需 API 密钥。[分步操作](docs/getting-started.zh-CN.md#demos)
+
+**使用视觉模型**
+
+1. **选模式**　先选 **单脑**，填写 DeepSeek API 密钥。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
 2. **选范围**　先关闭敏感窗口。点 **允许截图并开启桌面控制** 会共享整个主屏。只想分享某个区域，请改从 **更多设置 → 模型连接** 填写密钥，再框选工作区。
 3. **下指令**　可以直接打字。想用语音，先下载约 134 MB 的中英文语音包，再点麦克风。让目标窗口获得焦点，先试试 `圈出搜索框`。
 

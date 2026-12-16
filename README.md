@@ -12,25 +12,42 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>Control your desktop as you speak.</b><br>Type a request or speak in English or Mandarin. Speech recognition runs locally.<br>A vision model finds the controls and you review each click.</p>
+<p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
 
 <a id="workflows"></a>
 <p align="center">
-  <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive edits and reorders a photo presentation in Impress, then dictates a variable name and exports a two-chart report in JupyterLab"></a>
-  <br><sub>Silent GIF preview · Choose a recording below to hear every voice command</sub>
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Add drums and bass, edit a concert poster in Excalidraw and find three seats together"></a>
+  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ Watch with sound · 35 s</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md">Full-length clips and samples</a>
+  <br><sub>Edited desktop footage · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
 </p>
 
-| Watch at original speed | What happens | Try it |
-| --- | --- | --- |
-| [▶ PPTX in Impress · 94 s](docs/media/impress-voice.mp4?raw=true) | 17 voice commands, 37 actions. Rewrite four titles, reorder the photos, save the deck and present it. | [Original](docs/examples/Studio.pptx?raw=true) · [Edited](docs/examples/Chasing-light.pptx?raw=true) |
-| [▶ JupyterLab · 67 s](docs/media/jupyter-voice.mp4?raw=true) | 7 voice commands, 21 actions. Dictate a title and variable name, run individual cells and export a 22-year report with two charts. | [Notebook](docs/examples/Study.ipynb?raw=true) · [Report](docs/examples/Report.html?raw=true) |
-| [▶ Calc · 26 s](docs/media/calc-averages.mp4?raw=true) | Use three Mandarin voice commands to enter two formulas and average 12 benchmark timings. | [Workbook](docs/examples/browser-timings.xlsx?raw=true) |
+## Desktop tasks by voice
 
-Recorded on Linux X11. Impress and JupyterLab use local English speech recognition for every command and OCR to find menus. Calc uses Mandarin and DeepSeek in Single mode. Speech is synthetic. A script checks and approves actions during recording. In daily use, you review them yourself.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/impress-voice.gif" width="440" alt="Edit slide titles, reorder photos and present the deck in LibreOffice Impress"></a>
+      <br><a href="docs/media/impress-voice.mp4?raw=true"><strong>▶ Edit slides · 94 s</strong></a>
+      <br><sub>17 commands · 37 actions</sub>
+      <p>In Impress, dictate four titles, reorder the photos, save the deck and present all five slides.</p>
+      <a href="docs/examples/Studio.pptx?raw=true">Original PPTX</a> · <a href="docs/examples/Chasing-light.pptx?raw=true">Edited deck</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/media/jupyter-voice.mp4?raw=true"><img src="docs/media/jupyter-voice.gif" width="440" alt="Run individual cells in JupyterLab and export two charts comparing Apple and Microsoft stock prices"></a>
+      <br><a href="docs/media/jupyter-voice.mp4?raw=true"><strong>▶ Chart prices · 67 s</strong></a>
+      <br><sub>7 commands · 21 actions</sub>
+      <p>Run cells in JupyterLab and export two charts comparing 22 years of Apple and Microsoft stock prices.</p>
+      <a href="docs/examples/Study.ipynb?raw=true">Notebook</a> · <a href="docs/examples/Report.html?raw=true">HTML report</a>
+    </td>
+  </tr>
+</table>
 
-[24 timestamped voice commands](docs/examples/voice-commands.md) · [Reproduce the demos](docs/getting-started.md#demos) · [Benchmark data](docs/benchmarks/native-browser.json)
+Both demos run at original speed on Linux X11. Open Skydive transcribes synthetic English speech locally and finds menus with OCR. A script handles approval during recording. In daily use, you review each action.
+
+[All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce both demos](docs/getting-started.md#demos)
 
 <a id="first-run"></a>
 
@@ -43,7 +60,7 @@ Recorded on Linux X11. Impress and JupyterLab use local English speech recogniti
    Make the poster butter yellow, move the date to August 24, and put the sticker on the record
    ```
 
-3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy. [Watch the 13-second recording](docs/moon-beat/one-sentence.mp4?raw=true)
+3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy.
 
 The canvas stays inside the page. To work in other windows, install the desktop app or run the current source.
 
@@ -51,7 +68,7 @@ The canvas stays inside the page. To work in other windows, install the desktop 
 
 ## Download
 
-**The v0.4.0 installers** open on the practice canvas. For Single, Dual and actions that start while you speak, [run the current source](#build).
+**The v0.4.0 installers** open on the practice canvas. To reproduce the two voice demos or use Single and Dual modes, [run the current source](#build).
 
 | Platform | Get v0.4.0 | What to expect |
 | --- | --- | --- |
@@ -83,7 +100,11 @@ npx install-electron
 npm start
 ```
 
-1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. **Dual** sends an extra request to the same model to check each click. This can add latency and cost.
+**To reproduce the Impress and JupyterLab demos**, open the practice canvas and choose **Control desktop → Local commands**. Enable **Find labels with local OCR**. Use the speech pack, English menus and Tesseract with English data. No API key is needed. [Follow the steps](docs/getting-started.md#demos)
+
+**To use a vision model**
+
+1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
 2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **More settings** first, then select an area.
 3. **Give a command.** Type directly, or download the 134 MB speech pack and click the microphone. Focus the target window. Try `Circle the search box` first.
 
