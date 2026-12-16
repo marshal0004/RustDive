@@ -492,3 +492,29 @@ for (const { provider, plan, prefix, terminal, failures, plain } of [
     },
   )
 }
+
+test('requestPlan records elapsed request timing on HTTP errors, stream errors, and missing bodies', async () => {
+  const { readCompletion } = await import('../desktop/action-stream.mjs')
+  await assert.rejects(
+    readCompletion({ headers: new Headers(), body: null }, new AbortController().signal),
+    /响应无效/,
+  )
+
+  const httpActivity = new Activity()
+  await assert.rejects(
+    run(() => ({ ok: false, status: 503, body: { cancel() {} } }), { activity: httpActivity }),
+    /HTTP 503/,
+  )
+  assert.equal(httpActivity.report().requests.length, 1)
+  assert.equal(Number.isInteger(httpActivity.report().requests[0].ms), true)
+  assert.equal(httpActivity.report().requests[0].usage, null)
+
+  const streamActivity = new Activity()
+  await assert.rejects(
+    run(() => sse(event(first, 'stop') + done), { activity: streamActivity }),
+    /响应无效/,
+  )
+  assert.equal(streamActivity.report().requests.length, 1)
+  assert.equal(Number.isInteger(streamActivity.report().requests[0].ms), true)
+  assert.equal(streamActivity.report().requests[0].usage, null)
+})
