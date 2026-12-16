@@ -48,7 +48,7 @@ Keep the extracted files together. If your distribution blocks sandbox creation,
 
 ## Optional speech pack
 
-Leave desktop control, then choose **Settings → Download speech pack**. The installer uses the bundled Electron runtime, `curl` and `tar` with bzip2 support. It fetches the English and Mandarin model (about 134 MB) and verifies its pinned SHA-256 before extraction. On Linux, install `curl`, `tar` and `bzip2` if missing. On Windows, check that `curl.exe` and `tar.exe` are on PATH.
+Leave desktop control, then choose **Settings → Download speech pack**. The installer uses the bundled Electron runtime and `tar` with bzip2 support. It probes direct GitHub access and HTTPS mirrors in parallel, then uses the best reachable route. It fetches the English and Mandarin model (about 134 MB) and verifies its pinned SHA-256 before extraction. On Linux, install `tar` and `bzip2` if missing. On Windows, check that `tar.exe` is on PATH. Set `SKYDIVE_VOICE_URL` to a full HTTPS archive URL or `SKYDIVE_GITHUB_MIRRORS` to comma-separated HTTPS mirror prefixes to override automatic detection.
 
 You can also use a launcher under the same account that runs Open Skydive. Restart the app after installing from a launcher.
 

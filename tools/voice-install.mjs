@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { defaultModel, modelFiles, modelName, modelSha256, voiceHome } from '../desktop/speech.mjs'
+import { downloadVoiceArchive, voiceArchiveUrl } from './voice-download.mjs'
 
 if (modelFiles()) {
   console.log('本地语音包已就绪', defaultModel)
@@ -14,22 +15,7 @@ const temp = mkdtempSync(join(voiceHome, 'download-'))
 try {
   const file = process.argv[2] ? resolve(process.argv[2]) : join(temp, 'speech.tar.bz2')
   if (!process.argv[2]) {
-    execFileSync(
-      'curl',
-      [
-        '-fL',
-        '--retry',
-        '3',
-        '--proto',
-        '=https',
-        '--proto-redir',
-        '=https',
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/' + modelName + '.tar.bz2',
-        '-o',
-        file,
-      ],
-      { stdio: 'inherit' },
-    )
+    await downloadVoiceArchive({ url: voiceArchiveUrl(modelName), file })
   }
   const hash = createHash('sha256')
   for await (const data of createReadStream(file)) hash.update(data)
