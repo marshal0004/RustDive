@@ -100,7 +100,20 @@ export class VoiceFlow {
   ended = false
   constructor({ config, start, stop, stage, focus, canLocate, prepare }) {
     Object.assign(this, { config, start, stop, stage, focus, canLocate, prepare })
-    this.origin = focus()
+    this.origin = this.#readFocus()
+  }
+
+  #readFocus() {
+    try {
+      return this.focus()
+    } catch {
+      return undefined
+    }
+  }
+
+  #sameFocus() {
+    if (this.origin === undefined) return false
+    return this.#readFocus() === this.origin
   }
 
   // An early unit can look like a whole command until its suffix arrives.
@@ -142,8 +155,7 @@ export class VoiceFlow {
       this.lookup.controller.abort()
       this.lookup = null
     }
-    if (this.attempted || first?.gesture !== 'click' || !this.canStart(first) || this.focus() !== this.origin)
-      return
+    if (this.attempted || first?.gesture !== 'click' || !this.canStart(first) || !this.#sameFocus()) return
     this.attempted = true
     const controller = new AbortController()
     const start = performance.now()
@@ -158,7 +170,7 @@ export class VoiceFlow {
       found.key !== unit.key ||
       found.hash !== hash ||
       performance.now() - found.start > 2200 ||
-      this.focus() !== this.origin
+      !this.#sameFocus()
     ) {
       found.controller.abort()
       this.lookup = null
@@ -173,6 +185,7 @@ export class VoiceFlow {
     this.lookup?.controller.abort()
     this.lookup = null
     this.inflight?.abort()
+    this.inflight = null
     this.closed = true
     clearTimeout(this.timer)
     this.notify()
@@ -258,7 +271,7 @@ export class VoiceFlow {
     if (prefix.length <= common) return
     this.timer = setTimeout(() => {
       if (this.closed || this.ended || key !== this.key) return
-      if (this.focus() !== this.origin) return this.reject()
+      if (!this.#sameFocus()) return this.reject()
       this.ready = prefix.length
       this.stable = prefix
       this.notify()
@@ -278,7 +291,7 @@ export class VoiceFlow {
       this.lookup.controller.abort()
       this.lookup = null
     }
-    if (!this.index && !this.issued && this.focus() !== this.origin) {
+    if (!this.index && !this.issued && !this.#sameFocus()) {
       this.reject()
       if (!this.started) this.stop()
       return
@@ -351,10 +364,10 @@ export class VoiceFlow {
     signal.throwIfAborted()
     if (this.closed) throw changed()
     if (dispatch) return
-    if (this.index === 0 && this.focus() !== this.origin) throw changed()
+    if (this.index === 0 && !this.#sameFocus()) throw changed()
     if (!this.ended) {
       this.planning = this.units[this.index]
-      if (!this.planning || this.focus() !== this.origin) throw changed()
+      if (!this.planning || !this.#sameFocus()) throw changed()
     }
   }
 

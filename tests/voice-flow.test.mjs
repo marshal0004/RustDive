@@ -455,3 +455,37 @@ test('a partial word during approval blocks dispatch until disambiguated or canc
     else await assert.rejects(release, /更改/)
   }
 })
+
+test('focus read errors reject the flow cleanly without throwing uncaught timer exceptions', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let shouldThrow = false
+  let stops = 0
+  const starts = []
+  const makeFlow = () =>
+    new VoiceFlow({
+      config: { ...deepseek, continuous: true, desktop: true },
+      start: (text) => starts.push(text),
+      stop: () => stops++,
+      stage: () => {},
+      focus: () => {
+        if (shouldThrow) throw Error('window disappeared')
+        return 1
+      },
+      canLocate: () => false,
+    })
+
+  const timerFlow = makeFlow()
+  timerFlow.update(two)
+  shouldThrow = true
+  t.mock.timers.tick(140)
+  assert.equal(timerFlow.closed, true)
+  assert.deepEqual(starts, [])
+
+  shouldThrow = false
+  const finishFlow = makeFlow()
+  finishFlow.update(two)
+  shouldThrow = true
+  finishFlow.finish(two)
+  assert.equal(finishFlow.closed, true)
+  assert.equal(stops, 1)
+})
