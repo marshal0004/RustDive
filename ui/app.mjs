@@ -1,18 +1,18 @@
 import { installStudio } from './studio.mjs'
 import { downloadPoster } from './poster-file.mjs'
-import { en, t, localize } from './language.mjs'
+import { en, t, localize, connectionMessage } from './language.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
 import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
-import { openMic, endMic, endCapture, getFrame } from './media.mjs'
+import { createLaunch, preferredBrain, dualHint } from './launch.mjs'
+import { openMic, endMic } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const native = window.sky
 const practiceHint = $('hint').textContent
-const voiceRoutes = [...$('voiceRoutes').querySelectorAll('button')]
 let caps = {},
   cfg = { ...defaults },
   phase = 'idle',
@@ -22,7 +22,8 @@ let caps = {},
 let acting,
   micOn = false,
   compactVoice = false,
-  liveReady = false,
+  launch,
+  desktopFromLaunch = false,
   probeVersion = 0,
   voiceState = 'idle',
   hideTimer,
@@ -84,21 +85,23 @@ function refresh() {
   $('runDemo').disabled = active || micOn
   $('connectLabel').hidden = !native || cfg.mode !== 'local'
   $('guideDesktop').hidden = !native || cfg.desktop
-  $('setupVoice').hidden = !native || cfg.desktop || cfg.mode === 'live' || !!caps.voice
+  $('setupVoice').hidden = !native || cfg.desktop || !!caps.voice
   $('hint').textContent = t(
     demo
       ? practiceHint
       : cfg.guide
         ? '只标注已开启。试试“圈出收藏按钮”。'
-        : cfg.incremental && (caps.voice || cfg.mode === 'live')
+        : cfg.incremental && caps.voice
           ? cfg.continuous
             ? '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。'
             : '试说“点击日落”。蓝圈表示预览，说完才执行。'
           : '在这里试用语音或文字指令，操作仅作用于这张海报。',
   )
+  $('home').disabled = active || micOn || $('mic').disabled
+  $('pause').hidden = !cfg.desktop || !['running', 'thinking'].includes(phase)
   $('stop').hidden = !active
   $('submit').hidden = active && !field.value.trim()
-  $('submit').disabled = !field.value.trim() || (cfg.mode === 'live' && !liveReady)
+  $('submit').disabled = !field.value.trim()
   $('mic').setAttribute('aria-pressed', String(micOn))
   $('mic').title = t(micOn ? '断开语音' : '开始说话')
   $('mic').querySelector('i').hidden = micOn
@@ -129,7 +132,13 @@ function render(state) {
   phase = state.phase
   // The first fresh desktop frame must mask the same panel bounds as the
   // draft. Reserve any previous report's height before replacing its DOM.
-  if (state.compactVoice === true && phase === 'thinking' && cfg.desktop && cfg.incremental && !settingsOpen) {
+  if (
+    state.compactVoice === true &&
+    phase === 'thinking' &&
+    cfg.desktop &&
+    cfg.incremental &&
+    !settingsOpen
+  ) {
     if (!compactVoice) $('dock').style.minHeight = $('dock').offsetHeight + 'px'
     compactVoice = true
   } else if (compactVoice) clearVoiceHints()
@@ -189,8 +198,10 @@ function report(e) {
 }
 
 function modeChoice(settings) {
-  if (settings.mode === 'live' && settings.liveProvider === 'gemini') return 'gemini'
-  if (settings.mode === 'vision' && ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(settings.modelSlot))
+  if (
+    settings.mode === 'vision' &&
+    ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(settings.modelSlot)
+  )
     return settings.modelSlot
   return settings.mode
 }
@@ -203,23 +214,25 @@ function visionProfile(choice) {
 function refreshPreset() {
   $('fastVoice').hidden =
     $('incrementalBox').hidden ||
-    !['deepseek', 'gemini'].includes($('mode').value) ||
+    $('brainBox').hidden ||
     ($('speed').value === 'fast' && $('incremental').checked)
 }
 
 function canRunSteps() {
-  const mode = $('mode').value
+  const model = visionProfile($('mode').value)
   return (
     !$('incrementalBox').hidden &&
     $('incremental').checked &&
     $('speed').value === 'fast' &&
-    (mode === 'gemini' || (mode === 'deepseek' && !caps.deepseek?.textOnly)) &&
+    !!model &&
+    !model.textOnly &&
     !$('instructions').value
   )
 }
 
 function canPrelocate() {
   return (
+    $('mode').value === 'deepseek' &&
     $('continuous').checked &&
     $('target').value === 'desktop' &&
     !$('guide').checked &&
@@ -227,16 +240,9 @@ function canPrelocate() {
   )
 }
 
-function incrementalOptions(mode, model, desktop) {
-  $('voiceRoutes').hidden = !native || cfg.desktop
-  for (const button of voiceRoutes) {
-    const { provider } = button.dataset
-    const selected = provider === mode
-    button.setAttribute('aria-pressed', String(selected))
-    button.querySelector('span').textContent = t(selected ? '已选' : caps[provider] ? '选择' : '设置密钥')
-  }
-  const core = (mode === 'gemini' && caps.gemini) || (mode === 'deepseek' && caps.deepseek)
-  const supported = core || (['vision', 'alternate'].includes(mode) && caps.vision && model?.textOnly)
+function incrementalOptions(model, desktop) {
+  const supported = !!model
+  $('brainBox').hidden = !native || !supported || model.textOnly
   const verifying = !$('verifyGoalBox').hidden && $('verifyGoal').checked
   $('incrementalBox').hidden = !native || !supported || verifying
   $('continuousBox').hidden = !canRunSteps()
@@ -252,29 +258,26 @@ function incrementalOptions(mode, model, desktop) {
     return
   }
   const data = t(!model?.textOnly ? '当前截图' : desktop ? '当前 OCR 文字和位置' : '当前画布控件和文字')
-  const info =
-    mode === 'gemini'
-      ? t('优先在本机定位目标，仅使用当前 Gemini Live 连接。')
-      : en
-        ? `If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`
-        : `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`
+  const info = en
+    ? `If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`
+    : `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`
   $('incrementalNote').textContent =
-    info + ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
+    info +
+    ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
 }
 
 function configure(settings) {
+  if (!cfg.desktop && settings.desktop) desktopFromLaunch = !$('launch').hidden
+  const leaving = cfg.desktop && !settings.desktop
   cfg = settings
   clearVoiceHints()
   document.body.classList.toggle('desktop', cfg.desktop)
   const choice = modeChoice(cfg)
-  $('model').textContent =
-    cfg.mode === 'vision'
-      ? visionProfile(choice).model
-      : choice === 'gemini'
-        ? caps.gemini.model
-        : choice === 'live'
-          ? 'OpenAI Realtime'
-          : t('本地模式')
+  const model = visionProfile(choice)
+  $('model').textContent = model?.model || t('本地模式')
+  $('panelBrain').hidden = !model || model.textOnly
+  $('panelBrain').textContent = t(cfg.brain === 'dual' ? '双脑' : '单脑')
+  if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
   $('model').title = $('model').textContent
   $('scope').textContent =
     (cfg.region ? t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : t('主屏幕')) +
@@ -285,33 +288,33 @@ function configure(settings) {
   $('ink').replaceChildren()
   closeSettings()
   render({ phase: 'idle' })
-  if (cfg.mode === 'live') {
-    liveReady = false
-    render({ phase: 'idle', text: '正在连接实时模型…' })
-  }
-  field.focus({ preventScroll: true })
+  if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
+  if ($('launch').hidden) field.focus({ preventScroll: true })
 }
 
 function notice() {
   const desktop = $('target').value === 'desktop'
   const mode = $('mode').value
   const model = visionProfile(mode)
-  const realtime = mode === 'live' || mode === 'gemini'
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
-  $('quickBox').hidden = !desktop || realtime
-  $('voiceBox').hidden = !native || cfg.desktop || realtime
+  $('quickBox').hidden = !desktop
+  $('voiceBox').hidden = !native
   $('voiceNote').hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
-  $('ocrBox').hidden = !desktop || (mode !== 'local' && mode !== 'gemini')
+  $('ocrBox').hidden = !desktop || mode !== 'local'
   $('regionBox').hidden = !desktop
   $('fullScreen').hidden = !region
   $('regionLabel').textContent = region ? region.width + ' × ' + region.height : t('整个主屏')
   $('preferences').hidden = mode === 'local'
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
-  incrementalOptions(mode, model, desktop)
-  if ($('continuous').checked) $('fastClicks').checked = false
-  $('fastClicks').disabled = mode === 'gemini' || $('continuous').checked
+  incrementalOptions(model, desktop)
+  $('advancedMode').textContent = $('continuous').checked ? t('语音分步执行') : ''
+  const dual = !$('brainBox').hidden && $('brain').value === 'dual'
+  $('fastClicks').disabled = dual || $('continuous').checked
+  if ($('fastClicks').disabled) $('fastClicks').checked = false
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   const parts = []
+  if (dual && !$('guide').checked) parts.push(t(dualHint))
+  if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
   else if (desktop)
     parts.push(
@@ -320,7 +323,9 @@ function notice() {
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
   if (model) {
-    const endpoint = ['deepseek', 'valen', 'anthropic', 'chat'].includes(mode) ? model.endpoint : caps.endpoint
+    const endpoint = ['deepseek', 'valen', 'anthropic', 'chat'].includes(mode)
+      ? model.endpoint
+      : caps.endpoint
     const recipient =
       mode === 'deepseek'
         ? 'DeepSeek (' + endpoint + ')'
@@ -357,10 +362,20 @@ function notice() {
     if (verifier)
       parts.push(
         en
-          ? 'After actions, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
-            (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
-          : '操作后会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
-            '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
+          ? 'After actions, ' +
+              verifier.name +
+              ' (' +
+              verifier.endpoint +
+              ') receives your goal and current ' +
+              (desktop ? 'OCR text' : 'canvas state') +
+              ' to check completion.'
+          : '操作后会将任务目标和当前' +
+              (desktop ? 'OCR 文字' : '画布状态') +
+              '发给 ' +
+              verifier.name +
+              '（' +
+              verifier.endpoint +
+              '）核对是否完成。',
       )
     if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
       parts.push(
@@ -368,27 +383,6 @@ function notice() {
           ? 'Unencrypted HTTP. Only test non-sensitive data on a trusted network.'
           : '当前使用明文 HTTP，仅在可信网络测试非敏感内容。',
       )
-  } else if (mode === 'gemini') {
-    parts.push(
-      en
-        ? 'Google Gemini Live receives instructions, recent actions and images of ' +
-            area +
-            ' during speech or tasks. With the mic on, local speech detection triggers audio sharing, including brief surrounding sounds.'
-        : '讲话或执行任务时，会向 Google Gemini Live 发送指令、近期操作和' +
-            area +
-            '画面。开麦后，本机检测到讲话才发送音频，包含讲话前后的短暂环境声。',
-    )
-    if (desktop && !$('guide').checked) parts.push(t('语音控制仍在测试中，桌面单击需要确认。'))
-  } else if (mode === 'live') {
-    parts.push(
-      en
-        ? 'Streams ' +
-            area +
-            ' to OpenAI during speech or tasks. Microphone audio is streamed while enabled. API charges apply.'
-        : '检测到讲话或执行任务时，会向 OpenAI 发送' +
-            area +
-            '画面，开启麦克风还会发送声音。将产生 API 费用。',
-    )
   } else if (desktop) {
     parts.push(
       en
@@ -408,23 +402,21 @@ function notice() {
         ? 'No API key required on the default endpoint. High-risk clicks (send, delete, pay, credentials) always require approval.'
         : '默认免费接口无需 API 密钥。发送、删除、付款或凭据等高风险点击始终需要确认。',
     )
-  if (mode === 'gemini' || mode === 'deepseek' || mode === 'anthropic' || (mode === 'chat' && !model?.local))
+  if (mode === 'deepseek' || mode === 'anthropic' || (mode === 'chat' && !model?.local))
     parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
   if (mode === 'chat' && model?.local)
-    parts.push(en ? 'Runs against your local server with no API key required.' : '连接本机本地模型服务，无需 API 密钥。')
+    parts.push(
+      en
+        ? 'Runs against your local server with no API key required.'
+        : '连接本机本地模型服务，无需 API 密钥。',
+    )
   if (!$('fastBox').hidden && $('fastClicks').checked)
     parts.push(
       en
         ? 'Unreviewed clicks may submit or delete data. OCR clicks still require approval.'
         : '免确认点击可能意外提交或删除数据。按 OCR 文字点击仍需确认。',
     )
-  if (desktop && mode === 'gemini' && $('localOcr').checked)
-    parts.push(
-      en
-        ? 'Local OCR requires Tesseract. Clicks must match one visible label, checked again before execution.'
-        : '需安装 Tesseract。点击只允许匹配唯一可见的文字，执行前再次核对。',
-    )
-  else if (!$('ocrBox').hidden && $('localOcr').checked)
+  if (!$('ocrBox').hidden && $('localOcr').checked)
     parts.push(
       en
         ? 'Tesseract reads a local screen capture to find one exact text match. Try “circle Save note”.'
@@ -444,7 +436,7 @@ function notice() {
     )
   $('notice').textContent = parts.join(' ')
   $('apply').textContent =
-    (model && !model.textOnly) || realtime
+    model && !model.textOnly
       ? desktop
         ? en
           ? 'Allow screenshots & control'
@@ -462,10 +454,15 @@ function showSettings(desktop = cfg.desktop) {
   if (micOn || $('mic').disabled) call('mic', false)
   clearVoiceHints()
   settingsOpen = true
+  $('launch').inert = true
+  $('advanced').open = $('launch').hidden && !cfg.desktop
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
   region = cfg.region ?? null
   $('mode').value = modeChoice(cfg)
+  const profile = visionProfile($('mode').value)
+  const vision = !!profile && !profile.textOnly
+  $('brain').value = vision ? cfg.brain || 'single' : preferredBrain()
   $('speed').value = cfg.speed
   $('instructions').value = cfg.instructions ?? ''
   $('guide').checked = cfg.guide
@@ -475,12 +472,13 @@ function showSettings(desktop = cfg.desktop) {
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   $('verifyGoal').checked = cfg.verifyGoal === true
-  $('incremental').checked = cfg.incremental === true && desktop === cfg.desktop
-  $('continuous').checked = cfg.continuous === true && desktop === cfg.desktop
+  $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
+  $('continuous').checked = cfg.continuous === true && vision
   notice()
 }
 function closeSettings() {
   settingsOpen = false
+  $('launch').inert = false
   resetProbe()
   $('modelHelp').open = false
   $('apiKey').value = ''
@@ -524,15 +522,15 @@ function openSpeechSetup() {
 }
 
 async function listen() {
-  if (settingsOpen || $('mic').disabled) return
+  if (settingsOpen || !$('launch').hidden || $('mic').disabled) return
   if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
   if (micOn) return call('mic', false)
-  if (!caps.voice && cfg.mode !== 'live') {
-    if (cfg.desktop) return report('请退出桌面控制，在“设置”中下载语音包后重试。')
+  if (!caps.voice) {
     if (studio.active) studio.close()
     return openSpeechSetup()
   }
   $('mic').disabled = true
+  $('home').disabled = true
   try {
     const inStudio = studio.active
     const rate = await call('mic', inStudio ? 'studio' : true)
@@ -552,14 +550,14 @@ async function listen() {
     else report(message)
   } finally {
     $('mic').disabled = false
+    refresh()
   }
 }
 
 async function reply({ id, op, value }) {
   try {
     let result
-    if (op === 'frame') result = await getFrame(value)
-    else if (op === 'bounds') result = bounds()
+    if (op === 'bounds') result = bounds()
     else if (op === 'controls') result = canvasControls()
     else if (op === 'perform') {
       acting = new AbortController()
@@ -579,11 +577,6 @@ function event(op, data) {
     case 'configured':
       configure(data)
       break
-    case 'liveReady':
-      liveReady = data
-      if (data && cfg.mode === 'live' && phase === 'idle') render({ phase: 'idle', text: '实时模型已连接' })
-      else refresh()
-      break
     case 'error':
       if (studio.active) studio.status(t(data))
       else report(data)
@@ -595,9 +588,6 @@ function event(op, data) {
       clearVoiceHints()
       acting?.abort()
       cancelLab()
-      break
-    case 'endCapture':
-      endCapture()
       break
     case 'endMic':
       endListening()
@@ -640,7 +630,7 @@ function event(op, data) {
       break
     }
     case 'voiceToggle':
-      if (native && !$('mic').disabled) {
+      if (native && $('launch').hidden && !$('mic').disabled) {
         if (settingsOpen) closeSettings()
         listen()
       }
@@ -663,7 +653,7 @@ $('studioExport').onclick = () => {
   if (studio.active) downloadPoster(studio.poster)
 }
 if (native) {
-  document.body.classList.add('native')
+  document.body.classList.add('native', 'starting')
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot')
@@ -689,7 +679,14 @@ if (native) {
 }
 document.addEventListener('keydown', (e) => {
   // Let the Moon Beat dialog handle its own Escape, Return and mic controls.
-  if (e.defaultPrevented || e.repeat || e.isComposing || studio.active) return
+  if (
+    (!$('launch').hidden && !settingsOpen) ||
+    e.defaultPrevented ||
+    e.repeat ||
+    e.isComposing ||
+    studio.active
+  )
+    return
   const inPrompt = document.activeElement === field || document.activeElement === document.body
   const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
@@ -738,6 +735,7 @@ function resetProbe() {
 }
 
 function refreshVoice() {
+  launch?.refresh(caps, voiceState)
   const busy = voiceState === 'loading'
   $('voiceLabel').textContent = caps.voice
     ? en
@@ -764,12 +762,11 @@ function refreshModels() {
   const primary = $('mode').querySelector('[value=vision]')
   $('mode').querySelector('[value=alternate]')?.remove()
   primary.disabled = !caps.vision
-  $('mode').querySelector('[value=live]').disabled = !caps.live
   if (!native) return
   const label = (profile) => (profile.textOnly ? 'OCR · ' : en ? 'Vision · ' : '视觉 · ') + profile.model
   primary.textContent = caps.vision ? label(caps) : t('视觉模型')
   if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
-  for (const provider of ['valen', 'anthropic', 'chat', 'deepseek', 'gemini']) {
+  for (const provider of ['valen', 'anthropic', 'chat', 'deepseek']) {
     const option = $('mode').querySelector('[value=' + provider + ']')
     option.hidden = option.disabled = !caps[provider]
     if (caps[provider])
@@ -777,14 +774,16 @@ function refreshModels() {
         provider === 'valen'
           ? 'Valen · ' +
             caps.valen.model +
-            (caps.valen.endpoint === 'https://api.valen-team.workers.dev' ? (en ? ' (Free)' : '（免费）') : '')
+            (caps.valen.endpoint === 'https://api.valen-team.workers.dev'
+              ? en
+                ? ' (Free)'
+                : '（免费）'
+              : '')
           : provider === 'anthropic'
             ? 'Claude · ' + caps.anthropic.model
             : provider === 'chat'
               ? (caps.chat.local ? (en ? 'Local · ' : '本地 · ') : 'Chat · ') + caps.chat.model
-              : provider === 'deepseek'
-                ? t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
-                : 'Gemini Live · ' + caps.gemini.model
+              : t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
@@ -805,7 +804,7 @@ function refreshModels() {
             ? en
               ? 'This session'
               : '仅本次'
-            : caps.vision || caps.live || caps.deepseek || caps.gemini || caps.anthropic || caps.chat
+            : caps.vision || caps.deepseek || caps.anthropic || caps.chat
               ? en
                 ? 'From environment'
                 : '来自环境配置'
@@ -828,8 +827,37 @@ function refreshModels() {
       : '保存或解锁时，系统可能会请求访问钥匙串。'
   refreshVoice()
 }
+if (native) {
+  launch = createLaunch({
+    call,
+    connected(next) {
+      caps = next
+      refreshModels()
+    },
+    settings(slot, brain) {
+      if (settingsOpen) return closeSettings()
+      showSettings(true)
+      $('brain').value = brain
+      if (slot) {
+        $('mode').value = slot === 'primary' ? 'vision' : slot
+        changeRoute()
+        $('brain').focus()
+      } else {
+        $('modelHelp').open = true
+        $('provider').focus()
+      }
+    },
+    practice: () => field.focus({ preventScroll: true }),
+  })
+  $('home').onclick = async () => {
+    if (settingsOpen) closeSettings()
+    if (cfg.mode !== 'local' || cfg.guide) await call('configure', { ...defaults })
+    launch.show(true)
+  }
+}
 refreshModels()
 if (native) {
+  launch.show(!caps.settings.desktop)
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
@@ -837,7 +865,7 @@ if (native) {
     $('connectionError').hidden = true
     const localChat = provider === 'ollama' || provider === 'lmstudio'
     const needsBase = provider === 'proxy' || localChat
-    const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
+    const fixedModel = provider === 'deepseek' ? 'deepseek-flash' : null
     const defaultModels = {
       openai: 'gpt-5-mini',
       anthropic: 'claude-sonnet-4-5',
@@ -855,18 +883,17 @@ if (native) {
     $('baseUrl').value = defaultUrls[provider] || ''
     $('modelId').value = fixedModel || defaultModels[provider] || 'gpt-5-mini'
     $('modelId').readOnly = !!fixedModel
-    $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled =
-      !['openai', 'proxy'].includes(provider)
+    $('secondLabel').hidden =
+      $('secondModel').hidden =
+      $('secondModel').disabled =
+        !['openai', 'proxy'].includes(provider)
     $('secondModel').value = $('apiKey').value = ''
     $('apiKey').required = !localChat
     $('apiKey').placeholder = localChat ? t('可选（本机无需密钥）') : t('输入新密钥')
     $('testNote').textContent = localChat
       ? t('仅向本机模型服务发送固定短文本，无需密钥。')
-      : t(
-          provider === 'gemini'
-            ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
-            : '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。',
-        ) + (provider === 'proxy' ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
+      : t('测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。') +
+        (provider === 'proxy' ? ' ' + t('请先核对服务地址，测试会将密钥发给该服务。') : '')
     if (fixedModel) $('testNote').textContent += ' ' + t('应用连接后，请先确认画面共享范围。')
   }
   $('provider').onchange()
@@ -896,22 +923,14 @@ if (native) {
   function lockConnection(disabled) {
     for (const id of ['unlockConnection', 'saveConnection', 'clearConnection', 'testConnection'])
       $(id).disabled = disabled
-    for (const button of voiceRoutes) button.disabled = disabled
   }
   async function updateConnection(op) {
-    const messages = {
-      'Choose a provider.': '请选择服务商',
-      'Enter a valid API key.': '请输入有效的 API 密钥',
-      'Enter a valid model ID.': '请检查模型名称',
-      'Use an HTTPS base URL or local HTTP.': '请使用 HTTPS 服务地址。HTTP 仅限本机。',
-      'Secure storage is unavailable.': '系统加密存储不可用',
-      'Could not update the saved connection.': '无法更新已保存的连接',
-    }
     lockConnection(true)
     const version = ++probeVersion
     $('connectionError').hidden = true
     const desktop = $('target').value === 'desktop'
     const selection = region
+    const brain = $('brain').value
     try {
       if (op === 'testConnection') {
         const result = $('testResult')
@@ -923,18 +942,16 @@ if (native) {
         if (version !== probeVersion) return
         const status = {
           text: '主模型已回复。点“应用连接”继续。',
-          live: '实时连接测试成功。点“应用连接”继续。',
           access: '请核对密钥和模型访问权限。',
           quota: '请检查余额、配额和请求频率，稍后重试。',
           service: '服务暂不可用，请稍后重试。',
           model: '请求未通过，请核对主模型和接口地址。',
           invalid: '服务未返回有效回复，请核对接口兼容性和模型。',
           timeout: '连接超时，请检查网络后重试。',
-          liveError: 'Gemini Live 连接失败，请检查网络、密钥和模型权限',
           network: '无法连接，请检查网络和服务地址。',
           busy: '请等待上一次测试完成。',
         }
-        result.dataset.error = ['live', 'text'].includes(code) ? 'no' : 'yes'
+        result.dataset.error = code === 'text' ? 'no' : 'yes'
         result.textContent = t(status[code] ?? status.network)
         result.scrollIntoView({ block: 'nearest' })
         return
@@ -951,27 +968,17 @@ if (native) {
       configure(caps.settings)
       showSettings(desktop)
       region = selection
+      $('brain').value = brain
       // A saved connection exposes one provider only. Keep the session local until explicit consent.
-      $('incremental').checked = false
       $('mode').value =
-        op === 'clearConnection'
-          ? 'local'
-          : caps.gemini
-            ? 'gemini'
-            : caps.deepseek
-              ? 'deepseek'
-              : caps.anthropic
-                ? 'anthropic'
-                : caps.chat
-                  ? 'chat'
-                  : 'vision'
-      notice()
+        op === 'clearConnection' ? 'local' : modeChoice({ mode: 'vision', modelSlot: caps.defaultVisionSlot })
+      changeRoute()
       $('mode').focus()
     } catch (e) {
       if (version !== probeVersion) return
       resetProbe()
       $('connectionError').hidden = false
-      $('connectionError').textContent = en ? e.message : (messages[e.message] ?? e.message)
+      $('connectionError').textContent = connectionMessage(e.message)
       $('connectionError').scrollIntoView({ block: 'nearest' })
     } finally {
       if (op !== 'testConnection') $('apiKey').value = ''
@@ -996,7 +1003,8 @@ if (native) {
       list.replaceChildren()
       for (const item of data.checks) {
         const row = document.createElement('div')
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;font-size:12px'
+        row.style.cssText =
+          'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;font-size:12px'
         const left = document.createElement('span')
         const dot = item.status === 'ok' ? '● ' : item.status === 'warn' ? '◐ ' : '○ '
         left.textContent = dot + item.label + ': ' + item.detail
@@ -1020,7 +1028,7 @@ if (native) {
   }
   $('refreshDoctor').onclick = loadDoctor
   $('setupVoice').onclick = openSpeechSetup
-  $('downloadVoice').onclick = async () => {
+  $('launchVoice').onclick = $('downloadVoice').onclick = async () => {
     voiceState = 'loading'
     refreshVoice()
     $('voiceNote').scrollIntoView({ block: 'nearest' })
@@ -1061,59 +1069,42 @@ $('apply').onclick = async () => {
       localOcr: !$('ocrBox').hidden && $('localOcr').checked,
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
-      mode: visionProfile(choice) ? 'vision' : choice === 'gemini' ? 'live' : choice,
-      modelSlot: ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice) ? choice : 'primary',
-      liveProvider: choice === 'gemini' ? 'gemini' : 'openai',
+      mode: visionProfile(choice) ? 'vision' : choice,
+      modelSlot: ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)
+        ? choice
+        : 'primary',
+      brain: $('brainBox').hidden ? 'single' : $('brain').value,
       speed: $('speed').value,
       instructions: $('instructions').value,
       guide: $('guide').checked,
-      fastClicks: !continuous && choice !== 'gemini' && $('fastClicks').checked,
+      fastClicks: !$('fastBox').hidden && $('fastClicks').checked,
       continuous,
       prelocate: continuous && canPrelocate() && $('prelocate').checked,
       ...(continuous && { countdown: false }),
       verifyGoal,
       incremental: !verifyGoal && !$('incrementalBox').hidden && $('incremental').checked,
     })
+    if (!$('launch').hidden && !cfg.desktop) launch.show(false)
   } catch (e) {
     closeSettings()
-    report(e)
+    if ($('launch').hidden) report(e)
+    else {
+      $('launchError').textContent = t(e.message)
+      $('launchError').hidden = false
+    }
   } finally {
     $('apply').disabled = false
   }
 }
 
 function changeRoute() {
-  $('incremental').checked = false
-  $('continuous').checked = false
+  const model = visionProfile($('mode').value)
+  const vision = !!model && !model.textOnly
+  if (vision) $('speed').value = 'fast'
+  $('incremental').checked = $('continuous').checked = vision
   notice()
 }
 
-function chooseProvider(provider) {
-  if ($('provider').value === provider) return
-  $('provider').value = provider
-  $('provider').onchange()
-}
-
-// Route buttons and presets edit only the draft. Screen sharing still needs Apply.
-for (const button of voiceRoutes) {
-  button.onclick = () => {
-    const { provider } = button.dataset
-    if (!native || cfg.desktop) return
-    if (!caps[provider]) {
-      $('modelHelp').open = true
-      chooseProvider(provider)
-      $('apiKey').focus({ preventScroll: true })
-      $('providerForm').scrollIntoView({ block: 'nearest' })
-      return
-    }
-    $('modelHelp').open = false
-    if ($('mode').value !== provider) {
-      $('mode').value = provider
-      changeRoute()
-    }
-    $('incrementalBox').scrollIntoView({ block: 'nearest' })
-  }
-}
 $('fastVoice').onclick = () => {
   if ($('fastVoice').hidden) return
   $('speed').value = 'fast'
@@ -1123,8 +1114,13 @@ $('fastVoice').onclick = () => {
   $('incrementalBox').scrollIntoView({ block: 'nearest' })
 }
 for (const id of ['incremental', 'continuous', 'speed']) $(id).onchange = notice
-for (const id of ['mode', 'target', 'localOcr']) $(id).onchange = changeRoute
-for (const id of ['fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
+function changeScope() {
+  if (visionProfile($('mode').value)?.textOnly) $('incremental').checked = false
+  notice()
+}
+$('mode').onchange = changeRoute
+for (const id of ['target', 'localOcr']) $(id).onchange = changeScope
+for (const id of ['brain', 'fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
 $('instructions').oninput = notice
 $('guide').onchange = () => {
   $('continuous').checked = false
@@ -1134,12 +1130,10 @@ for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()
   if (!settingsOpen) showSettings()
-  const choice = $('mode').value
-  if (!$('modelHelp').open && ['deepseek', 'gemini'].includes(choice)) chooseProvider(choice)
   $('modelHelp').open = true
   const control = $('unlockConnection').hidden ? $('provider') : $('unlockConnection')
   control.focus()
-  $('voiceRoutes').scrollIntoView({ block: 'nearest' })
+  $('modelHelp').scrollIntoView({ block: 'nearest' })
 }
 $('guideDesktop').onclick = () => {
   if (!native || cfg.desktop) return
@@ -1149,6 +1143,7 @@ $('guideDesktop').onclick = () => {
   $('guide').checked = true
   $('localOcr').checked = $('fastClicks').checked = false
   $('modelHelp').open = false
+  $('advanced').open = true
   notice()
   $('guide').focus()
   $('apply').scrollIntoView({ block: 'nearest' })
@@ -1170,7 +1165,7 @@ $('crop').onclick = async () => {
     const selected = await call('selectRegion', en ? 'en' : 'zh')
     if (selected) {
       region = selected
-      changeRoute()
+      changeScope()
     }
   } catch (e) {
     report(e)
@@ -1180,7 +1175,7 @@ $('crop').onclick = async () => {
 }
 $('fullScreen').onclick = () => {
   region = null
-  changeRoute()
+  changeScope()
 }
 $('closeSettings').onclick = closeSettings
 $('forget').onclick = () => {
@@ -1192,6 +1187,11 @@ $('dismiss').onclick = () => {
 }
 $('allow').onclick = () => call('review', { id: reviewId, accept: true })
 $('deny').onclick = () => call('review', { id: reviewId, accept: false })
+$('pause').onclick = () => call('pause')
+$('panelBrain').onclick = () => {
+  if (!settingsOpen) showSettings()
+  $('brain').focus()
+}
 $('stop').onclick = () => call('stop')
 $('erase').onclick = () => call('erase')
 $('resume').onclick = () => call('resume')
@@ -1200,7 +1200,11 @@ $('leave').onclick = () => call('exit')
 for (const id of ['quit', 'minimize', 'maximize']) $(id).onclick = () => call(id)
 for (const b of $('ideas').children) b.onclick = () => submit(b.dataset.prompt)
 document.addEventListener('pointerdown', (e) => {
-  if (settingsOpen && !e.target.closest('#settings,#config,#connection,#computer,#more')) closeSettings()
+  if (
+    settingsOpen &&
+    !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain')
+  )
+    closeSettings()
 })
 refresh()
 document.body.dataset.ready = 'yes'

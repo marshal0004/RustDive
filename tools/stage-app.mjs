@@ -33,7 +33,6 @@ const sources = {
     'doctor.mjs',
     'duplex.mjs',
     'duplex-preview.mjs',
-    'gemini-live.mjs',
     'goal-check.mjs',
     'incremental.mjs',
     'macos.mjs',
@@ -43,7 +42,8 @@ const sources = {
     'picker.cjs',
     'preload.cjs',
     'probe.mjs',
-    'realtime.mjs',
+    'native-route.mjs',
+    'landmarks.mjs',
     'setup.mjs',
     'speech-worker.mjs',
     'speech-pool.mjs',
@@ -61,6 +61,7 @@ const sources = {
   ui: [
     'activity.mjs',
     'app.mjs',
+    'launch.mjs',
     'art.mjs',
     'audio-worklet.js',
     'icons.mjs',
@@ -122,7 +123,7 @@ export function stageApp(target, app) {
   }
   for (const [dir, files] of Object.entries(sources))
     for (const file of files) add(join(root, dir, file), join(dir, file))
-  for (const pkg of ['koffi', 'sherpa-onnx-node', 'ws', koffi, sherpa]) {
+  for (const pkg of ['koffi', 'sherpa-onnx-node', koffi, sherpa]) {
     const from = join([koffi, sherpa].includes(pkg) ? native : modules, pkg)
     const dest = join('node_modules', pkg)
     const meta = read(join(from, 'package.json'))
@@ -135,7 +136,6 @@ export function stageApp(target, app) {
       }
     }
     include('', /^(?:package\.json|[\w.-]+\.[cm]?js|(?:license|notice|copying)(?:\.[\w-]+)?)$/i)
-    if (pkg === 'ws') include('lib', /^[\w-]+\.js$/)
     if (pkg === 'koffi') {
       include('src/koffi', /^(?:index|indirect)\.c?js$/)
       include('src/koffi/src', /^static\.c?js$/)

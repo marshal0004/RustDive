@@ -4,13 +4,10 @@ import { quickPlan } from '../src/fast.mjs'
 import { resolveLabel } from './ocr.mjs'
 import { voiceDraft, voiceIntent, voicePreview } from './voice-intent.mjs'
 
-export function singleBrainRoute(settings, provider) {
-  if (!settings.incremental || settings.verifyGoal) return null
-  if (settings.mode === 'live' && settings.liveProvider === 'gemini') return 'gemini'
-  if (settings.mode !== 'vision') return null
-  if (settings.modelSlot === 'deepseek') return 'vision'
-  if (['primary', 'alternate'].includes(settings.modelSlot) && provider?.textOnly) return 'text'
-  return null
+export function speechRoute(settings, provider) {
+  if (!settings.incremental || settings.verifyGoal || settings.mode !== 'vision') return null
+  if (provider?.textOnly) return ['primary', 'alternate'].includes(settings.modelSlot) ? 'text' : null
+  return 'vision'
 }
 
 // Local energy can pause an active task before the first ASR hypothesis.
@@ -68,8 +65,8 @@ export class IncrementalPlan {
   sealed = false
   shown = false
 
-  constructor({ route, settings, focus, read, plan, preview, stage, timing, hint }) {
-    Object.assign(this, { route, settings, focus, read, plan, preview, stage, timing, hint })
+  constructor({ route, settings, focus, read, plan, preview, stage, timing }) {
+    Object.assign(this, { route, settings, focus, read, plan, preview, stage, timing })
   }
 
   foreground() {
@@ -80,9 +77,7 @@ export class IncrementalPlan {
     }
   }
 
-  partial(text, local = false) {
-    if (this.sealed) return
-    if (local) this.hint?.(text)
+  partial(text) {
     if (this.sealed) return
     const intent = voicePreview(text)
     if (!eligible(intent, this.settings.guide)) return this.discard()
@@ -150,8 +145,7 @@ export class IncrementalPlan {
     }
     // Local previews can follow corrections. Limit speculative network use
     // to one known, single-action request per utterance.
-    if (this.route === 'gemini' || this.spent || !voiceDraft(text) || quickPlan(text, this.settings))
-      return null
+    if (this.spent || !voiceDraft(text) || quickPlan(text, this.settings)) return null
     if (this.route === 'text' && !job.target) return null
     this.spent = true
     this.stage('planning')
@@ -190,14 +184,12 @@ export class IncrementalPlan {
     const job = this.job
     if (!job) return
     clearTimeout(job.timer)
-    if (!job.scene || (this.route !== 'gemini' && voiceIntent(text)?.key !== job.intent.key))
-      return this.discard()
+    if (!job.scene || voiceIntent(text)?.key !== job.intent.key) return this.discard()
     this.hide()
   }
 
   canMatch(text) {
     if (this.cancelled || !this.sealed || !voiceDraft(text)) return false
-    if (this.route === 'gemini' && this.settings.instructions) return false
     return eligible(voiceIntent(text), this.settings.guide)
   }
 
@@ -228,20 +220,6 @@ export class IncrementalPlan {
     if (!this.canMatch(text)) return null
     const job = this.job
     const intent = voiceIntent(text)
-    if (this.route === 'gemini') {
-      // Gemini can transcribe late. Only a complete provider transcript and
-      // a current unique target can use the local path, even without hints.
-      if (!observation) return null
-      if (job && (!this.valid(job) || job.intent.key !== intent.key || job.scene !== observation.id))
-        return null
-      const match = locate(intent, observation)
-      if (!match) return null
-      this.expectChange(intent, observation.controls)
-      this.discard()
-      this.timing(job?.target ? 'earlyMatch' : 'directMatch', job?.start ?? performance.now())
-      return match.name === 'mark' ? [match, { name: 'done', text: '已标注' }] : [match]
-    }
-
     if (!job || !this.valid(job) || job.scene !== observation?.id || intent.key !== job.intent.key) {
       this.discard()
       return null

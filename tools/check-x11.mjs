@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
 import assert from 'node:assert/strict'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.SKYDIVE_PRIVATE_XVFB) {
@@ -22,7 +23,7 @@ const app = await _electron.launch({
 const dir = process.env.SKYDIVE_SCREENSHOTS
 try {
   const page = await app.firstWindow()
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   const take = async (name) => {
     if (!dir) return
     const base64 = await app.evaluate(async ({ desktopCapturer, screen }) => {
@@ -75,6 +76,7 @@ try {
     assert.equal(await page.locator('#feedback').getAttribute('data-phase'), phase, status)
   }
   await page.locator('#computer').click()
+  await page.locator('#mode').selectOption('local')
   await page.locator('#apply').click()
   await page.waitForSelector('body.desktop', { timeout: 5000 })
   await page.waitForTimeout(350)
@@ -134,6 +136,7 @@ try {
       document.body.append(twin)
     })
     await page.locator('#computer').click()
+    await page.locator('#mode').selectOption('local')
     await page.locator('#localOcr').check()
     const open = app.waitForEvent('window', { predicate: (w) => w !== page && w !== notes })
     await page.locator('#crop').click()

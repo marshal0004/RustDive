@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { DuplexPreview } from './duplex-preview.mjs'
-import { FrameSampler, SpeechTurns } from './duplex.mjs'
-import { IncrementalPlan, singleBrainRoute, VoiceOnset } from './incremental.mjs'
+import { SpeechTurns } from './duplex.mjs'
+import { IncrementalPlan, speechRoute, VoiceOnset } from './incremental.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -14,36 +14,22 @@ import { viewport } from '../src/viewport.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { snapshot, visualEvidence, compareEvidence, inspectTarget } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
-import { VoiceFlow, supportsFlow } from './voice-flow.mjs'
+import { VoiceFlow } from './voice-flow.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
-import { loadConfig, modelMenu, selectModel } from './config.mjs'
+import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
-import { infer } from './vision.mjs'
-import { Live } from './realtime.mjs'
-import { GeminiLive, groundedLivePlan } from './gemini-live.mjs'
-import { indexDeepSeek, planDeepSeek } from './deepseek-vision.mjs'
+import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
+import { landmarks } from './landmarks.mjs'
+import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
-import { planValen } from './valen-decision.mjs'
 import { createGoalVerifier, planWithGoalCheck } from './goal-check.mjs'
-import { planAnthropic } from './anthropic.mjs'
-import { isLoopbackUrl, planChatVision } from './chat-vision.mjs'
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 
-const {
-  app,
-  BrowserWindow,
-  Menu,
-  desktopCapturer,
-  globalShortcut,
-  ipcMain,
-  screen,
-  shell,
-  systemPreferences,
-} = electron
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const base = loadConfig(join(root, '.env'))
 const goalVerifier = createGoalVerifier(base)
@@ -65,7 +51,6 @@ let selecting = null
 let win,
   overlay,
   control,
-  live,
   bridge,
   geometry,
   shortcut = '',
@@ -73,9 +58,6 @@ let win,
 const speech = new SpeechPool()
 const ocr = createOcrReader()
 let mic = false,
-  opening,
-  renewVoice = false,
-  localHints,
   onset,
   callId = 0,
   voiceRun = 0
@@ -112,21 +94,7 @@ function request(op, value, signal) {
 async function image(signal, compact = false) {
   if (control) {
     control.assertDisplay()
-    if (session.config.mode !== 'live')
-      return snapshot(electron, control, win, session.config.region, signal, compact)
-    const frame = await request(
-      'frame',
-      {
-        display: control.display.bounds,
-        region: session.config.region,
-        panel: win.getBounds(),
-      },
-      signal,
-    )
-    if (typeof frame !== 'string' || !frame.startsWith('data:image/jpeg;base64,') || frame.length > 4000000) {
-      throw Error('屏幕帧无效，已取消操作')
-    }
-    return frame
+    return snapshot(electron, control, win, session.config.region, signal, compact)
   }
   const box = await request('bounds', null, signal)
   const native = await win.webContents.capturePage(box)
@@ -163,14 +131,16 @@ async function observeFrame(task, signal, compact) {
     (sample) => {
       if (!checking) return true
       evidence = visualEvidence(electron.nativeImage, sample)
-      const change = compareEvidence(task.priorEvidence, evidence, previous)
+      const change = compareEvidence(task.priorEvidence, evidence, previous, {
+        allowListUpdate: !!task.flow && !task.flow.tail && task.flow.index < task.flow.units.length,
+      })
       relevant = change.relevant
       task.targetUpdated = change.target
       return relevant
     },
   )
   if (checking && !relevant) throw Error('未能确认目标变化，请检查屏幕')
-  if (control && task.flow && !task.config.localOcr) {
+  if (control && (task.flow || task.config.brain === 'dual') && !task.config.localOcr) {
     const next = evidence || visualEvidence(electron.nativeImage, frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
     task.recordEvidence(next)
@@ -179,28 +149,18 @@ async function observeFrame(task, signal, compact) {
 }
 
 const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
-const sampler = new FrameSampler()
-let initialFrame
 const targets = new ControlIndex({
   focus: focusToken,
-  async capture(signal) {
-    initialFrame = signal
-    try {
-      return await image(signal, true)
-    } finally {
-      if (initialFrame === signal) {
-        initialFrame = null
-        if (!needsFrame()) send('endCapture')
-      }
-    }
-  },
+  capture: (signal) => image(signal, true),
   describe: (frame) => visualEvidence(electron.nativeImage, frame),
   read: (frame, signal) =>
-    session.config.mode === 'live'
-      ? live instanceof GeminiLive
-        ? live.indexControls(frame, signal)
-        : []
-      : indexDeepSeek(selectModel(config, 'deepseek'), frame, signal),
+    indexDeepSeek(
+      selectModel(config, 'deepseek'),
+      frame,
+      signal,
+      fetch,
+      landmarks(electron.nativeImage, frame),
+    ),
   trace(name, value) {
     if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', name, Math.round(value))
   },
@@ -214,8 +174,7 @@ const stream = new VisualStream({
       control &&
       session.config.continuous &&
       session.state.phase !== 'review' &&
-      ((session.controller && session.task?.flow) || (mic && turns.current && !turns.current.committed)) &&
-      (session.config.mode !== 'live' || needsFrame())
+      ((session.controller && session.task?.flow) || (mic && turns.current && !turns.current.committed))
     ),
 })
 function recentImage(signal, compact = false, after = -Infinity) {
@@ -250,9 +209,8 @@ function prepareSpeech(turn) {
   const settings = session.config
   if (!settings.incremental) return
   const provider = selectModel(config, settings.modelSlot)
-  const route = singleBrainRoute(settings, provider)
+  const route = speechRoute(settings, provider)
   if (!route) return
-  const receiver = live
   const memory = session.memory.slice()
   // If another task was just paused, submit() will change the conversation
   // history. Only prelocate in this case, never plan against old history.
@@ -262,7 +220,6 @@ function prepareSpeech(turn) {
     settings,
     timing,
     focus: () => (control ? focusToken() : 'canvas'),
-    hint: (text) => receiver?.localHint(text, turn),
     stage: (stage) => send('voiceStage', stage),
     preview: (a) => (control ? mark(a) : send('voicePreview', a)),
     async read(signal, intent) {
@@ -273,10 +230,6 @@ function prepareSpeech(turn) {
           const indexed = targets.matchesFrame(goal, frame)
           if (indexed || route === 'vision') return { indexed, frame, id: digest(frame) }
         }
-      }
-      if (route === 'gemini' && control && !settings.localOcr) {
-        void sendLiveFrame()
-        return null
       }
       if (route !== 'vision') return textScene(signal)
       const [frame, controls] = await Promise.all([
@@ -299,9 +252,26 @@ function prepareSpeech(turn) {
       }
       return route === 'text'
         ? textPlan(provider, draft, scene.labels, signal)
-        : planDeepSeek(provider, draft, scene.frame, signal)
+        : nativePlanner(settings.modelSlot, provider)(draft, scene.frame, signal)
     },
   })
+}
+
+function bindReview(task, frame, earlySignal) {
+  if (task.config.brain !== 'dual' || task.config.guide) return
+  const run = nativePlanner(task.config.modelSlot, selectModel(config, task.config.modelSlot))
+  const view = { ...task, controls: control ? undefined : (task.controls ?? geometry) }
+  task.setReviewer(visualReviewer(run, view, frame, earlySignal, timing))
+}
+
+function tagStep(step, unit, frame) {
+  if (step.config.modelSlot !== 'deepseek' || unit.desired || /(?: icon|图标)$/i.test(unit.label))
+    return frame
+  const map = landmarks(electron.nativeImage, frame)
+  if (!map) return frame
+  step.landmarks = map.points
+  step.label = unit.label
+  return map.image
 }
 
 // A known step is a fresh interpretation of this scene. Coordinates from
@@ -316,21 +286,30 @@ async function unitPlan(task, frame, signal) {
     return null
   }
   if (unit.gesture === 'scroll') return flow.issue(unit, [{ name: 'scroll', dy: unit.dy }])
+  const step = { ...task, goal: unit.goal, rounds: 1, history: [], unit: true }
   if (!control) {
     const controls = await request('controls', null, signal)
     const target = controls[unit.target]
     if (!target || (unit.desired && controls.selected === unit.target))
       throw Error('无法确认后续步骤，请重新下令')
+    bindReview({ ...step, controls }, frame)
     return flow.issue(
       unit,
       [{ name: unit.gesture, x: target.x, y: target.y, width: target.width, height: target.height }],
       controls,
     )
   }
-  const step = { ...task, goal: unit.goal, rounds: 1, history: [] }
-  const indexed = task.config.prelocate && targets.lookup(unit.goal, frame)
-  if (indexed) return flow.issue(unit, [indexed])
-  if (flow.index && task.config.prelocate && targets.hasCandidate(unit.goal)) {
+  const ready = !flow.index && flow.claim(unit, digest(frame))
+  if (ready) {
+    if (ready.reviewer) step.setReviewer(ready.reviewer)
+    const { actions, error } = await ready.proposal
+    signal.throwIfAborted()
+    if (error) throw error
+    timing('clauseMatch', ready.start)
+    return flow.issue(unit, actions)
+  }
+  let indexed = task.config.prelocate && targets.lookup(unit.goal, frame)
+  if (!indexed && flow.index && task.config.prelocate && targets.hasCandidate(unit.goal)) {
     // During a repaint, Chromium may still show the previous review marker.
     // Recheck once against a later frame before paying for another proposal.
     const after = performance.now()
@@ -338,20 +317,16 @@ async function unitPlan(task, frame, signal) {
     signal.throwIfAborted()
     frame = await observeFrame({ ...task, inputAt: after }, signal, true)
     signal.throwIfAborted()
-    const recovered = targets.lookup(unit.goal, frame)
-    if (recovered) {
-      timing('targetRecovered', after)
-      return flow.issue(unit, [recovered])
-    }
+    indexed = targets.lookup(unit.goal, frame)
+    if (indexed) timing('targetRecovered', after)
   }
-  let actions
-  if (flow.live && task.config.localOcr) {
-    const labels = await ocr.scan(frame, signal, config.ocrLang)
-    actions = [resolveLabel(unit, labels)]
-  } else if (flow.live) {
-    if (!flow.ended) throw Error('目标已变化，请重新下令')
-    actions = await live.step(step, frame, signal)
-  } else actions = await planDeepSeek(selectModel(config, task.config.modelSlot), step, frame, signal)
+  if (unit.gesture === 'click') {
+    if (!indexed || task.config.brain === 'dual') frame = tagStep(step, unit, frame)
+    bindReview(step, frame, signal)
+  }
+  if (indexed) return flow.issue(unit, [indexed])
+  const run = nativePlanner(task.config.modelSlot, selectModel(config, task.config.modelSlot))
+  const actions = await run(step, frame, signal)
   signal.throwIfAborted()
   return flow.issue(unit, actions)
 }
@@ -375,7 +350,6 @@ const host = {
     for (const ms of [36, 115, 160]) {
       await new Promise((resolve) => setTimeout(resolve, ms))
       signal.throwIfAborted()
-      if (session.config.mode === 'live') send('endCapture')
       const frame = await image(signal, true)
       signal.throwIfAborted()
       const current = visualEvidence(electron.nativeImage, frame)
@@ -475,12 +449,7 @@ const host = {
         return [{ name: 'done', text: '已单击，目标区域已更新' }]
       }
     }
-    if (
-      flow &&
-      !flow.tail &&
-      (!flow.ended || flow.sequence) &&
-      !(flow.live && flow.ended && !flow.finalText)
-    ) {
+    if (flow && !flow.tail && (!flow.ended || flow.sequence)) {
       const actions = await unitPlan(task, frame, signal)
       if (actions) return actions
       task = { ...task, goal: flow.tail.goal, history: [], rounds: 1 }
@@ -490,39 +459,7 @@ const host = {
       signal.throwIfAborted()
       if (confirmed) return confirmed
     }
-    if (task.config.mode === 'live') {
-      if (!live?.ready) throw Error('实时连接还未就绪')
-      const input = control ? { ...task } : { ...task, controls: geometry }
-      if (flow && flow.ended && !flow.finalText) {
-        input.rounds = 1
-        input.remainingSpeech = (text) => flow.finalize(text)
-        input.planSpokenSteps = (text, active) => {
-          if (flow.sequence) return unitPlan(task, frame, active)
-          const indexed = task.config.prelocate && targets.lookup(text, frame)
-          return indexed ? [indexed] : null
-        }
-      }
-      const draft = currentDraft(task)
-      // Share the exact final OCR result between matching and click binding.
-      let reading
-      const readLabels = (still = frame, active = signal) =>
-        (reading ??= ocr.scan(still, active, config.ocrLang))
-      if (draft && (task.config.localOcr || !control)) {
-        input.matchSpokenPlan = async (text, token, matchSignal) => {
-          if (token !== turns.current || token?.draft !== draft || !draft.canMatch(text)) return null
-          const scene = control
-            ? { labels: await readLabels(), id: digest(frame) }
-            : await textScene(matchSignal)
-          return draft.match(text, scene, matchSignal)
-        }
-      }
-      if (flow?.tail && task.rounds === 1 && task.config.localOcr) input.voice = false
-      if (task.config.liveProvider === 'gemini' && task.config.localOcr)
-        return groundedLivePlan(live, input, frame, signal, readLabels)
-      return flow?.tail && task.rounds === 1
-        ? live.propose(input, frame, signal)
-        : live.next(input, frame, signal)
-    }
+    bindReview(task, frame)
     const draft = currentDraft(task)
     if (flow && task.rounds === 1 && task.config.prelocate) {
       const indexed = targets.lookup(task.goal, frame)
@@ -538,17 +475,8 @@ const host = {
       if (prepared) return prepared
     }
     const inference = performance.now()
-    const plan =
-      task.config.modelSlot === 'valen'
-        ? planValen
-        : task.config.modelSlot === 'anthropic'
-          ? planAnthropic
-          : task.config.modelSlot === 'chat'
-            ? planChatVision
-            : task.config.modelSlot === 'deepseek'
-              ? planDeepSeek
-              : infer
-    const actions = await plan(provider, { ...task, controls: control ? undefined : geometry }, frame, signal)
+    const plan = nativePlanner(task.config.modelSlot, provider)
+    const actions = await plan({ ...task, controls: control ? undefined : geometry }, frame, signal)
     timing('inference', inference)
     return actions
   },
@@ -583,7 +511,6 @@ const host = {
     session.task?.flow?.cancel()
     const draft = turns.current?.draft
     if (draft && session.task?.activity === draft.activity) draft.cancel()
-    sampler.cancel()
     control?.release()
     mark({ name: 'clearPreview' })
     send('cancel')
@@ -597,9 +524,12 @@ const session = new Session(host, (state) => {
   // Growing the panel before the fresh screenshot would invalidate a valid
   // draft by changing the mask. Only the first planning status stays inline.
   const draft = control && state.phase === 'thinking' && session.task && currentDraft(session.task)
-  send('state', draft?.route === 'vision' && draft.job?.scene ? { ...state, compactVoice: true } : state)
-  if (state.phase === 'review' || (!['thinking', 'running'].includes(state.phase) && !live?.speaking))
-    send('endCapture')
+  send(
+    'state',
+    draft?.route === 'vision' && (draft.job?.scene || session.task.flow?.lookup)
+      ? { ...state, compactVoice: true }
+      : state,
+  )
 })
 
 function mark(a) {
@@ -628,6 +558,31 @@ const turns = new SpeechTurns({
         const current = stream.peek({ maxAge: 900 })
         return current && targets.matchesFrame(unit.goal, current.frame)
       },
+      prepare(unit, signal) {
+        if (!control || settings.guide || turn.draft.spent || session.task || unit.desired) return
+        const current = stream.peek({ maxAge: 800 })
+        if (!current || (settings.prelocate && targets.matchesFrame(unit.goal, current.frame))) return
+        const draft = {
+          goal: unit.goal,
+          rounds: 1,
+          config: settings,
+          history: [],
+          memory: [],
+          voice: true,
+          unit: true,
+          activity: turn.draft.activity,
+        }
+        const frame = tagStep(draft, unit, current.frame)
+        if (!draft.landmarks) return
+        turn.draft.spent = true
+        const plan = nativePlanner(settings.modelSlot, selectModel(config, settings.modelSlot))
+        const reviewer = settings.brain === 'dual' && visualReviewer(plan, draft, frame, signal, timing)
+        const proposal = plan(draft, frame, signal).then(
+          (actions) => ({ actions }),
+          (error) => ({ error }),
+        )
+        return { hash: current.hash, proposal, reviewer }
+      },
       start(text) {
         if (turn !== turns.current || !mic || turn.committed) return turn.flow.cancel()
         turn.draft.cancel()
@@ -640,7 +595,6 @@ const turns = new SpeechTurns({
   incomplete: () => session.stop('指令不完整，请补充'),
   timing,
   takeover: () => {
-    sampler.cancel()
     session.takeOver('正在听你的新指令')
   },
   transcript: (text, final) => send('transcript', { text, final }),
@@ -662,53 +616,30 @@ function stopMic() {
   targets.clear()
   stream.stop()
   if (session.task?.flow && session.controller) session.stop()
-  if (mic && live instanceof GeminiLive) renewVoice = true
   turns.reset()
-  sampler.cancel()
   mic = false
-  localHints = null
   onset = null
   ++voiceRun
-  live?.setMic(false)
   speech.stop()
   send('endMic')
-  if (!session.controller) send('endCapture')
 }
 
-function closeRealtime() {
-  opening?.resolve(false)
-  opening = null
-  live?.close()
-  live = null
-  renewVoice = false
-  send('liveReady', false)
-}
-
-// Physical takeover or a typed command must not be followed by a stale
-// speech commit. Stop a local decoder with queued PCM, even before partial #1.
+// A local decoder can still have queued PCM before the first partial.
 function supersedeSpeech() {
+  if (mic) return stopMic()
   targets.clear()
   stream.stop()
   turns.reset()
-  sampler.cancel()
-  if (!live) {
-    if (mic) stopMic()
-    return
-  }
-  if (mic && live.cancelUtterance() === true) stopMic()
-  if (!session.controller) send('endCapture')
 }
 
 function dispose() {
   stopMic()
   speech.close()
-  closeRealtime()
   session.forget()
   control?.close()
   control = null
   if (overlay && !overlay.isDestroyed()) overlay.destroy()
   overlay = null
-  send('endCapture')
 }
 
 function closeSession() {
@@ -834,81 +765,9 @@ function makeStudio() {
   })
 }
 
-function connectRealtime(provider, settings = session.config) {
-  const started = performance.now()
-  const Backend = provider === 'gemini' ? GeminiLive : Live
-  const connection = Promise.withResolvers()
-  const instance = new Backend(
-    { ...config, speed: settings.speed, incremental: settings.incremental, continuous: settings.continuous },
-    {
-      ready: () => {
-        if (live !== instance) return
-        timing('liveReady', started)
-        connection.resolve(true)
-        send('liveReady', true)
-      },
-      uploadEnd: (quietMs) => {
-        if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', 'uploadQuiet', quietMs)
-      },
-      bargeIn: () => {
-        if (live !== instance || !mic) return
-        const turn = turns.begin(localHints)
-        queueMicrotask(() => {
-          if (live === instance && mic && turn === turns.current) void sendLiveFrame()
-        })
-        return turn
-      },
-      partial: (text, turn, source) => {
-        if (live === instance && mic) turns.partial(text, turn, false, source)
-      },
-      revision: (text, turn) => {
-        if (live === instance && mic && turn === turns.current) turn.flow?.revisionAfterEndpoint(text)
-      },
-      renew: () => {
-        if (live === instance && mic) stopMic()
-      },
-      voice: (turn) => {
-        if (live === instance && mic) turns.finish(turn, 'Act on the most recent spoken request.')
-      },
-      cancel: (turn, reason) => {
-        if (live !== instance || turn !== turns.current) return
-        sampler.cancel()
-        turns.cancel(turn)
-        if (reason === 'repeat') session.stop('语音指令已变更，请重新下令')
-        if (!session.controller) send('endCapture')
-      },
-      error: (message) => {
-        if (instance !== live) return
-        closeRealtime()
-        fault(message)
-      },
-    },
-  )
-  opening = connection
-  live = instance
-}
-
 async function configure(options, notify = true) {
-  if (!['local', 'vision', 'live'].includes(options.mode)) throw Error('未知的后端')
-  const modelSlot = options.mode === 'vision' ? (options.modelSlot ?? 'primary') : 'primary'
-  if (
-    options.mode === 'vision' &&
-    !['deepseek', 'valen', 'anthropic', 'chat'].includes(modelSlot) &&
-    !selectModel(config, modelSlot).token
-  )
-    throw Error('所选模型未配置，请检查设置')
-  if (modelSlot === 'deepseek' && !config.deepseekKey) throw Error('未配置 DeepSeek 视觉模型密钥')
-  if (modelSlot === 'anthropic' && !config.anthropicKey) throw Error('未配置 Anthropic API 密钥')
-  if (modelSlot === 'chat' && (!config.chatUrl || (!config.chatKey && !isLoopbackUrl(config.chatUrl))))
-    throw Error('所选模型未配置，请检查设置')
-  if (modelSlot === 'valen' && !config.valenUrl) throw Error('未配置 Valen-Decision 接口地址')
-  const liveProvider = options.mode === 'live' ? (options.liveProvider ?? 'openai') : 'openai'
-  if (options.mode === 'live') {
-    if (!['gemini', 'openai'].includes(liveProvider)) throw Error('未知的后端')
-    if (liveProvider === 'gemini' && !config.geminiKey) throw Error('Gemini Live 需要 GEMINI_API_KEY')
-    if (liveProvider === 'openai' && !config.realtimeKey) throw Error('实时模式需要 OpenAI 密钥')
-  }
-  const region = options.desktop === true ? (options.region ?? null) : null
+  const settings = executionSettings(options, config, !!goalVerifier)
+  const { region } = settings
   if (region) {
     const d = screen.getPrimaryDisplay()
     if (
@@ -922,36 +781,6 @@ async function configure(options, notify = true) {
   }
   const wasDesktop = !!control
   dispose()
-  const textOnly = options.mode === 'vision' && selectModel(config, modelSlot).textOnly
-  const settings = {
-    region,
-    quick: options.quick !== false,
-    localOcr:
-      options.desktop === true &&
-      (((options.mode === 'local' || liveProvider === 'gemini') && options.localOcr === true) || textOnly),
-    verifyGoal: options.verifyGoal === true && !!goalVerifier && textOnly && !options.guide,
-    mode: options.mode,
-    modelSlot,
-    liveProvider,
-    desktop: options.desktop === true,
-    speed: ['slow', 'normal', 'fast'].includes(options.speed) ? options.speed : 'normal',
-    instructions: String(options.instructions ?? '').slice(0, 1200),
-    guide: !!options.guide,
-    fastClicks: liveProvider !== 'gemini' && options.fastClicks === true && options.desktop === true,
-    countdown: liveProvider !== 'gemini' && options.countdown !== false,
-  }
-  settings.incremental = !!singleBrainRoute(
-    { ...settings, incremental: options.incremental === true },
-    { textOnly },
-  )
-  settings.continuous = options.continuous === true && !!supportsFlow(settings)
-  settings.prelocate =
-    options.prelocate === true &&
-    settings.continuous &&
-    settings.desktop &&
-    !settings.guide &&
-    !settings.localOcr
-  if (settings.continuous) settings.fastClicks = settings.countdown = false
   try {
     if (settings.desktop) {
       control = new Control(electron, win, {
@@ -981,7 +810,6 @@ async function configure(options, notify = true) {
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
-    if (settings.mode === 'live') connectRealtime(settings.liveProvider, settings)
     session.config = settings
   } catch (e) {
     dispose()
@@ -1002,105 +830,44 @@ async function startMic(inStudio = false) {
     throw Error('麦克风权限未开启')
   }
   if (run !== voiceRun) return
-  if (session.config.mode === 'live') {
-    // Gemini transcripts do not always have a turn ID. Never reuse a muted
-    // stream for new audio. Keep the prewarmed connection on first unmute.
-    if (!live || renewVoice) {
-      session.takeOver()
-      closeRealtime()
-      connectRealtime(session.config.liveProvider)
-    }
-    if (!live.ready && !(await opening.promise)) return
-    if (run !== voiceRun || !live?.ready) return
-    if (
-      live instanceof GeminiLive &&
-      (session.config.localOcr || session.config.incremental) &&
-      modelFiles(config.voicePath)
-    ) {
-      // Start loading while the renderer opens the microphone. The
-      // optional decoder must never delay connection or the Gemini stream.
-      speech.start({ path: config.voicePath, speed: session.config.speed, onText() {} })
-      speech.stop()
-      localHints = {
-        start: (onText) => speech.start({ path: config.voicePath, speed: session.config.speed, onText }),
-        stop: () => speech.stop(),
+  if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
+  const started = performance.now()
+  if (session.config.incremental) onset = new VoiceOnset()
+  speech.start({
+    path: config.voicePath,
+    speed: session.config.speed,
+    lookahead: session.config.continuous
+      ? 'continuous'
+      : session.config.incremental && !session.config.localOcr,
+    onError() {
+      if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
+    },
+    onReady() {
+      if (run !== voiceRun || !mic) return
+      timing('speechReady', started)
+      send('voiceReady')
+    },
+    onText(text, final) {
+      if (run !== voiceRun || !mic) return
+      if (inStudio) {
+        send('studioTranscript', { text, final })
+        return
       }
-    }
-    live.setMic(true)
-  } else {
-    if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
-    const started = performance.now()
-    if (session.config.incremental) onset = new VoiceOnset()
-    speech.start({
-      path: config.voicePath,
-      speed: session.config.speed,
-      lookahead:
-        session.config.modelSlot === 'deepseek' &&
-        (session.config.continuous ? 'continuous' : session.config.incremental),
-      onError() {
-        if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
-      },
-      onReady() {
-        if (run !== voiceRun || !mic) return
-        timing('speechReady', started)
-        send('voiceReady')
-      },
-      onText(text, final) {
-        if (run !== voiceRun || !mic) return
-        if (inStudio) {
-          send('studioTranscript', { text, final })
-          return
-        }
-        turns.local(text, final)
-      },
-    })
-  }
+      turns.local(text, final)
+    },
+  })
   if (run !== voiceRun) return
   mic = true
   if (session.config.prelocate && !inStudio && !session.controller) void targets.warm()
-  return live?.sampleRate ?? (live ? 24000 : 16000)
+  return 16000
 }
 
-function needsFrame() {
-  return (
-    session.config.mode === 'live' &&
-    !!live?.ready &&
-    session.state.phase !== 'review' &&
-    (!!session.controller ||
-      (mic && (live.speaking || (session.config.prelocate && initialFrame && !initialFrame.aborted))))
-  )
-}
 function permissionHandlers() {
   const profile = win.webContents.session
-  profile.setPermissionCheckHandler(
-    (wc, permission) =>
-      wc === win.webContents &&
-      ((permission === 'media' && mic) || (permission === 'display-capture' && !!control)),
-  )
+  const audioOnly = (wc, permission) => wc === win.webContents && permission === 'media' && mic
+  profile.setPermissionCheckHandler(audioOnly)
   profile.setPermissionRequestHandler((wc, permission, callback, details) => {
-    const audio = permission === 'media' && mic && details.mediaTypes?.every((t) => t === 'audio')
-    const video =
-      permission === 'display-capture' &&
-      control &&
-      needsFrame() &&
-      details.mediaTypes?.every((t) => t === 'video')
-    callback(wc === win.webContents && !!(audio || video))
-  })
-  profile.setDisplayMediaRequestHandler(async (req, cb) => {
-    const active = control
-    if (!active || req.frame !== win.webContents.mainFrame || !needsFrame()) return cb({})
-    try {
-      const list = await desktopCapturer.getSources({
-        types: ['screen'],
-        thumbnailSize: { width: 0, height: 0 },
-      })
-      const source =
-        list.find((s) => s.display_id === String(active.display.id)) ||
-        (list.length === 1 && screen.getAllDisplays().length === 1 ? list[0] : null)
-      cb(source && active === control && needsFrame() ? { video: source } : {})
-    } catch {
-      cb({})
-    }
+    callback(!!(audioOnly(wc, permission) && details.mediaTypes?.every((t) => t === 'audio')))
   })
 }
 
@@ -1112,7 +879,7 @@ function capabilities() {
     settings: session.config,
     ...modelMenu(config),
     goalVerifier: goalVerifier ? { name: goalVerifier.name, endpoint: goalVerifier.endpoint } : null,
-    live: !!config.realtimeKey,
+    defaultVisionSlot: defaultVisionSlot(config),
     voice: !!modelFiles(config.voicePath),
     hotkey: shortcut,
     voiceHotkey: voiceShortcut,
@@ -1132,18 +899,13 @@ function register() {
   })
   ipcMain.on('pcm', (e, chunk) => {
     if (!valid(e) || !mic || !(chunk instanceof Float32Array) || chunk.length > 2400) return
-    if (live) {
-      live.audio(chunk)
-      if (turns.current?.hints) speech.push(chunk)
-    } else {
-      if (
-        onset?.push(chunk) &&
-        session.controller &&
-        !(session.task?.flow?.started && !session.task.flow.ended)
-      )
-        session.takeOver('正在听你的新指令')
-      speech.push(chunk)
-    }
+    if (
+      onset?.push(chunk) &&
+      session.controller &&
+      !(session.task?.flow?.started && !session.task.flow.ended)
+    )
+      session.takeOver('正在听你的新指令')
+    speech.push(chunk)
   })
   ipcMain.handle('control', async (e, op, data) => {
     if (!valid(e)) return
@@ -1189,7 +951,7 @@ function register() {
           await configure({ ...defaults }, false)
           return capabilities()
         case 'installVoice':
-          if (control || selecting || installing || config.voicePath) throw Error('请检查语音包路径')
+          if (selecting || installing || config.voicePath) throw Error('请检查语音包路径')
           if (!modelFiles()) {
             installing = true
             try {
@@ -1207,8 +969,6 @@ function register() {
             }
           }
           return capabilities()
-        case 'panelBounds':
-          return control && needsFrame() ? win.getBounds() : null
         case 'selectRegion':
           return await chooseRegion(data)
         case 'layout':
@@ -1275,10 +1035,6 @@ function register() {
         case 'reset':
           stopMic()
           session.forget()
-          if (live) {
-            closeRealtime()
-            connectRealtime(session.config.liveProvider)
-          }
           break
         case 'quit':
           app.quit()
@@ -1293,24 +1049,6 @@ function register() {
     } catch (e) {
       return { error: e.message }
     }
-  })
-}
-
-// Only capture during active speech or an active task. Drop late frames on pause or review.
-const frames = setInterval(sendLiveFrame, 850)
-function sendLiveFrame() {
-  const receiver = live
-  return sampler.sample({
-    focus: focusToken,
-    wants: () =>
-      live === receiver &&
-      !preview.current?.shown &&
-      !turns.current?.draft?.shown &&
-      needsFrame() &&
-      receiver.wantsFrame(),
-    capture: (signal) => recentImage(signal),
-    deliver: (frame) => receiver.frame(frame),
-    fault: () => fault('实时画面不可用'),
   })
 }
 
@@ -1433,7 +1171,6 @@ app.whenReady().then(async () => {
 })
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
-  clearInterval(frames)
   bridge?.close()
   globalShortcut.unregisterAll()
 })

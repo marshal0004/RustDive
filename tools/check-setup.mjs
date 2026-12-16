@@ -1,3 +1,4 @@
+import { openPractice } from './launch-practice.mjs'
 // Exercise the installed UI with a disposable profile, no real key, mic, desktop capture or model request.
 import { _electron } from 'playwright-core'
 import { join } from 'node:path'
@@ -30,6 +31,14 @@ try {
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   await p.waitForSelector('body[data-ready=yes]')
+  assert(await $('launch').isVisible())
+  assert.equal(await $('brainSingle').getAttribute('aria-pressed'), 'true')
+  assert.equal(await $('launchPrelocate').isChecked(), false)
+  if (!process.env.SKYDIVE_TEST_EXECUTABLE && !(await boot()).defaultVisionSlot) {
+    assert(await $('launchKey').isVisible())
+    assert(await $('launchStart').isDisabled())
+  }
+  await openPractice(p)
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await p.bringToFront()
@@ -75,9 +84,10 @@ try {
   // Stub the main-process transport. Never contact an external service.
   await app.evaluate(() => {
     globalThis.testOriginalFetch = globalThis.fetch
-    globalThis.fetch = async () => Response.json({
-      choices: [{ finish_reason: 'stop', message: { content: 'OK' } }],
-    })
+    globalThis.fetch = async () =>
+      Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: 'OK' } }],
+      })
   })
   try {
     await $('baseUrl').fill('http://127.0.0.1:1/v1')
@@ -104,13 +114,13 @@ try {
   }
   await $('apiKey').fill(demo)
   await $('saveConnection').click()
-  await p.waitForFunction(() => document.getElementById('mode').value === 'vision')
+  await p.waitForFunction(() => document.getElementById('mode').value === 'alternate')
   const after = await boot()
   assert.equal(after.connection.source, 'session')
   assert.equal(after.mode, 'local')
   assert(!JSON.stringify(after).includes(demo))
   assert.equal(after.alternate.model, 'example-vision')
-  assert.equal(after.live, false)
+  assert.equal(after.defaultVisionSlot, 'alternate')
   assert.equal(await $('apiKey').inputValue(), '')
   assert(!(await readdir(profile)).includes('connection.json'))
   await $('mode').selectOption('alternate')
@@ -126,10 +136,9 @@ try {
   assert.equal(afterClear.mode, 'local')
   assert.equal(before.model, afterClear.model)
   assert.equal(before.vision, afterClear.vision)
-  for (const [provider, model] of [
-    ['gemini', 'gemini-4-live'],
-    ['deepseek', 'deepseek-flash'],
-  ]) {
+  {
+    const provider = 'deepseek',
+      model = 'deepseek-flash'
     await $('modelHelp').locator('summary').click()
     await $('provider').selectOption(provider)
     assert.equal(await $('modelId').inputValue(), model)
@@ -143,15 +152,18 @@ try {
     assert.equal(state[provider].model, model)
     assert(!JSON.stringify(state).includes(demo))
     assert.equal(await $('apiKey').inputValue(), '')
-    assert((await $('notice').innerText()).includes(provider === 'gemini' ? 'Google' : 'api.deepseek.com'))
-    if (provider === 'gemini') {
-      assert(await $('fastClicks').isDisabled())
-    } else {
-      await $('apply').click()
-      await p.waitForFunction(() => document.getElementById('model').textContent === 'deepseek-flash')
-      assert.equal((await boot()).settings.modelSlot, 'deepseek')
-      await $('config').click()
-    }
+    assert((await $('notice').innerText()).includes('api.deepseek.com'))
+    assert.equal(await $('speed').inputValue(), 'fast')
+    assert(await $('incremental').isChecked())
+    assert(await $('continuous').isChecked())
+    await $('brain').selectOption('dual')
+    await $('apply').click()
+    await p.waitForFunction(() => document.getElementById('model').textContent === 'deepseek-flash')
+    const settings = (await boot()).settings
+    assert.equal(settings.modelSlot, 'deepseek')
+    assert.equal(settings.brain, 'dual')
+    assert.equal(settings.continuous, true)
+    await $('config').click()
     await $('modelHelp').locator('summary').click()
     await $('clearConnection').click()
     await p.waitForFunction(() => document.querySelector('#mode').value === 'local')

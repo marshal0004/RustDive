@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -6,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
+import { voiceEnvironment } from './voice-trial.mjs'
 
 const goal = 'Set the poster palette to sunset and the title to Twin Peaks.'
 const plannerKey = 'dual-brain-fixture-key'
@@ -15,13 +18,53 @@ let scenario = 'verified'
 const calls = []
 const errors = []
 
-// Exercise the regular Electron app and its HTTP clients. The fixture uses
-// two API paths and decides from the visible practice canvas state.
+// Use the same image endpoint and key for planning and independent checking.
+// Retain only a digest to compare the two frames. No real services are used.
+const imageKey = 'image-fixture-key'
+const imageGoal = 'Click Sunset'
+let firstFrame
+function imageReply(req, body) {
+  assert.equal(req.headers.authorization, 'Bearer ' + imageKey)
+  assert.equal(body.model, 'image-fixture')
+  const [text, image] = body.messages.at(-1).content
+  const { currentRequest, practiceCanvasControls: controls, completedActions } = JSON.parse(text.text)
+  assert.equal(image.type, 'image_url')
+  assert(image.image_url.url.startsWith('data:image/jpeg;base64,'))
+  const frame = createHash('sha256').update(image.image_url.url).digest('hex')
+  const reviewing = currentRequest === 'Mark Sunset'
+  const stage = reviewing ? 'review' : completedActions.length ? 'result' : 'plan'
+  calls.push({ scenario, provider: 'image', stage })
+  let action
+  if (reviewing) {
+    assert.equal(frame, firstFrame)
+    assert.deepEqual(completedActions, [])
+    const { x, y } = scenario === 'disagree' ? controls.forest : controls.dusk
+    action = { name: 'mark', x, y }
+  } else {
+    assert.equal(currentRequest, imageGoal)
+    if (stage === 'plan') {
+      firstFrame = frame
+      const { x, y } = controls.dusk
+      action = { name: 'click', x, y }
+    } else {
+      assert.notEqual(frame, firstFrame)
+      action = { name: 'done', text: 'Sunset selected.' }
+    }
+  }
+  return { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions: [action] }) } }] }
+}
+
+// Also exercise the legacy text planner and its optional goal verifier.
 const server = createServer(async (req, res) => {
   try {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (req.url === '/image/v1/chat/completions') {
+      const reply = imageReply(req, body)
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
+      return
+    }
     const planner = req.url === '/planner/v1/chat/completions'
     let state, focusedTarget
     if (planner) {
@@ -67,7 +110,12 @@ const server = createServer(async (req, res) => {
       ? { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] }
       : {
           answers: [
-            { name: 'goal_status', type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] },
+            {
+              name: 'goal_status',
+              type: 'choice',
+              choice,
+              probabilities: [{ value: choice, probability: 0.99 }],
+            },
           ],
         }
     let ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
@@ -100,7 +148,10 @@ try {
     executablePath: executable || createRequire(import.meta.url)('electron'),
     args: executable ? flags : [...flags, '.'],
     env: {
-      ...process.env,
+      ...voiceEnvironment(),
+      CHAT_BASE_URL: endpoint + '/image',
+      CHAT_API_KEY: imageKey,
+      CHAT_MODEL: 'image-fixture',
       BASE_URL: endpoint + '/planner',
       AUTH_TOKEN: plannerKey,
       SKYDIVE_MODEL: plannerModel,
@@ -131,12 +182,42 @@ try {
     }
     assert.fail(`Missing ${provider} ${stage} ${field ?? 'call'} during ${scenario}`)
   }
-  const submit = async () => {
-    await $('prompt').fill(goal)
+  const submit = async (text = goal) => {
+    await $('prompt').fill(text)
     await $('prompt').press('Enter')
   }
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   await page.bringToFront()
+  for (const [name, brain, stages] of [
+    ['single', 'single', ['plan', 'result']],
+    ['double', 'dual', ['plan', 'review', 'result']],
+    ['disagree', 'dual', ['plan', 'review']],
+  ]) {
+    scenario = name
+    await $('reset').press('Enter')
+    await $('config').press('Enter')
+    await $('mode').selectOption('chat')
+    await $('brain').selectOption(brain)
+    await $('apply').press('Enter')
+    await $('settings').waitFor({ state: 'hidden' })
+    const state = await boot()
+    assert(!JSON.stringify(state).includes(imageKey))
+    assert.equal(state.settings.brain, brain)
+    assert.equal(state.settings.modelSlot, 'chat')
+    assert(state.settings.incremental && state.settings.continuous)
+    await submit(imageGoal)
+    await waitPhase(name === 'disagree' ? 'error' : 'done')
+    const steps = calls.filter((c) => c.scenario === name).map((c) => c.stage)
+    assert.deepEqual(steps, stages)
+    assert.equal(
+      await page.locator('.poster').getAttribute('data-theme'),
+      name === 'disagree' ? 'sea' : 'dusk',
+    )
+    assert.deepEqual(errors, [])
+  }
+  console.log('Native vision: one planner, same-frame double check and veto on disagreement passed.')
+  scenario = 'verified'
+  await $('reset').press('Enter')
   await $('config').press('Enter')
   await $('mode').selectOption('vision')
   assert.equal(await $('verifyGoal').isChecked(), false)
@@ -148,8 +229,11 @@ try {
   await $('guide').uncheck()
   await $('mode').selectOption('alternate')
   assert(await $('verifyGoal').isHidden())
-  assert(await $('incremental').isHidden())
+  assert(await $('brain').isVisible())
+  assert(await $('incremental').isChecked())
+  await $('brain').selectOption('dual')
   await $('mode').selectOption('vision')
+  assert(await $('brain').isHidden())
   assert.equal(await $('incremental').isChecked(), false)
   await $('incremental').check()
   await $('speed').selectOption('fast')
@@ -164,6 +248,7 @@ try {
   await $('apply').press('Enter')
   await page.waitForFunction(() => document.querySelector('#settings').hidden)
   assert.equal((await boot()).settings.verifyGoal, true)
+  assert.equal((await boot()).settings.brain, 'single')
   assert.equal((await boot()).settings.incremental, false)
   assert(!JSON.stringify(await boot()).includes(plannerKey))
 

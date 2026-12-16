@@ -4,7 +4,7 @@ import { SpeechTurns } from '../desktop/duplex.mjs'
 import { VoiceFlow, amendSpeech, splitSpeech, supportsFlow, voiceUnit } from '../desktop/voice-flow.mjs'
 
 const deepseek = { incremental: true, speed: 'fast', mode: 'vision', modelSlot: 'deepseek' }
-const gemini = { incremental: true, speed: 'fast', mode: 'live', liveProvider: 'gemini' }
+const dual = { ...deepseek, brain: 'dual' }
 const two = 'Click Sunset then click Forest'
 const three = two + ' then click Inbox'
 const click = () => ({ name: 'click', x: 150, y: 300 })
@@ -25,8 +25,8 @@ function setup(t, config = deepseek) {
   return { flow: createFlow(), createFlow, log, tick: (ms = 140) => t.mock.timers.tick(ms) }
 }
 
-test('only fast incremental native vision and Gemini Live support a speech flow', () => {
-  for (const config of [deepseek, gemini]) {
+test('both native brain modes support incremental speech at fast speed', () => {
+  for (const config of [deepseek, dual]) {
     assert.ok(supportsFlow(config))
     for (const extra of [
       { incremental: false },
@@ -37,8 +37,9 @@ test('only fast incremental native vision and Gemini Live support a speech flow'
       assert.ok(!supportsFlow({ ...config, ...extra }))
     }
   }
-  assert.ok(!supportsFlow({ ...deepseek, modelSlot: 'primary' }))
-  assert.ok(!supportsFlow({ ...gemini, liveProvider: 'openai' }))
+  assert.ok(supportsFlow({ ...deepseek, modelSlot: 'primary' }))
+  assert.ok(!supportsFlow({ ...deepseek, localOcr: true }))
+  assert.ok(!supportsFlow({ ...deepseek, mode: 'live' }))
   assert.ok(!supportsFlow({ ...deepseek, mode: 'local' }))
 })
 
@@ -98,16 +99,16 @@ test('self-repairs can only replace the final explicit gesture, never silently d
 })
 
 test('application, guide, quick-action and grounding restrictions apply before the endpoint', (t) => {
-  const { flow, log } = setup(t, { ...gemini, desktop: true, prelocate: true })
+  const { flow, log } = setup(t, { ...dual, desktop: true, prelocate: true })
   const allowed = (text) => !!flow.canStart(voiceUnit(text))
-  assert.equal(allowed('click Inbox'), false)
-  log.indexed = true
   assert.equal(allowed('click Inbox'), true)
   assert.equal(allowed('click Alpine'), false)
+  log.indexed = true
+  assert.equal(allowed('click Alpine'), true)
   flow.config.prelocate = false
   flow.config.localOcr = true
   assert.equal(allowed('mark Inbox'), true)
-  assert.equal(allowed('click Inbox'), false)
+  assert.equal(allowed('click Alpine'), false)
   assert.equal(allowed('scroll down'), true)
   flow.config.quick = false
   assert.equal(allowed('scroll down'), false)
@@ -155,11 +156,11 @@ test('a growing tail neither restarts the prefix timer nor submits a second task
   assert.deepEqual(log.starts, ['Click Sunset'])
 })
 
-for (const config of [deepseek, gemini]) {
-  test(config.mode + ' excludes a spoken prefix from single-click completion', async (t) => {
+for (const config of [deepseek, dual]) {
+  test((config.brain ?? 'single') + ' excludes a spoken prefix from single-click completion', async (t) => {
     const { flow, log, createFlow, tick } = setup(t, { ...config, desktop: true, prelocate: true })
     log.indexed = true
-    flow.update(three, 'formal')
+    flow.update(three)
     tick()
     await flow.wait(signal())
     const [first] = flow.issue(flow.units[0], [click()])
@@ -167,15 +168,9 @@ for (const config of [deepseek, gemini]) {
     assert.equal(flow.confirmedSingle, false)
     flow.finish(three)
     assert.equal(flow.confirmedSingle, false)
-    if (flow.live) assert.equal(flow.finalize(three), 'click Forest then click Inbox')
-    assert.equal(flow.confirmedSingle, false)
     assert.equal(flow.units[flow.index].label, 'Forest')
     const single = createFlow()
     single.finish('Click Sunset')
-    if (single.live) {
-      assert.equal(single.confirmedSingle, false)
-      single.finalize('Click Sunset')
-    }
     assert.equal(single.confirmedSingle, true)
     single.cancel()
     assert.equal(single.confirmedSingle, false)
@@ -307,57 +302,6 @@ test('a dangling correction cannot turn into a fallback submission at the endpoi
   assert.deepEqual(log.starts, [])
 })
 
-test('Gemini hints can veto a pending timer but only a fresh formal prefix can start it', (t) => {
-  const { flow, log, tick } = setup(t, { ...gemini, desktop: true })
-  const command = 'Scroll down then click Inbox'
-  for (const source of ['interim', 'hint']) {
-    flow.update(command, source)
-    tick()
-    assert.deepEqual(log.starts, [])
-    flow.update(command, 'formal')
-    tick(139)
-    flow.update('only if the page is safe', source)
-    tick(200)
-    assert.deepEqual(log.starts, [])
-  }
-  flow.update(command + ' then click Search', 'formal')
-  tick()
-  assert.deepEqual(log.starts, ['Scroll down'])
-  flow.update('不要继续', 'interim')
-  assert.equal(log.stops, 1)
-})
-
-test('a late Gemini condition cancels the pending review even after local silence', async (t) => {
-  const { flow, tick, log } = setup(t, { ...gemini, desktop: true, prelocate: true })
-  log.indexed = true
-  flow.update(two, 'formal')
-  tick()
-  await flow.wait(signal())
-  flow.issue(flow.units[0], [click()])
-  flow.finish('Act on the latest spoken request.')
-  flow.revisionAfterEndpoint(two + ' only if both are available')
-  flow.revisionAfterEndpoint(two + ' actually')
-  assert.equal(log.stops, 1)
-  assert.equal(flow.closed, true)
-  assert.throws(() => flow.finalize(two), /更改/)
-})
-
-test('Gemini consumes only the corrected remaining speech after an acknowledged step', async (t) => {
-  const { flow, tick, log } = setup(t, gemini)
-  flow.update(two, 'formal')
-  tick()
-  await flow.wait(signal())
-  const [first] = flow.issue(flow.units[0], [click()], { selected: 'sea' })
-  flow.acknowledge(first, { selected: 'dusk' })
-  flow.finish('Act on the latest spoken request.')
-  const final = two + ' actually click Favorite instead'
-  flow.revisionAfterEndpoint(final)
-  assert.equal(flow.finalize(final), 'click Favorite')
-  assert.equal(flow.index, 1)
-  assert.deepEqual(log.starts, ['Click Sunset'])
-  assert.equal(log.stops, 0)
-})
-
 test('a single desktop step admits one matching action and keeps explicit review', async (t) => {
   const { flow, tick } = setup(t, { ...deepseek, desktop: true })
   flow.update(two)
@@ -446,4 +390,68 @@ test('speech ownership yields exactly one submission whether the endpoint or tim
   assert.deepEqual(log.starts, ['Click Sunset'])
   assert.equal(old.flow.closed, true)
   assert.equal(current.flow.closed, true)
+})
+
+test('a connector allows only one read ahead and only a matching first step can consume it', async (t) => {
+  const { createFlow, log, tick } = setup(t, { ...dual, desktop: true, continuous: true })
+  for (const change of ['none', 'label', 'image', 'focus', 'withdraw']) {
+    const flow = createFlow()
+    const calls = []
+    flow.prepare = (u, s) => {
+      calls.push({ u, s })
+      return { hash: 'one' }
+    }
+    flow.update('Click Reports')
+    flow.update('Click Reports then')
+    flow.update('Click Reports then cli')
+    tick()
+    assert.equal(calls.length, 1)
+    assert.equal(flow.started, false)
+    if (change === 'withdraw') flow.update('Click Reports then stop')
+    if (change === 'label') flow.update('Click Details then')
+    if (change === 'focus') log.focus++
+    const claimed = flow.claim(calls[0].u, change === 'image' ? 'two' : 'one')
+    assert.equal(!!claimed, change === 'none', change)
+    assert.equal(calls[0].s.aborted, change !== 'none')
+    assert(!flow.claim(calls[0].u, 'one'))
+    flow.cancel()
+    assert(calls[0].s.aborted)
+  }
+  assert.deepEqual(log.starts, [])
+})
+
+test('both brain modes can submit unfamiliar labels before the endpoint, never before a following verb', async (t) => {
+  const { createFlow, tick } = setup(t, { ...deepseek, continuous: true, desktop: true })
+  for (const brain of ['single', 'dual']) {
+    const flow = createFlow()
+    flow.config.brain = brain
+    flow.update('点击归档箱，然后')
+    tick()
+    assert(!flow.started)
+    flow.update('点击归档箱，然后点击')
+    tick()
+    assert(flow.started && !flow.ended)
+    await flow.wait(signal())
+    const [a] = flow.issue(flow.units[0], [click()])
+    assert.match(a.review, /归档箱/)
+    flow.update('点击归档箱，然后停止')
+    assert(flow.closed)
+  }
+})
+
+test('a partial word during approval blocks dispatch until disambiguated or cancelled', async (t) => {
+  const { createFlow, tick } = setup(t, { ...dual, desktop: true, continuous: true })
+  for (const suffix of ['ton', ' only after I say go']) {
+    const flow = createFlow()
+    flow.update(two)
+    tick()
+    await flow.wait(signal())
+    flow.issue(flow.units[0], [click()])
+    flow.update(two + ' but')
+    assert.equal(flow.hold, true)
+    const release = flow.wait(signal(), true)
+    flow.update(two + ' but' + suffix)
+    if (suffix === 'ton') await release
+    else await assert.rejects(release, /更改/)
+  }
 })

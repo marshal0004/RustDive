@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
 import assert from 'node:assert/strict'
 
 const mode = process.argv[2] ?? 'quotes'
@@ -92,7 +93,7 @@ async function stopRecord() {
 try {
   const page = await desktop.firstWindow()
   const $ = (s) => page.locator(s)
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
 
   const create = async (name, bounds) => {
     const next = desktop.waitForEvent('window', { predicate: (w) => w !== page })
@@ -214,8 +215,8 @@ try {
     await pause(250)
   }
   await $('#computer').click()
-  if (live) await $('#mode').selectOption('vision')
-  else await $('#localOcr').check()
+  await $('#mode').selectOption(live ? 'vision' : 'local')
+  if (!live) await $('#localOcr').check()
   await $('#speed').selectOption(live ? 'fast' : 'normal')
   const ready = desktop.waitForEvent('window', {
     predicate: (w) => w !== page && w !== l.page && w !== r.page && w !== backdrop,

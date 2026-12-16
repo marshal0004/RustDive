@@ -82,8 +82,9 @@ export function supportsFlow(cfg) {
     cfg.speed === 'fast' &&
     !cfg.instructions &&
     !cfg.verifyGoal &&
-    ((cfg.mode === 'vision' && cfg.modelSlot === 'deepseek') ||
-      (cfg.mode === 'live' && cfg.liveProvider === 'gemini'))
+    cfg.mode === 'vision' &&
+    !cfg.textOnly &&
+    !cfg.localOcr
   )
 }
 
@@ -91,16 +92,14 @@ export function supportsFlow(cfg) {
 // This object schedules work. Only Session can approve or dispatch it.
 export class VoiceFlow {
   index = 0
-  revision = 0
   units = []
   completed = []
   ready = 0
   closed = false
   started = false
   ended = false
-  constructor({ config, start, stop, stage, focus, canLocate }) {
-    Object.assign(this, { config, start, stop, stage, focus, canLocate })
-    this.live = config.mode === 'live'
+  constructor({ config, start, stop, stage, focus, canLocate, prepare }) {
+    Object.assign(this, { config, start, stop, stage, focus, canLocate, prepare })
     this.origin = focus()
   }
 
@@ -114,14 +113,17 @@ export class VoiceFlow {
     if (!unit || (this.config.guide && unit.gesture !== 'mark')) return false
     if (!this.config.desktop) return !!unit.target && ['click', 'mark'].includes(unit.gesture)
     if (unit.gesture === 'scroll') return this.config.quick !== false
-    if (this.live)
-      return (
-        ((this.config.localOcr && unit.gesture === 'mark') ||
-          (this.config.prelocate && this.canLocate?.(unit))) &&
-        !!voiceDraft(unit.goal)
+    // The step has a full boundary and a following verb by this point.
+    // Unfamiliar labels require either fresh visual localization or an
+    // explicitly enabled native route and manual approval of the target.
+    return (
+      ['mark', 'click'].includes(unit.gesture) &&
+      !!(
+        voiceDraft(unit.goal) ||
+        (this.config.prelocate && this.canLocate?.(unit)) ||
+        (this.config.continuous && unit.label && unit.gesture === 'click')
       )
-    // A native early click is always a proposal requiring manual approval.
-    return !!voiceDraft(unit.goal) && ['mark', 'click'].includes(unit.gesture)
+    )
   }
 
   notify() {
@@ -129,7 +131,48 @@ export class VoiceFlow {
     this.wake = null
   }
 
+  // A completed clause followed by a connector is enough to start a
+  // read-only lookup. Dispatch still requires the next verb, stability,
+  // foreground ownership, an identical image and the normal approvals.
+  previewClause(text) {
+    if (!this.prepare || this.started || typeof text !== 'string' || text.length > 480) return
+    const parts = text.split(boundary)
+    const first = parts.length > 1 && !vetoSpeech(text) && voiceUnit(parts[0])
+    if (this.lookup && this.lookup.key !== first?.key) {
+      this.lookup.controller.abort()
+      this.lookup = null
+    }
+    if (this.attempted || first?.gesture !== 'click' || !this.canStart(first) || this.focus() !== this.origin)
+      return
+    this.attempted = true
+    const controller = new AbortController()
+    const start = performance.now()
+    const work = this.prepare(first, controller.signal)
+    if (work) this.lookup = { ...work, controller, start, key: first.key }
+  }
+
+  claim(unit, hash) {
+    const found = this.lookup
+    if (!found) return
+    if (
+      found.key !== unit.key ||
+      found.hash !== hash ||
+      performance.now() - found.start > 2200 ||
+      this.focus() !== this.origin
+    ) {
+      found.controller.abort()
+      this.lookup = null
+      return
+    }
+    this.lookup = null
+    this.inflight = found.controller
+    return found
+  }
+
   cancel() {
+    this.lookup?.controller.abort()
+    this.lookup = null
+    this.inflight?.abort()
     this.closed = true
     clearTimeout(this.timer)
     this.notify()
@@ -149,31 +192,16 @@ export class VoiceFlow {
     )
   }
 
-  revisionAfterEndpoint(text) {
-    if (!this.ended || this.closed || !this.started) return
-    const edit = amendSpeech(text)
-    if (edit.pending || !this.matches(splitSpeech(edit.text))) this.reject()
-  }
-
   freeze() {
     clearTimeout(this.timer)
     this.key = undefined
     this.ready = this.index
     this.stable = undefined
-    this.revision++
   }
 
-  update(text, source) {
+  update(text) {
     if (this.closed || this.ended) return
-    if (this.live && source !== 'formal') {
-      // A hint can veto, never authorize. Local ASR does not stand in for
-      // a Gemini transcription, even when both read the same target.
-      if (vetoSpeech(text)) {
-        if (this.started) this.reject()
-        else this.freeze()
-      }
-      return
-    }
+    this.previewClause(text)
     const edit = amendSpeech(text)
     if (edit.pending && !cancelled(text) && !vetoSpeech(text.split(correctionMarker)[1] || '')) {
       if (this.issued || this.planning) return this.reject()
@@ -184,12 +212,20 @@ export class VoiceFlow {
       return
     }
     text = edit.text
-    // A streaming recognizer can end the current packet at "but" in
-    // "button". Hold an idle suffix with no outstanding authorization.
-    // An actual condition, a pending review or an endpoint still vetoes.
-    if (this.started && !this.issued && !this.planning && / but$/i.test(text)) {
+    // A recognizer may split “button” at “but”. Suspend an in-flight
+    // decision until the next packet disambiguates it. A real restriction,
+    // changed prefix or ambiguous endpoint must still cancel the request.
+    if (this.started && / but$/i.test(text)) {
       const preceding = splitSpeech(text.slice(0, -4))
-      if (preceding && this.matches(preceding)) return this.freeze()
+      if (preceding && this.matches(preceding)) {
+        if (!this.issued && !this.planning) return this.freeze()
+        this.hold = true
+        return
+      }
+    }
+    if (this.hold) {
+      this.hold = false
+      this.notify()
     }
     // ASR often emits "then", "then c", "then click" over three
     // packets. Do not interpret the trailing partial as a revision to
@@ -216,7 +252,6 @@ export class VoiceFlow {
     if (key === this.key) return
     this.key = key
     clearTimeout(this.timer)
-    this.revision++
     let common = 0
     while (common < this.ready && prefix[common] === this.stable?.[common]) common++
     this.ready = common
@@ -238,19 +273,22 @@ export class VoiceFlow {
     clearTimeout(this.timer)
     if (this.closed) return
     this.ended = true
+    this.hold = false
+    if (!this.started && this.lookup && splitSpeech(text)?.[0]?.key !== this.lookup.key) {
+      this.lookup.controller.abort()
+      this.lookup = null
+    }
     if (!this.index && !this.issued && this.focus() !== this.origin) {
       this.reject()
       if (!this.started) this.stop()
       return
     }
-    if (!this.live) {
-      try {
-        this.finalize(text)
-      } catch {
-        this.reject()
-        if (!this.started) this.stop()
-        return
-      }
+    try {
+      this.finalize(text)
+    } catch {
+      this.reject()
+      if (!this.started) this.stop()
+      return
     }
     this.notify()
   }
@@ -261,7 +299,6 @@ export class VoiceFlow {
     if (edit.pending) throw changed()
     if (edit.revised) {
       this.stage('revising')
-      this.revision++
       text = edit.text
     }
     const units = splitSpeech(text)
@@ -293,16 +330,10 @@ export class VoiceFlow {
       this.sequence = false
     }
     this.finalText = text
-    return this.sequence
-      ? this.units
-          .slice(this.index)
-          .map((u) => u.goal)
-          .join(' then ')
-      : text
   }
 
-  async wait(signal) {
-    while (!this.ended && this.index >= this.ready && !this.closed) {
+  async wait(signal, dispatch = false) {
+    while (!this.closed && !this.ended && (this.hold || (!dispatch && this.index >= this.ready))) {
       signal.throwIfAborted()
       this.stage('following')
       await new Promise((resolve, reject) => {
@@ -319,6 +350,7 @@ export class VoiceFlow {
     }
     signal.throwIfAborted()
     if (this.closed) throw changed()
+    if (dispatch) return
     if (this.index === 0 && this.focus() !== this.origin) throw changed()
     if (!this.ended) {
       this.planning = this.units[this.index]

@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.SKYDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
   throw Error('Use a private Xvfb instance with SKYDIVE_PRIVATE_XVFB set to DISPLAY')
@@ -62,12 +63,13 @@ try {
   })
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
-  await panel.waitForSelector('body[data-ready=yes]')
+  await openPractice(panel)
   if ((await panel.locator('html').getAttribute('lang')) !== (zh ? 'zh-CN' : 'en')) {
     await $('language').click()
     await panel.waitForSelector(
       zh ? 'html[lang=zh-CN] body[data-ready=yes]' : 'html[lang=en] body[data-ready=yes]',
     )
+    await openPractice(panel)
   }
   const bar = await app.evaluate(async ({ BrowserWindow }, chinese) => {
     const control = BrowserWindow.getAllWindows()[0]

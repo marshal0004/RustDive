@@ -122,15 +122,37 @@ test('large frames are reduced once and private descriptors cannot enter seriali
     isEmpty: () => false,
     getSize: () => ({ width: 1440, height: 960 }),
     resize(options) {
-      assert.deepEqual(options, { width: 384, height: 256, quality: 'good' })
+      assert.deepEqual(options, { width: 768, height: 512, quality: 'good' })
       return screen(label, options.width, options.height)
     },
   }
   const sample = visualEvidence({ createFromDataURL: () => large }, 'image')
   assert.deepEqual(JSON.parse(JSON.stringify(sample)), {
-    width: 384,
-    height: 256,
+    width: 768,
+    height: 512,
     sourceWidth: 1440,
     sourceHeight: 960,
   })
+})
+
+test('a faint tab outline together with changed rows permits reinspection but never standalone success', () => {
+  const before = evidence()
+  const frame = (rows, outline) =>
+    evidence((x, y) => {
+      if (rows && (y === 22 || y === 34) && x >= 35 && x <= 108) return 80
+      if (outline && y === 47 && x >= 73 && x <= 87) return 216
+      return label(x, y)
+    })
+  for (const [rows, outline] of [
+    [true, true],
+    [true, false],
+    [false, true],
+  ]) {
+    const next = frame(rows, outline)
+    assert.equal(compareEvidence(before, next, click).relevant, false)
+    const change = compareEvidence(before, next, click, { allowListUpdate: true })
+    assert.equal(change.relevant, rows && outline)
+    assert.equal(change.target, false)
+    assert.equal(change.body, false)
+  }
 })

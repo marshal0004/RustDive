@@ -22,7 +22,7 @@ export function unfinished(text) {
 }
 
 // A partial can suggest a target, never authorize input. Keep a closed set of
-// labels so a clipped word, a second instruction or arbitrary dictated text
+// labels for single-command speculation so a clipped word, a second instruction or arbitrary dictated text
 // cannot silently become a speculative command.
 const canvas = new Map(
   [
@@ -47,7 +47,7 @@ const themeZh =
 const themeEn =
   /^(?:use|choose|select|switch to|(?:set|switch|change) (?:the )?(?:poster )?(?:theme|background|color) to) (?:the )?(.+?)(?: theme)?$/i
 
-// The open vocabulary is for exact local OCR lookups only. Exclude sentence
+// The open vocabulary is for previews and bounded spoken clauses. Exclude sentence
 // fragments, corrections, additional verbs, private fields and risky actions.
 const clauseZh =
   /不|别|勿|稍等|等一下|暂停|停止|撤销|改成|改为|换成|换为|我是说|应该|也许|可能|如果|假如|除非|要是|只要|只有|否则|的话|若|当|或|和|与|以及|并|再|然后|之后|接着|同时|还要|但是|还是|而是|点击|单击|双击|右击|点一下|圈出|标出|标注|指出|按下|拖动|移动|滚动|输入|填写|填入|打字|粘贴|写入|请|帮我|[的后吗呢吧]$/
@@ -123,8 +123,8 @@ export function voiceIntent(text) {
   return parseCommand(text, false)
 }
 
-// A broader candidate for a local preview. Never use this as an eligibility
-// check for a network request or as a substitute for the final planner.
+// A label alone never authorizes dispatch. A completed clause needs a
+// separate boundary check, screenshot grounding and desktop approval.
 export function voiceLabel(text) {
   return parseCommand(text, true)
 }

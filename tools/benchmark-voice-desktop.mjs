@@ -1,26 +1,34 @@
 // One billable, synthetic desktop trial. Never run this on someone's display.
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import {
+  xdo,
+  privateDisplay,
+  observeAudio,
+  injectAudio,
+  readWave,
+  launchAgent,
+} from './benchmark-browser-shared.mjs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { _electron } from 'playwright-core'
-import { loadConfig } from '../desktop/config.mjs'
+import { openPractice } from './launch-practice.mjs'
+import { voiceOptions, voiceProfile } from './voice-trial.mjs'
 import { toPoint } from '../src/actions.mjs'
 
 const usage = [
-  'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs --route vision|gemini',
+  'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs [--route vision] [--brain single|dual]',
   '  --env .env --audio synthetic.wav (--label Sunset | --sequence Sunset,Forest,Inbox)',
-  '  --layout 0 [--baseline | --continuous [--prelocate]]',
+  '  --layout 0 [--baseline | --plan-only | --continuous [--prelocate]]',
   'Non-root Linux. Use a private empty Xvfb display with xdotool and a compositor.',
   'One synthetic WAV, up to 30 seconds. Layout 0..5 selects the first target among six buttons.',
   'Use two or three distinct labels for a sequence, e.g. "Click Sunset then click Forest then click Inbox".',
-  'Fast, incremental by default. Only in-order, in-bounds proposals receive individual simulated approval.',
-  'With --continuous, all but the final step of a sequence may be approved before the endpoint.',
+  'Continuous execution is on by default. Only in-order, in-bounds proposals receive simulated approval.',
+  'All but the last step may be approved before the endpoint. --plan-only waits before acting.',
+  '--baseline disables incremental planning. All trials use Fast speed.',
   '--prelocate enables visual prelocation in continuous mode. Include the desired leading silence in the WAV.',
   '--displace removes the button at approval in a continuous single-label trial. Expect zero inputs.',
-  'API charges apply. DeepSeek receives images and text. Gemini Live receives images and audio.',
+  'Local speech pack required. DeepSeek receives images and text. Dual mode adds a second visual check.',
+  'API charges apply in both modes.',
   'Times are relative to the last audible PCM packet observed by Electron (RMS >= 0.01).',
 ].join('\n')
 const report = {
@@ -42,86 +50,6 @@ function check(ok, stage) {
     throw Error()
   }
 }
-const xdo = (...args) =>
-  execFileSync('xdotool', args.map(String), {
-    timeout: 3000,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
-
-async function privateDisplay() {
-  report.stage = 'private Xvfb required'
-  const display = process.env.DISPLAY
-  check(
-    process.platform === 'linux' &&
-      process.getuid() > 0 &&
-      process.geteuid() > 0 &&
-      /^:[0-9]+$/.test(display) &&
-      display === process.env.SKYDIVE_PRIVATE_XVFB,
-    report.stage,
-  )
-  const pid = (await readFile('/tmp/.X' + display.slice(1) + '-lock', 'utf8')).trim()
-  check(/^\d+$/.test(pid), report.stage)
-  const proc = '/proc/' + pid
-  const name = (await readFile(proc + '/comm', 'utf8')).trim()
-  const args = (await readFile(proc + '/cmdline', 'utf8')).split('\0')
-  check(
-    ['Xvfb', 'Xvfb-local'].includes(name) &&
-      args.includes(display) &&
-      (await stat(proc)).uid === process.getuid(),
-    report.stage,
-  )
-  check(/^\d+ \d+$/.test(xdo('getdisplaygeometry')), 'display unavailable')
-  const visible = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '.'], {
-    timeout: 3000,
-    encoding: 'utf8',
-  })
-  check(visible.status === 1 && !visible.stdout.trim() && !visible.stderr.trim(), 'nonempty Xvfb')
-}
-
-function environment(path, route) {
-  const config = loadConfig(path, {})
-  const env = {
-    SKYDIVE_TIMINGS: '1',
-    VALEN_DISABLED: '1',
-    OPENAI_API_KEY: '',
-    AUTH_TOKEN: '',
-    BASE_URL: '',
-    DEEPSEEK_API_KEY: '',
-    GEMINI_API_KEY: '',
-    ANTHROPIC_API_KEY: '',
-    CHAT_BASE_URL: '',
-    OPENROUTER_API_KEY: '',
-    XDG_SESSION_TYPE: 'x11',
-  }
-  for (const key of [
-    'PATH',
-    'HOME',
-    'USER',
-    'LANG',
-    'LC_ALL',
-    'TMPDIR',
-    'DISPLAY',
-    'XAUTHORITY',
-    'XDG_RUNTIME_DIR',
-    'LD_LIBRARY_PATH',
-    'SKYDIVE_ASR_DIR',
-  ]) {
-    if (process.env[key]) env[key] = process.env[key]
-  }
-  if (config.voicePath) env.SKYDIVE_ASR_DIR = config.voicePath
-  if (route === 'vision') {
-    check(config.deepseekKey, 'missing DeepSeek vision key')
-    env.DEEPSEEK_API_KEY = config.deepseekKey
-  } else {
-    check(config.geminiKey, 'missing Gemini key')
-    env.GEMINI_API_KEY = config.geminiKey
-    for (const key of ['HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy'])
-      if (process.env[key]) env[key] = process.env[key]
-  }
-  return env
-}
-
 // The six controls look alike. The expected label and its bounds are never
 // included in a model prompt. Labels are inserted as text, not markup.
 async function makeFixture(sequence, layout) {
@@ -209,100 +137,6 @@ function hitsMatch({ events, selected }, targets) {
   )
 }
 
-// Observe packets passively in the main process. The same host wall clock
-// timestamps the IPC receipt, the review UI and the actual fixture click.
-function observeAudio({ ipcMain, BrowserWindow }, url) {
-  const sender = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url).webContents
-  const audio = { packets: 0, voiced: 0 }
-  const listen = (event, samples) => {
-    if (event.sender !== sender || !(samples instanceof Float32Array)) return
-    audio.packets++
-    let energy = 0
-    for (const sample of samples) energy += sample * sample
-    if (!samples.length || energy < samples.length * 0.01 ** 2) return
-    audio.voiced++
-    audio.lastVoice = Date.now()
-    audio.firstVoice ??= audio.lastVoice
-  }
-  ipcMain.on('pcm', listen)
-  return () => {
-    ipcMain.off('pcm', listen)
-    return audio
-  }
-}
-// Replace only microphone acquisition. Chromium's normal getDisplayMedia
-// and the app's real AudioWorklet stay intact for the Gemini Live path.
-async function injectAudio(wav) {
-  const trace = (window.trace = { times: {}, reviews: [], dispatches: [], results: 0 })
-  const at = (key) => (trace.times[key] ??= Date.now())
-  const ctx = new AudioContext({ sampleRate: 16000 })
-  const source = ctx.createBufferSource()
-  source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer)
-  if (source.buffer.duration > 30) throw Error()
-  source.onended = () => {
-    trace.audioEnded = true
-  }
-  const dest = ctx.createMediaStreamDestination()
-  source.connect(dest)
-  Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-    value: async (constraints) => {
-      if (!constraints.audio || constraints.video || trace.opened) throw Error()
-      trace.opened = true
-      return dest.stream
-    },
-  })
-  window.playFixture = async () => {
-    await ctx.resume()
-    trace.playing = true
-    source.start(ctx.currentTime + 0.1)
-  }
-  window.sky.listen((op, data) => {
-    // Entering desktop mode first resets the session and emits a nonempty idle state.
-    if (!trace.playing) return
-    if (op === 'transcript') at(data.final ? 'endpoint' : 'firstPartial')
-    if (op === 'voiceStage' && data === 'planning') at('earlyRequest')
-    if (op === 'voiceStage' && data === 'located') at('earlyTarget')
-    if (op === 'error') trace.result = 'error'
-    if (op !== 'state') return
-    if (data.phase === 'review') {
-      at('proposal')
-      const match = /^点击 \((\d{1,4}), (\d{1,4})\)$/.exec(data.text)
-      trace.reviews.push({
-        proposal: Date.now(),
-        id: data.id,
-        countdown: data.countdownMs,
-        point: match ? { x: +match[1], y: +match[2] } : null,
-      })
-    }
-    if (data.phase === 'running' && data.kind === 'click') {
-      at('dispatch')
-      trace.dispatches.push(Date.now())
-    }
-    if (['done', 'error', 'paused'].includes(data.phase) || (data.phase === 'idle' && data.text)) {
-      trace.results++
-      trace.result = data.phase
-      trace.reason = [
-        '目标已变化',
-        '未能确认目标变化',
-        '未观察到界面变化',
-        '语音步骤尚未就绪',
-        '屏幕帧已过期',
-        'Gemini Live 响应超时',
-        '已点击一次',
-        '指令已更改',
-        '无法确认目标窗口',
-        '检测到连续重复',
-        '实时画面不可用',
-        '实时连接尚未就绪',
-        '没有听清',
-        '操作与当前语音步骤不符',
-      ].find((reason) => data.text?.startsWith(reason))
-      trace.requests = data.report?.requests?.length
-      at('result')
-    }
-  })
-}
-
 function eligibleTime(i, proposal, endpoint) {
   return (report.continuous && i < scene.targets.length - 1) || endpoint <= proposal
 }
@@ -371,25 +205,15 @@ async function approve(i) {
   check(approved, 'invalid or off-target proposal')
 }
 
-async function trial({
-  env,
-  route,
-  audio,
-  label,
-  sequence,
-  layout = '0',
-  baseline = false,
-  continuous = false,
-  prelocate = false,
-  displace = false,
-}) {
+async function trial(options) {
+  const { env, audio, label, sequence, layout = '0', prelocate = false, displace = false } = options
+  const { route, brain, baseline, continuous } = voiceProfile(options)
   const expected = sequence === undefined ? [label] : sequence.split(',').map((text) => text.trim())
   check(
     env &&
       audio &&
-      ['vision', 'gemini'].includes(route) &&
+      route === 'vision' &&
       /^[0-5]$/.test(layout) &&
-      !(baseline && continuous) &&
       (!prelocate || continuous) &&
       (!displace || (continuous && sequence === undefined)) &&
       (sequence === undefined || (label === undefined && [2, 3].includes(expected.length))) &&
@@ -401,6 +225,7 @@ async function trial({
   )
   Object.assign(report, {
     route,
+    brain,
     label: expected[0],
     layout: Number(layout),
     incremental: !baseline,
@@ -410,30 +235,11 @@ async function trial({
   })
   if (prelocate) report.prelocationTimings = {}
   if (sequence !== undefined) report.sequence = expected
-  await privateDisplay()
+  await privateDisplay(report, check)
   report.stage = 'audio'
-  check((await stat(audio)).size < 6_000_000, 'WAV too large')
-  const wav = await readFile(audio)
-  check(wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE', 'invalid WAV')
-  report.stage = 'configuration'
-  const childEnv = environment(env, route)
+  const wav = await readWave(audio, check)
   profile = await mkdtemp(join(tmpdir(), 'skydive-voice-'))
-  const flags = [
-    '--user-data-dir=' + profile,
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--ozone-platform=x11',
-    '--autoplay-policy=no-user-gesture-required',
-  ]
-  if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
-  const exe = process.env.SKYDIVE_TEST_EXECUTABLE
-  report.stage = 'Electron launch'
-  app = await _electron.launch({
-    executablePath: exe || createRequire(import.meta.url)('electron'),
-    args: exe ? flags : [...flags, '.'],
-    env: childEnv,
-    timeout: 30000,
-  })
+  app = await launchAgent(env, profile, report)
   app.on('console', (msg) => {
     const match = /^timing ([a-zA-Z]+) (-?\d+(?:\.\d+)?)$/.exec(msg.text())
     if (!match) return
@@ -444,7 +250,7 @@ async function trial({
   })
   page = await app.firstWindow()
   page.setDefaultTimeout(12000)
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   report.stage = 'fixture'
   scene = await makeFixture(expected, Number(layout))
   report.target = scene.targets[0].box
@@ -454,9 +260,9 @@ async function trial({
   report.stage = 'desktop setup'
   const config = {
     desktop: true,
-    mode: route === 'vision' ? 'vision' : 'live',
-    modelSlot: route === 'vision' ? 'deepseek' : 'primary',
-    liveProvider: route === 'gemini' ? 'gemini' : 'openai',
+    mode: 'vision',
+    modelSlot: 'deepseek',
+    brain,
     speed: 'fast',
     incremental: !baseline,
     continuous,
@@ -469,7 +275,7 @@ async function trial({
   }
   const settings = await page.evaluate(async (cfg) => {
     const boot = await window.sky.call('boot')
-    if (boot.settings.desktop || (cfg.mode === 'vision' && !boot.voice)) return
+    if (boot.settings.desktop || !boot.voice) return
     const ret = await window.sky.call('configure', cfg)
     if (ret?.error) return
     return (await window.sky.call('boot')).settings
@@ -478,7 +284,7 @@ async function trial({
     settings?.desktop &&
       settings.mode === config.mode &&
       settings.modelSlot === config.modelSlot &&
-      settings.liveProvider === config.liveProvider &&
+      settings.brain === brain &&
       settings.speed === config.speed &&
       !settings.countdown &&
       !settings.fastClicks &&
@@ -635,17 +441,11 @@ let showUsage = false
 try {
   const { values } = parseArgs({
     options: {
-      route: { type: 'string' },
-      env: { type: 'string' },
-      audio: { type: 'string' },
+      ...voiceOptions,
       label: { type: 'string' },
-      sequence: { type: 'string' },
       layout: { type: 'string' },
-      baseline: { type: 'boolean' },
-      continuous: { type: 'boolean' },
       prelocate: { type: 'boolean' },
       displace: { type: 'boolean' },
-      help: { type: 'boolean' },
     },
   })
   showUsage = !!values.help

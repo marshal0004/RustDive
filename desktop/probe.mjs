@@ -1,5 +1,4 @@
 import { draftConfig } from './setup.mjs'
-import { GeminiLive } from './gemini-live.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
 
@@ -9,25 +8,6 @@ function failure(status) {
   if (status === 402 || status === 429) return 'quota'
   if (status >= 500) return 'service'
   return 'model'
-}
-
-async function checkLive(config, signal, Socket) {
-  let live
-  try {
-    return await new Promise((resolve) => {
-      signal.addEventListener('abort', () => resolve('timeout'), { once: true })
-      live = new GeminiLive(
-        config,
-        {
-          ready: () => resolve('live'),
-          error: () => resolve('liveError'),
-        },
-        Socket,
-      )
-    })
-  } finally {
-    live?.close()
-  }
 }
 
 async function checkText(config, signal, send) {
@@ -122,16 +102,16 @@ async function checkText(config, signal, send) {
 }
 
 // Validate the draft without accessing a saved connection, desktop, history, or microphone.
-export async function probeConnection(input, { send = fetch, Socket, timeout = 12000 } = {}) {
+export async function probeConnection(input, { send = fetch, timeout = 12000 } = {}) {
   const config = draftConfig(input)
   const controller = new AbortController()
   const { signal } = controller
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    return await (config.geminiKey ? checkLive(config, signal, Socket) : checkText(config, signal, send))
+    return await checkText(config, signal, send)
   } catch {
     if (signal.aborted) return 'timeout'
-    return config.geminiKey ? 'liveError' : 'network'
+    return 'network'
   } finally {
     clearTimeout(timer)
   }
