@@ -18,16 +18,17 @@
 
 <a id="workflows"></a>
 <p align="center">
-  <a href="docs/media/jupyter-report.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive runs a JupyterLab analysis, shows the charts and calculates two averages in LibreOffice Calc"></a>
-  <br><sub>Selected moments · Play either recording below to hear the full instructions</sub>
+  <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive edits and reorders a photo presentation in Impress, then dictates a variable name and exports a two-chart report in JupyterLab"></a>
+  <br><sub>Desktop highlights · Select the preview to watch the full slide edit</sub>
 </p>
 
-| Watch at original speed | Task and result | Files |
+| Watch at original speed | What happens | Try it |
 | --- | --- | --- |
-| [▶ JupyterLab · 44 s](docs/media/jupyter-report.mp4?raw=true) | Use six voice commands to run an existing notebook, check missing data, compare annual changes and inspect a 22-year report. | [Notebook](docs/examples/Study.ipynb?raw=true) · [Report](docs/examples/Report.html?raw=true) |
-| [▶ LibreOffice Calc · 26 s](docs/media/calc-averages.mp4?raw=true) | Give three instructions in Mandarin to enter two formulas and average 12 real benchmark timings. | [Practice workbook](docs/examples/browser-timings.xlsx?raw=true) |
+| [▶ PPTX in Impress · 94 s](docs/media/impress-voice.mp4?raw=true) | 17 voice commands, 37 actions. Rewrite four titles, reorder the photos, save the deck and present it. | [Original](docs/examples/Studio.pptx?raw=true) · [Edited](docs/examples/Chasing-light.pptx?raw=true) |
+| [▶ JupyterLab · 67 s](docs/media/jupyter-voice.mp4?raw=true) | 7 voice commands, 21 actions. Dictate a title and variable name, run individual cells and export a 22-year report with two charts. | [Notebook](docs/examples/Study.ipynb?raw=true) · [Report](docs/examples/Report.html?raw=true) |
+| [▶ Calc · 26 s](docs/media/calc-averages.mp4?raw=true) | Use three Mandarin voice commands to enter two formulas and average 12 benchmark timings. | [Workbook](docs/examples/browser-timings.xlsx?raw=true) |
 
-Both videos show the current desktop app on Linux X11 with DeepSeek in Single mode. Speech is synthetic. A test script approved verified actions. In daily use, you review them yourself. [9-second preview](docs/media/jupyter-analysis.mp4?raw=true) · [Reproduce the demos](docs/getting-started.md#demos) · [Benchmark data](docs/benchmarks/native-browser.json)
+Recorded on Linux X11. Every command in Impress and JupyterLab goes through local English speech recognition, with OCR for menus. Calc uses Mandarin and DeepSeek in Single mode. Speech is synthetic. A script checks and approves actions. In daily use, you review them yourself. [Reproduce the demos](docs/getting-started.md#demos) · [9-second preview](docs/media/jupyter-analysis.mp4?raw=true) · [Benchmark data](docs/benchmarks/native-browser.json)
 
 <a id="first-run"></a>
 

@@ -44,17 +44,24 @@ Choose **Set up speech → Download speech pack** on the canvas or **Download ·
 
 <a id="demos"></a>
 
-## 5. Repeat the recordings
+## 5. Repeat the voice demos
 
-Start the [current source](../README.md#build) in Single mode and use a working copy. Wait for each step to finish. The recordings use synthetic speech and a script that checks the proposed menu items, keystrokes and formulas before approval. Review these yourself and cancel any misplaced or repeated action.
+[View the timestamped commands and action counts](examples/voice-commands.md). For the first two recordings, use the [current source](../README.md#build), English menus and Tesseract with English data. Select the app as in section 2. Under **Speech and action options**, enable **Find labels with local OCR** and turn off **Guide only**. Drag the bar to the bottom right and start the microphone. Check each target before approval and let each command finish.
 
-**[Analyze data in JupyterLab](media/jupyter-report.mp4?raw=true)**　Download [Study.ipynb](examples/Study.ipynb?raw=true) to an empty directory. Open it in JupyterLab with pandas and Matplotlib installed. The recording used the `Stocks.csv` sample bundled with Matplotlib 3.10.1. The download includes the plotting helpers in the first code cell. Expand and review the cell before running it. Only run code you trust.
+**[Edit a PPTX](media/impress-voice.mp4?raw=true)**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 
-1. Focus the notebook and say `Click on the Run menu, then click on Run All Cells.` The existing code reads the CSV, plots the series and exports a report.
-2. With the tables visible, ask `How many rows are missing for each company?` Each column has 133 missing values. Then ask `Which year had the highest growth rate for Apple in this table?` Look for 2019 in the five years shown.
-3. Say `Press the Page Down key once and finish the task.` With the charts in view, ask `Which company grew faster in 2021?` and then `What is the name of the saved file and how many years are in the report?` Compare the result with the [22-year report from the recording](examples/Report.html?raw=true).
+1. Say `Press tab, then press enter, then select all`. With the title selected, say `Type chasing light, then page down`.
+2. Use **Slide → Move → Slide Down** to put the hiker after the lake. Check the highlighted item as menu order varies by version.
+3. Edit the remaining titles, save and start the slide show from the beginning. Say `Page down` to advance. Compare with the [saved presentation](examples/Chasing-light.pptx?raw=true).
 
-**[Calculate averages in LibreOffice Calc](media/calc-averages.mp4?raw=true)**　Open the [workbook](examples/browser-timings.xlsx?raw=true) and select **B12**. The recording uses three Mandarin requests. In English, try `Calculate the average time for Single in the selected cell`, `Press Right once and finish the task`, then `Calculate the average time for Dual in the selected cell`. Check that **C12** is selected before the last request. Look for `=AVERAGE(B6:B11)` and `=AVERAGE(C6:C11)`. For [these 12 trials](benchmarks/native-browser.json), the averages are **5665.33** and **5650.67** ms.
+**[Export a JupyterLab report](media/jupyter-voice.mp4?raw=true)**　Download [Study.ipynb](examples/Study.ipynb?raw=true) into an empty directory. Use pandas and Matplotlib. The recording uses `Stocks.csv` from Matplotlib 3.10.1.
+
+1. The download includes the helpers in the first code cell. Expand and review it, then run it if you trust the code. Click the left margin of cell `# 01`.
+2. Say `Press up then press enter then select all`, followed by `Type market review, then click run, then press down, then press enter`.
+3. Say `Click Run, then click Run Selected Cell` to load the data. In the empty cell, say `Press enter, then type prices, then click run, then press down, then press enter`. Check that the variable is lowercase `prices`.
+4. Run the remaining cells one at a time. Look for two charts and **Saved**. Open `Report.html` and compare it with the [recorded export](examples/Report.html?raw=true).
+
+**[Calculate averages in LibreOffice Calc](media/calc-averages.mp4?raw=true)**　Choose DeepSeek in Single mode. Open the [workbook](examples/browser-timings.xlsx?raw=true) and select **B12**. The recording uses three Mandarin requests. In English, try `Calculate the average time for Single in the selected cell`, `Press Right once and finish the task`, then `Calculate the average time for Dual in the selected cell`. Check that **C12** is selected before the last request. Look for `=AVERAGE(B6:B11)` and `=AVERAGE(C6:C11)`. For [these 12 trials](benchmarks/native-browser.json), the averages are **5665.33** and **5650.67** ms.
 
 ## Troubleshooting
 

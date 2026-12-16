@@ -44,17 +44,24 @@
 
 <a id="demos"></a>
 
-## 5. 复现视频里的两个任务
+## 5. 跟着实录用语音操作
 
-用[新版源码](../README.zh-CN.md#build)启动，选单脑，先在副本上练习。每次等上一步完成再发下一句。录屏使用合成语音，脚本只在核对菜单、按键或公式后确认。实际操作中请自行核对，定位不对或出现重复动作就取消。
+[按时间查看两段视频的全部口令和动作数](examples/voice-commands.md)。前两段用[新版源码](../README.zh-CN.md#build)、英文菜单和带英文数据的 Tesseract。按第 2 节框选应用，打开 **语音与操作选项 → 本地文字定位**，关闭 **只标注，不操作**。把浮动条拖到右下角，点麦克风。每次说一条，核对目标并确认，等动作完成再继续。
 
-**[JupyterLab 数据分析](media/jupyter-report.mp4?raw=true)**　下载 [Study.ipynb](examples/Study.ipynb?raw=true)，放到空文件夹，用装有 pandas 和 Matplotlib 的 JupyterLab 打开。录屏用 Matplotlib 3.10.1 自带的 `Stocks.csv`。随附版本把绘图函数放进了首个代码单元格，展开检查后再运行。只执行你信任的代码。
+**[编辑 PPTX](media/impress-voice.mp4?raw=true)**　用 LibreOffice Impress 打开[原稿副本](examples/Studio.pptx?raw=true)，让第一页的画布获得焦点。
 
-1. 让 Notebook 获得焦点，说 `Click on the Run menu, then click on Run All Cells.` 确认后，已有代码会读入 CSV、生成图表并导出报告。
-2. 看到表格后问 `How many rows are missing for each company?` 两列各缺 133 个值。再问 `Which year had the highest growth rate for Apple in this table?` 在屏幕显示的五年中是 2019 年。
-3. 说 `Press the Page Down key once and finish the task.` 图表可见后问 `Which company grew faster in 2021?`，再问 `What is the name of the saved file and how many years are in the report?`。对照[实录生成的报告](examples/Report.html?raw=true)，确认覆盖了 22 年。
+1. 说 `Press tab, then press enter, then select all`，选中标题后说 `Type chasing light, then page down`。
+2. 通过 **Slide → Move → Slide Down** 把徒步照片移到湖景之后。菜单顺序会因版本而异，请核对高亮项。
+3. 逐页改标题，保存后从头放映。说 `Page down` 翻页，对照[实录保存的文件](examples/Chasing-light.pptx?raw=true)。
 
-**[LibreOffice Calc 计算平均值](media/calc-averages.mp4?raw=true)**　打开[练习表格](examples/browser-timings.xlsx?raw=true)，选中 **B12**。依次说「计算单脑的平均耗时并填入当前单元格」「按一下右方向键就结束任务」「计算双脑的平均耗时并填入当前单元格」。第三句之前确认选中 **C12**。两条公式应为 `=AVERAGE(B6:B11)` 和 `=AVERAGE(C6:C11)`，结果分别为 **5665.33** 和 **5650.67** 毫秒。数据来自[12 次实测](benchmarks/native-browser.json)。
+**[在 JupyterLab 导出报告](media/jupyter-voice.mp4?raw=true)**　把 [Study.ipynb](examples/Study.ipynb?raw=true) 下载到空目录。需要 pandas 和 Matplotlib，实录使用 Matplotlib 3.10.1 附带的 `Stocks.csv`。
+
+1. 下载版把辅助函数放在最上面的代码格。展开检查，确认可信后运行。点选 `# 01` 左侧的空白区域。
+2. 说 `Press up then press enter then select all`，再说 `Type market review, then click run, then press down, then press enter`。
+3. 说 `Click Run, then click Run Selected Cell` 读入数据。在空白单元格中用 `Press enter, then type prices, then click run, then press down, then press enter` 查看原始数据。确认变量名为小写 `prices`。
+4. 继续逐格运行，等待两张图和 **Saved** 提示。用浏览器打开生成的 `Report.html`，对照[实录导出的报告](examples/Report.html?raw=true)。
+
+**[LibreOffice Calc 计算平均值](media/calc-averages.mp4?raw=true)**　选择 DeepSeek 单脑模式，打开[练习表格](examples/browser-timings.xlsx?raw=true)，选中 **B12**。依次说「计算单脑的平均耗时并填入当前单元格」「按一下右方向键就结束任务」「计算双脑的平均耗时并填入当前单元格」。第三句之前确认选中 **C12**。两条公式应为 `=AVERAGE(B6:B11)` 和 `=AVERAGE(C6:C11)`，结果分别为 **5665.33** 和 **5650.67** 毫秒。数据来自[12 次实测](benchmarks/native-browser.json)。
 
 ## 遇到问题
 

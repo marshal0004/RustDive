@@ -18,16 +18,17 @@
 
 <a id="workflows"></a>
 <p align="center">
-  <a href="docs/media/jupyter-report.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive 在 JupyterLab 中运行分析并查看双图，在 LibreOffice Calc 中计算两列平均值"></a>
-  <br><sub>桌面实录节选 · 点击下方视频，听完整语音指令</sub>
+  <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive 在 Impress 中改标题、调整页序并放映摄影稿，在 JupyterLab 中口述变量名并导出双图报告"></a>
+  <br><sub>桌面实录节选 · 点击动图观看 PPT 编辑全程</sub>
 </p>
 
-| 观看原速实录 | 任务与结果 | 文件 |
+| 看原速实录 | 任务与结果 | 练习文件 |
 | --- | --- | --- |
-| [▶ JupyterLab · 44 秒](docs/media/jupyter-report.mp4?raw=true) | 用六轮英语语音运行已有代码，核对缺失值、比较同比涨幅，查看 22 年的分析报告。 | [Notebook](docs/examples/Study.ipynb?raw=true) · [离线报告](docs/examples/Report.html?raw=true) |
-| [▶ LibreOffice Calc · 26 秒](docs/media/calc-averages.mp4?raw=true) | 用三轮中文语音输入两条平均值公式，汇总 12 次真实测试。 | [练习表格](docs/examples/browser-timings.xlsx?raw=true) |
+| [▶ PPT 编辑 · 94 秒](docs/media/impress-voice.mp4?raw=true) | 17 条口令、37 个动作。在 Impress 改写四页标题，重排照片，保存后逐页放映。 | [原稿](docs/examples/Studio.pptx?raw=true) · [成稿](docs/examples/Chasing-light.pptx?raw=true) |
+| [▶ JupyterLab · 67 秒](docs/media/jupyter-voice.mp4?raw=true) | 7 条口令、21 个动作。口述标题与变量名，逐格运行，导出含 22 年数据和两张图的报告。 | [Notebook](docs/examples/Study.ipynb?raw=true) · [报告](docs/examples/Report.html?raw=true) |
+| [▶ Calc · 26 秒](docs/media/calc-averages.mp4?raw=true) | 用三条中文语音指令填入两条平均值公式，汇总 12 次测试。 | [练习表格](docs/examples/browser-timings.xlsx?raw=true) |
 
-实录环境为 Linux X11 和新版 DeepSeek 单脑模式。语音由系统合成，脚本核对操作后代为确认。日常使用时由你审批。[9 秒版](docs/media/jupyter-analysis.mp4?raw=true) · [演示复现步骤](docs/getting-started.zh-CN.md#demos) · [测试数据](docs/benchmarks/native-browser.json)
+录自 Linux X11。PPT 与 JupyterLab 全程用英文合成语音操作，走本地识别与 OCR。Calc 用中文语音和 DeepSeek 单脑模式。脚本核对并批准动作，日常使用时由你确认。[复现步骤](docs/getting-started.zh-CN.md#demos) · [9 秒预览](docs/media/jupyter-analysis.mp4?raw=true) · [测试数据](docs/benchmarks/native-browser.json)
 
 <a id="first-run"></a>
 
