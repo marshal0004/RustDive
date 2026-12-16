@@ -1,4 +1,5 @@
-import { parseResult } from '../src/actions.mjs'
+import { readCompletion, rejectsStream } from './action-stream.mjs'
+import { parseResult, visibleOnly } from '../src/actions.mjs'
 import { instructions, requestText } from './vision.mjs'
 
 export function isLoopbackUrl(value) {
@@ -40,19 +41,40 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       },
     ],
   }
-  const record = task?.activity?.request?.()
+  const streaming =
+    task.config.speed === 'fast' &&
+    typeof task.onStreamAction === 'function' &&
+    !task.unit &&
+    !task.reviewing &&
+    !task.landmarks
   const timeout = AbortSignal.timeout(45000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
-  let res, data
-  try {
-    res = await send(url.toString(), {
+  let res, data, record
+  const request = (stream) => {
+    combined.throwIfAborted()
+    record = task.activity?.request?.()
+    return send(url.toString(), {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(stream ? { ...body, stream: true } : body),
       redirect: 'error',
       signal: combined,
     })
-    if (res.ok) data = await res.json()
+  }
+  try {
+    res = await request(streaming)
+    if (streaming && !res.ok && (await rejectsStream(res, combined))) {
+      record?.()
+      res = await request(false)
+    }
+    if (res.ok) {
+      data = streaming
+        ? await readCompletion(res, combined, (candidate, index) => {
+            if (task.config.guide && !visibleOnly.has(candidate.name)) throw Error('仅标注模式下不能操作界面')
+            task.onStreamAction(candidate, index)
+          })
+        : await res.json()
+    } else res.body?.cancel().catch(() => {})
   } catch (e) {
     signal?.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')

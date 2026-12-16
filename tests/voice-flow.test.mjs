@@ -455,3 +455,23 @@ test('a partial word during approval blocks dispatch until disambiguated or canc
     else await assert.rejects(release, /更改/)
   }
 })
+
+test('a stale visual proposal only retires the pending clause of a spoken sequence', async (t) => {
+  const { flow } = setup(t, { ...dual, desktop: true })
+  flow.finish(two)
+  flow.issue(flow.units[0], [click()])
+  flow.acknowledge(click())
+  const second = flow.units[1]
+  flow.issue(second, [click()])
+  const inflight = flow.inflight = new AbortController()
+  flow.discardProposal()
+  assert(inflight.signal.aborted)
+  assert.equal(flow.index, 1)
+  assert.deepEqual(flow.completed, [flow.units[0]])
+  assert(!flow.closed)
+  await flow.wait(signal())
+  const fresh = { ...click(), x: 810 }
+  assert.equal(flow.issue(second, [fresh])[0].x, 810)
+  flow.acknowledge(fresh)
+  assert.deepEqual(flow.completed, flow.units)
+})

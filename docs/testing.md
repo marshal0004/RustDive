@@ -14,6 +14,7 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `SKYDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
+| `npm run benchmark:streaming` | Offline paired replay of a click with buffered and [streaming responses](streaming-planner.zh-CN.md). Measures review, approval prompt and dispatch with fixed simulated delays. |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
 | `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |
 | `SKYDIVE_TEST_WAV=/path/to/command.wav npm run test:desktop` | Add a simulated microphone after installing the voice pack. Use a mono WAV saying “Change the color to sunset” followed by at least two seconds of silence. |

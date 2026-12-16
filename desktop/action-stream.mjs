@@ -1,7 +1,7 @@
 import { action, visibleOnly } from '../src/actions.mjs'
 
 function invalid() {
-  throw Error('DeepSeek 流式响应无效')
+  throw Error('模型流式响应无效')
 }
 
 // Scan the canonical {"actions":[...]} envelope once. Only a closed object
@@ -97,7 +97,7 @@ function completion(signal, notify) {
     if (finish && !event.choices.length && event.usage) return
     if (finish || event.choices.length !== 1) invalid()
     const { delta, finish_reason, index = 0 } = event.choices[0]
-    if (index !== 0 || delta?.tool_calls || delta?.function_call) invalid()
+    if (index !== 0 || delta?.tool_calls || delta?.function_call || delta?.refusal) invalid()
     if (finish_reason != null && finish_reason !== 'stop') invalid()
     finish = finish_reason
     if (delta?.content != null) {
@@ -107,7 +107,7 @@ function completion(signal, notify) {
   }
 }
 
-// DeepSeek sends data-only SSE with a terminal [DONE]. A server ignoring
+// Chat Completions sends data-only SSE with a terminal [DONE]. A server ignoring
 // stream:true can still return an ordinary JSON completion. Bound both paths.
 export async function readCompletion(response, signal, notify) {
   const sse = /^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')
@@ -154,5 +154,22 @@ export async function readCompletion(response, signal, notify) {
     signal.removeEventListener('abort', cancel)
     cancel()
     reader.releaseLock()
+  }
+}
+
+// A rejected request has no generated plan. Never retry a partial response,
+// a generic provider failure or a network error (the outcome is unknown).
+export async function rejectsStream(response, signal) {
+  if (![400, 422].includes(response.status)) return false
+  try {
+    const { error } = await readCompletion(response, signal)
+    const reason = String(error?.message ?? '')
+    return (
+      (error?.param === 'stream' && error?.code === 'unsupported_parameter') ||
+      (/\bstream(?:ing)?\b/i.test(reason) && /unsupported|not supported|does not support/i.test(reason))
+    )
+  } catch {
+    signal.throwIfAborted()
+    return false
   }
 }

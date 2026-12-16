@@ -1,5 +1,5 @@
 import { parseResult, visibleOnly } from '../src/actions.mjs'
-import { readCompletion } from './action-stream.mjs'
+import { readCompletion, rejectsStream } from './action-stream.mjs'
 import { instructions, requestText } from './vision.mjs'
 import { enforceVerification, verifyOnly, verifyPrompt, voiceDraft, voiceIntent } from './voice-intent.mjs'
 
@@ -92,23 +92,6 @@ function voiceReview(task, candidate) {
   ) {
     const label = voiceIntent(task.goal)?.label
     candidate.review = label ? 'Voice · ' + label : '请核对语音指令的点击位置。'
-  }
-}
-
-// A rejected request has no generated plan. Never retry a partial response,
-// a generic provider failure or a network error (the outcome is unknown).
-async function rejectsStream(response, signal) {
-  if (![400, 422].includes(response.status)) return false
-  try {
-    const { error } = await readCompletion(response, signal)
-    const reason = String(error?.message ?? '')
-    return (
-      (error?.param === 'stream' && error?.code === 'unsupported_parameter') ||
-      (/\bstream(?:ing)?\b/i.test(reason) && /unsupported|not supported|does not support/i.test(reason))
-    )
-  } catch {
-    signal.throwIfAborted()
-    return false
   }
 }
 

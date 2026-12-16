@@ -46,6 +46,7 @@ const sources = {
     'overlay.cjs',
     'picker.cjs',
     'preload.cjs',
+    'planning-watch.mjs',
     'probe.mjs',
     'native-route.mjs',
     'jev-decision.mjs',
@@ -63,7 +64,7 @@ const sources = {
     'windows.mjs',
     'x11.mjs',
   ],
-  src: ['actions.mjs', 'activity.mjs', 'canvas-state.mjs', 'fast.mjs', 'local.mjs', 'session.mjs', 'viewport.mjs'],
+  src: ['actions.mjs', 'activity.mjs', 'canvas-state.mjs', 'fast.mjs', 'local.mjs', 'planning-turn.mjs', 'session.mjs', 'viewport.mjs'],
   ui: [
     'activity.mjs',
     'app.mjs',

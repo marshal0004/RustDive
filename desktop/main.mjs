@@ -16,8 +16,10 @@ import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
+import { StalePlan } from '../src/planning-turn.mjs'
 import { snapshot, visualEvidence, compareEvidence, inspectTarget } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
+import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
@@ -126,7 +128,10 @@ const digest = (value) => createHash('sha256').update(value).digest('hex')
 async function observeFrame(task, signal, compact) {
   let after = task.inputAt ?? -Infinity
   const previous = task.history.at(-1)
-  const checking = task.priorEvidence && previous?.name === 'click'
+  // The watcher and pre-dispatch checks need evidence in all desktop modes.
+  // Keep the stronger post-click effect requirement on its original routes.
+  const checking = task.priorEvidence && previous?.name === 'click' && !task.config.localOcr &&
+    (task.flow || task.config.brain === 'dual')
   let evidence,
     relevant = !checking
   const frame = await task.observeAfterInput(
@@ -153,7 +158,7 @@ async function observeFrame(task, signal, compact) {
     },
   )
   if (checking && !relevant) throw Error('未能确认目标变化，请检查屏幕')
-  if (control && (task.flow || task.config.brain === 'dual') && !task.config.localOcr) {
+  if (control && !task.config.guide) {
     const next = evidence || targets.describeFrame(frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
     task.recordEvidence(next)
@@ -215,6 +220,7 @@ async function textScene(signal, task) {
     return { controls, id: fingerprint(controls) }
   }
   const frame = task ? await observeFrame(task, signal, false) : await image(signal)
+  task?.watchFrame(frame, false)
   const labels = await ocr.scan(frame, signal, config.ocrLang)
   return { labels, id: digest(frame) }
 }
@@ -345,6 +351,7 @@ async function unitPlan(task, frame, signal) {
     signal.throwIfAborted()
     frame = await observeFrame({ ...task, inputAt: after }, signal, true)
     signal.throwIfAborted()
+    task.watchFrame(frame, true)
     indexed = targets.lookup(unit.goal, frame)
     if (indexed) timing('targetRecovered', after)
   }
@@ -402,6 +409,7 @@ async function planNativeDual(task, scene, run, signal, retried = false) {
     const frame = await observeFrame(next, requestSignal, task.config.speed === 'fast' && !task.config.localOcr)
     requestSignal.throwIfAborted()
     if (frame === scene.frame) return
+    next.watchFrame(frame, task.config.speed === 'fast' && !task.config.localOcr)
     const updated = await decisionScene(next, frame, requestSignal)
     decisionScenes.set(task.activity, updated)
     next.controls = updated.controls ?? undefined
@@ -417,13 +425,36 @@ async function planNativeDual(task, scene, run, signal, retried = false) {
 const host = {
   timing,
   focusToken,
+  watchPlanning({ frame, compact, initialFocus, ...options }) {
+    // Local only. Reuse the speech sampler when active, but require each
+    // acquisition to start after the check. Never start a second video feed.
+    const baseline = options.baseline ?? targets.describeFrame(frame)
+    return watchPlanning({
+      ...options,
+      initialFocus: initialFocus === undefined ? focusToken() : initialFocus,
+      focus: focusToken,
+      baseline,
+      evidence: (sample) => sample === frame ? baseline : targets.describeFrame(sample),
+      read: (signal) => recentImage(signal, compact, performance.now()),
+    })
+  },
+  discardPlan(task) {
+    currentDraft(task)?.cancel()
+    task.flow?.discardProposal()
+    decisionScenes.delete(task.activity)
+    if (stream.active) stream.invalidate()
+    mark({ name: 'clearPreview' })
+  },
   forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
   async locate(command, signal) {
     const labels = await ocr.scan(await image(signal), signal, config.ocrLang)
     return resolveLabel(command, labels)
   },
-  async recheck(before, a, signal) {
+  clearPreview() {
+    mark({ name: 'clearPreview' })
+  },
+  async recheck(before, a, signal, compact) {
     mark({ name: 'clearPreview' })
     // Approval may have been open for minutes. Clear the overlay, acquire
     // a fresh frame after approval, and fail closed if the target moved.
@@ -433,7 +464,7 @@ const host = {
     for (const ms of [36, 115, 160]) {
       await new Promise((resolve) => setTimeout(resolve, ms))
       signal.throwIfAborted()
-      const frame = await image(signal, true)
+      const frame = await image(signal, compact)
       signal.throwIfAborted()
       const current = visualEvidence(electron.nativeImage, frame)
       if (inspectTarget(before, current, a)) return
@@ -443,7 +474,7 @@ const host = {
         console.info('timing', 'targetCheck', Number(beforeOk) * 10 + Number(afterOk))
       }
     }
-    throw Error('目标已变化，请重新下令')
+    throw new StalePlan('target')
   },
   async assessAction(a, task, signal) {
     const scene = decisionScenes.get(task.activity)
@@ -575,6 +606,7 @@ const host = {
       feedback ?? (await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr))
     timing('capture', started)
     signal.throwIfAborted()
+    task.watchFrame(frame, task.config.speed === 'fast' && !task.config.localOcr)
     const scene = task.config.fastDecision ? await decisionScene(task, frame, signal) : null
     if (scene) decisionScenes.set(task.activity, scene)
     // A literal click can be acknowledged locally after actual driver
@@ -630,7 +662,13 @@ const host = {
       if (prepared) return prepared
     }
     const inference = performance.now()
-    const plan = nativePlanner(task.config.modelSlot, provider)
+    const native = nativePlanner(task.config.modelSlot, provider)
+    const plan = (request, snapshot, requestSignal) =>
+      request.streamActions(
+        (onStreamAction, generation) => native({ ...request, onStreamAction }, snapshot, generation),
+        requestSignal,
+        !!scene && executedActions.has(task.activity),
+      )
     const view = { ...task, controls: control ? undefined : (scene?.controls ?? geometry) }
     const actions = scene
       ? await planNativeDual(view, scene, plan, signal)

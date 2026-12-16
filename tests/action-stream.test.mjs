@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
+import { planChatVision } from '../desktop/chat-vision.mjs'
 import { Activity } from '../src/activity.mjs'
 
 const config = { deepseekKey: 'key-must-stay-private' }
@@ -244,4 +245,24 @@ test('one-step, reviewer, tag, slow and non-subscribed routes keep ordinary JSON
     }),
   )
   assert.equal(calls, 0)
+})
+
+test('compatible chat accepts SSE, plain JSON or one explicit unsupported-parameter retry', async () => {
+  for (const mode of ['sse', 'ignore', 'reject', 'refusal']) {
+    const calls = [], candidates = []
+    const result = planChatVision({ chatUrl: 'http://localhost/v1/chat/completions', model: 'test' },
+      { ...task, onStreamAction: (a) => candidates.push(a) }, image, new AbortController().signal,
+      async (_, init) => {
+        calls.push(JSON.parse(init.body).stream)
+        if (mode === 'reject' && calls.length === 1)
+          return Response.json({ error: { param: 'stream', code: 'unsupported_parameter' } }, { status: 422 })
+        if (mode === 'refusal')
+          return sse(event(first) + 'data: {"choices":[{"delta":{"refusal":"declined"}}]}\n\n' + event(']}', 'stop') + done)
+        return mode === 'sse' ? sse(event(body, 'stop') + done) : json()
+      })
+    if (mode === 'refusal') await assert.rejects(result)
+    else assert.deepEqual(await result, [click])
+    assert.deepEqual(calls, mode === 'reject' ? [true, undefined] : [true])
+    assert.deepEqual(candidates, mode === 'reject' || mode === 'ignore' ? [] : [click])
+  }
 })

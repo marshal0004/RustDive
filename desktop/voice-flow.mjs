@@ -223,6 +223,18 @@ export class VoiceFlow {
     return found
   }
 
+  // The visible control changed before dispatch. Keep the spoken units and
+  // acknowledged prefix, discarding only the unexecuted proposal and reads.
+  discardProposal() {
+    this.discardLookup()
+    this.inflight?.abort()
+    this.inflight = null
+    this.issued = null
+    this.expected = null
+    this.planning = null
+    this.observation = null
+  }
+
   cancel() {
     this.discardLookup()
     this.partial = undefined
