@@ -59,7 +59,10 @@ export async function infer(config, task, image, signal, send = fetch) {
     signal.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
   }
-  if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  }
   const json = await res.json().catch(() => null)
   record?.(json?.usage)
   const result = json?.output

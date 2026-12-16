@@ -53,7 +53,10 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
     throw Error(e.name === 'TimeoutError' ? 'Anthropic 45 秒内没有响应' : 'Anthropic 连接失败或响应无效')
   }
   signal?.throwIfAborted()
-  if (!res.ok) throw Error('Anthropic 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error('Anthropic 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
+  }
   record?.(data?.usage)
   if (data?.stop_reason && !['end_turn', 'stop_sequence'].includes(data.stop_reason)) {
     throw Error('Anthropic 没有完成响应，已停止')

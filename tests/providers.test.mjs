@@ -23,7 +23,9 @@ test('Ollama and LM Studio allow keyless loopback connections while remote hosts
   assert.throws(() =>
     draftConfig({ provider: 'ollama', baseUrl: 'https://remote.example/v1', model: 'qwen2.5vl', token: '' }),
   )
-  assert.throws(() => draftConfig({ provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5', token: '' }))
+  assert.throws(() =>
+    draftConfig({ provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5', token: '' }),
+  )
 
   let seen
   const actions = await planChatVision(
@@ -36,7 +38,9 @@ test('Ollama and LM Studio allow keyless loopback connections while remote hosts
       return {
         ok: true,
         json: async () => ({
-          choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":300,"y":400}]}' } }],
+          choices: [
+            { finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":300,"y":400}]}' } },
+          ],
         }),
       }
     },
@@ -85,7 +89,9 @@ test('OpenRouter and native Anthropic Claude send isolated credentials and parse
       return {
         ok: true,
         json: async () => ({
-          content: [{ type: 'text', text: '{"actions":[{"name":"mark","x":500,"y":500,"width":80,"height":80}]}' }],
+          content: [
+            { type: 'text', text: '{"actions":[{"name":"mark","x":500,"y":500,"width":80,"height":80}]}' },
+          ],
           usage: { input_tokens: 120, output_tokens: 24 },
         }),
       }
@@ -146,4 +152,61 @@ test('OpenRouter and native Anthropic Claude send isolated credentials and parse
     },
   )
   assert.equal(arrayProbe, 'text')
+})
+
+test('vision planners require valid model names and cancel unconsumed error streams', async () => {
+  const signal = new AbortController().signal
+  const task = { goal: 'Click Save', config: { desktop: true }, history: [], memory: [], rounds: 1 }
+
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:11434/v1/chat/completions', model: '   ' },
+      task,
+      IMAGE,
+      signal,
+    ),
+    /模型名称/,
+  )
+
+  let chatCancelled = false
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen2.5vl' },
+      task,
+      IMAGE,
+      signal,
+      async () => ({
+        ok: false,
+        status: 500,
+        body: {
+          cancel() {
+            chatCancelled = true
+          },
+        },
+      }),
+    ),
+    /HTTP 500/,
+  )
+  assert.equal(chatCancelled, true)
+
+  let anthropicCancelled = false
+  await assert.rejects(
+    planAnthropic(
+      { anthropicKey: 'sk-ant-test', model: 'claude-sonnet-4-5' },
+      task,
+      IMAGE,
+      signal,
+      async () => ({
+        ok: false,
+        status: 429,
+        body: {
+          cancel() {
+            anthropicCancelled = true
+          },
+        },
+      }),
+    ),
+    /HTTP 429/,
+  )
+  assert.equal(anthropicCancelled, true)
 })

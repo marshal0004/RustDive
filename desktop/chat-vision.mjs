@@ -20,13 +20,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   if (!['http:', 'https:'].includes(url.protocol)) throw Error('未配置兼容视觉模型地址')
   const key = provider.chatKey?.trim() || ''
   if (!key && !isLoopbackUrl(url)) throw Error('远程视觉模型需要 API 密钥')
+  const model = typeof provider.model === 'string' ? provider.model.trim() : ''
+  if (!model) throw Error('未配置兼容视觉模型名称')
   if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
     throw Error('视觉模型截图无效')
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const body = {
-    model: provider.model,
+    model,
     temperature: 0,
     max_tokens: 1400,
     messages: [
@@ -58,7 +60,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
   }
   signal?.throwIfAborted()
-  if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  }
   record?.(data?.usage)
   const choice = data?.choices?.[0]
   if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason)) {

@@ -49,3 +49,38 @@ test('selecting Jev without a key leaves completion checking unavailable', () =>
   const config = loadConfig('/missing', { SKYDIVE_GOAL_DECIDER: 'jev', VALEN_API_KEY: 'valen-test-key' })
   assert.equal(createGoalVerifier(config), null)
 })
+
+test('Jev cancels error response streams and falls back to planner on invalid JSON', async () => {
+  const config = loadConfig('/missing', {
+    SKYDIVE_GOAL_DECIDER: 'jev',
+    TYPESAFE_API_KEY: 'jev-test-key',
+  })
+  const verifier = createGoalVerifier(config)
+  const task = { goal: 'Click Save', canVerifyGoal: () => true }
+
+  let cancelled = false
+  await assert.rejects(
+    verifier.decide({ goal: task.goal, visibleState: {} }, new AbortController().signal, async () => ({
+      ok: false,
+      status: 503,
+      body: {
+        cancel() {
+          cancelled = true
+        },
+      },
+    })),
+    /HTTP 503/,
+  )
+  assert.equal(cancelled, true)
+
+  const fallback = [{ name: 'click', x: 100, y: 100 }]
+  const actions = await planWithGoalCheck({
+    verifier,
+    task,
+    visibleState: { screen: 'home' },
+    signal: new AbortController().signal,
+    plan: async () => fallback,
+    send: async () => new Response('invalid-json', { status: 200 }),
+  })
+  assert.deepEqual(actions, fallback)
+})

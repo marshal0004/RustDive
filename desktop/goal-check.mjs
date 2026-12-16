@@ -23,7 +23,12 @@ const jevQuestion = {
 }
 
 async function checkWithValen(provider, evidence, signal, send) {
-  const data = await queryValen(provider, { text: JSON.stringify(evidence), questions: [goalQuestion] }, signal, send)
+  const data = await queryValen(
+    provider,
+    { text: JSON.stringify(evidence), questions: [goalQuestion] },
+    signal,
+    send,
+  )
   const answer = data.answers.find((a) => a?.name === goalQuestion.name && a?.type === goalQuestion.type)
   const probability = Array.isArray(answer?.probabilities)
     ? answer.probabilities.find((entry) => entry?.value === 'complete')?.probability
@@ -43,8 +48,11 @@ async function checkWithJev(token, { goal, visibleState }, signal, send) {
       questions: { [goalQuestion.name]: jevQuestion },
     }),
   })
-  if (!res.ok) throw Error('TypeSafe Jev HTTP ' + res.status)
-  const data = await res.json()
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error('TypeSafe Jev HTTP ' + res.status)
+  }
+  const data = await res.json().catch(() => null)
   const answer = data?.answers?.[goalQuestion.name]
   return {
     choice: answer?.type === goalQuestion.type ? answer.choice : undefined,
@@ -84,7 +92,8 @@ async function checkGoal(verifier, task, evidence, signal, send) {
       !Number.isFinite(probability) ||
       probability < GOAL_CHECK_MIN_PROBABILITY ||
       probability > 1
-    ) return null
+    )
+      return null
     return [{ name: 'done', text: verifier.name + ' 已核对界面，目标已完成' }]
   } finally {
     record?.(result?.usage)

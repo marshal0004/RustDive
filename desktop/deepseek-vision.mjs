@@ -119,7 +119,10 @@ async function requestImage(config, task, image, signal, send, indexing) {
     throw Error(e.name === 'TimeoutError' ? 'DeepSeek 45 秒内没有响应' : 'DeepSeek 连接失败或响应无效')
   }
   signal.throwIfAborted()
-  if (!res.ok) throw Error('DeepSeek 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
+  if (!res.ok) {
+    await res.body?.cancel?.()
+    throw Error('DeepSeek 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
+  }
   record?.(data?.usage)
   const choice = data?.choices?.[0]
   const text = choice?.message?.content
