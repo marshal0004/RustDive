@@ -51,6 +51,23 @@ test('only the chosen display and crop reach the encoder, with both panel positi
     snapshot(platform, { display, assertDisplay() {} }, panel, region, controller.signal),
     /主屏/,
   )
+  platform.desktopCapturer.getSources = async () => [{ display_id: '42', thumbnail: null }]
+  await assert.rejects(
+    snapshot(platform, { display, assertDisplay() {} }, panel, region, controller.signal),
+    /主屏/,
+  )
+})
+
+test('viewport and frameLayout reject invalid selection objects and non-finite video dimensions', async () => {
+  const { frameLayout, viewport } = await import('../src/viewport.mjs')
+  const display = { x: 0, y: 0, width: 1280, height: 720 }
+  const panel = { x: 0, y: 0, width: 100, height: 100 }
+  assert.throws(() => viewport(display, [0, 0, 200, 200]), /框选/)
+  assert.throws(() => frameLayout({ display, region: null, panel }, Infinity, Infinity), /屏幕比例/)
+  assert.throws(
+    () => frameLayout({ display: { ...display, width: 0 }, region: null, panel }, 1280, 720),
+    /屏幕比例/,
+  )
 })
 
 test('the text provider receives only the cropped OCR labels, never pixels or config', async () => {
