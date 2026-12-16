@@ -159,6 +159,113 @@ test('old inference cannot act after steering even if it ignores abort', async (
   assert.deepEqual(actions, [])
   assert.equal(session.memory[0].goal, 'slow')
 })
+
+test('typed and spoken corrections retain the original request and supersede earlier revisions', async () => {
+  const plans = []
+  const { session, actions } = harness(
+    {
+      plan(task, signal) {
+        const reply = Promise.withResolvers()
+        plans.push({ task, signal, reply })
+        return reply.promise
+      },
+    },
+    { mode: 'vision', reviseGoal: true },
+  )
+  const originalRequest = '选上午场并填写标题「工作坊」，准备保存'
+  const firstCorrection = '改到晚场，标题照旧，先别保存'
+  const secondCorrection = '改到下午场'
+  const original = session.submit(originalRequest)
+  const spoken = session.submit(firstCorrection, { voice: true })
+  session.takeOver()
+  const typed = session.submit('改口：' + secondCorrection)
+
+  assert.equal(plans[0].task.goal, originalRequest)
+  assert.deepEqual(plans[1].task.goal, { originalRequest, revisions: [firstCorrection] })
+  assert.equal(plans[1].task.voice, true)
+  const revised = { originalRequest, revisions: [firstCorrection, secondCorrection] }
+  assert.deepEqual(plans[2].task.goal, revised)
+  assert.deepEqual(plans[2].task.memory, [])
+  assert.equal(plans[2].task.rounds, 1)
+
+  for (const { signal, reply } of plans.slice(0, 2)) {
+    assert(signal.aborted)
+    reply.resolve([click, done])
+  }
+  await Promise.all([original, spoken])
+  assert.equal(session.state.phase, 'thinking')
+  assert.equal(session.state.text, secondCorrection)
+  plans[2].reply.resolve([done])
+  await typed
+  assert.deepEqual(actions, [])
+  assert.deepEqual(session.memory[0].goal, revised)
+  await session.submit('Revise: save the result')
+  assert.match(session.state.text, /原窗口/)
+  assert.equal(plans.length, 3)
+})
+
+test('a correction invalidates the old approval and starts a fresh review', async () => {
+  const replacement = { name: 'click', x: 700, y: 800 }
+  const oldSave = { ...click, review: 'Save the booking' }
+  const { session, actions } = harness(
+    {
+      plan({ goal, rounds, observe }) {
+        observe({ hash: String(rounds) })
+        if (rounds > 1) return [done]
+        return [typeof goal === 'object' ? replacement : oldSave]
+      },
+    },
+    { desktop: true, mode: 'vision', reviseGoal: true, countdown: false },
+  )
+  const original = session.submit('Save the booking')
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  const staleId = session.state.id
+  const revised = session.submit('Revise: select the evening slot and leave the draft unsaved.')
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  assert.notEqual(session.state.id, staleId)
+  session.review(staleId, true)
+  await original
+  assert.deepEqual(actions, [])
+  session.review(session.state.id, true)
+  await revised
+  assert.deepEqual(actions, [replacement])
+  assert.equal(session.state.phase, 'done')
+})
+
+test('correction context cannot move to another desktop window', async () => {
+  const inFlight = Promise.withResolvers()
+  let window = 'booking'
+  const { session, actions } = harness(
+    { focusToken: () => window, plan: () => inFlight.promise },
+    { desktop: true, mode: 'vision', reviseGoal: true },
+  )
+  const original = session.submit('Select a seat')
+  session.takeOver()
+  window = 'mail'
+  await session.submit('Revise the current task: choose the evening session')
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /原窗口/)
+  inFlight.resolve([click])
+  await original
+  assert.deepEqual(actions, [])
+})
+
+test('a quoted title that mentions an unchanged value is a fresh instruction', async () => {
+  const inFlight = Promise.withResolvers()
+  const title = '改成「山谷，标题照旧，再出发」'
+  const { session } = harness(
+    { plan: ({ goal }) => (goal === 'Configure the poster' ? inFlight.promise : [done]) },
+    { mode: 'vision', reviseGoal: true },
+  )
+  const original = session.submit('Configure the poster')
+  await session.submit(title)
+  inFlight.resolve([click])
+  await original
+  assert.equal(session.memory[1].goal, title)
+})
+
 test('approval belongs to one action and one request', async () => {
   const { session, actions } = harness({}, { desktop: true })
   const old = session.submit('click 30,40')

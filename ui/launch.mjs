@@ -6,7 +6,12 @@ export function preferredBrain() {
   return localStorage.getItem('brain') === 'dual' ? 'dual' : 'single'
 }
 
-export const dualHint = '同一模型独立核对点击位置，共用密钥，可能额外计费。'
+export function dualDisclosure(fast) {
+  if (!fast) return t('同一模型独立核对点击位置，共用密钥，可能额外计费。')
+  return en
+    ? `Valen ${fast.model} (${fast.endpoint}) also receives screenshots and speech transcripts to check actions.`
+    : `快脑 ${fast.model}（${fast.endpoint}）也会收到截图和语音转写，用于核对指令和动作。`
+}
 
 // Keep setup separate from the active desktop. Editing the draft, unlocking
 // a key and installing speech must never open a mic or start screen sharing.
@@ -20,7 +25,7 @@ export function createLaunch({ call, connected, settings, practice }) {
     const dual = value === 'dual'
     $('brainSingle').setAttribute('aria-pressed', String(!dual))
     $('brainDual').setAttribute('aria-pressed', String(dual))
-    $('brainHint').textContent = t(dual ? dualHint : '一个视觉模型直接定位目标，响应更快。')
+    $('brainHint').textContent = dual ? dualDisclosure(caps?.fastDecider) : t('一个视觉模型直接定位目标，响应更快。')
   }
   $('brainSingle').onclick = () => setBrain('single')
   $('brainDual').onclick = () => setBrain('dual')
