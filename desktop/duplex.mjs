@@ -164,7 +164,7 @@ export class SpeechTurns {
       text = turn.prefix + gap + text
     }
     if (!final) return this.partial(text, turn)
-    if (turn.draft && unfinished(text)) {
+    if (turn.draft && (unfinished(text) || turn.flow?.awaitingReplacement?.(text))) {
       turn.prefix = text.replace(/[。.!！]$/, '')
       turn.wait = setTimeout(() => {
         if (turn !== this.current || turn.committed) return

@@ -299,6 +299,45 @@ test('a clipped button freezes the tail and never legitimizes a real condition',
   }
 })
 
+test('a Mandarin repair split at the marker keeps the original turn and replaces only the tail', (t) => {
+  const { createFlow, tick, log } = setup(t)
+  const submitted = []
+  let expired = 0
+  const turns = new SpeechTurns({
+    createFlow,
+    prepare: () => ({ partial() {}, cancel() {}, seal() {} }),
+    preview: { cancel() {} },
+    takeover() {},
+    transcript() {},
+    timing() {},
+    stop() {},
+    submit: () => submitted.push(turns.current.flow.finalText),
+    incomplete: () => expired++,
+  })
+  const base = '点击日落，然后点击松林，'
+  for (const marker of ['改为', '改成', '换成', '换为']) {
+    const turn = turns.begin()
+    turns.local(base + marker + '。', true)
+    tick(800)
+    assert.equal(turn.committed, false)
+    turns.local('点击收藏', true)
+    assert.equal(turns.current, turn)
+    assert.equal(turn.flow.sequence, true)
+  }
+  assert.deepEqual(submitted, Array(4).fill('点击日落，然后点击收藏'))
+  turns.local(base + '改为', true)
+  tick(1200)
+  assert.equal(expired, 1)
+  turns.local(base + '改成', true)
+  turns.local('停止', true)
+  assert.equal(turns.current, null)
+  turns.local(base + '改为', true)
+  turns.local('向下滚动', true)
+  assert.equal(turns.current.flow.closed, true)
+  assert.equal(submitted.length, 4)
+  assert.deepEqual(log.starts, [])
+})
+
 test('a dangling correction cannot turn into a fallback submission at the endpoint', (t) => {
   const { flow, tick, log } = setup(t)
   flow.update(two)
