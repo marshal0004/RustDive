@@ -6,7 +6,7 @@ import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
 import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
-import { createLaunch, preferredBrain, dualHint } from './launch.mjs'
+import { createLaunch, preferredBrain, dualDisclosure } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -313,7 +313,7 @@ function notice() {
   if ($('fastClicks').disabled) $('fastClicks').checked = false
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   const parts = []
-  if (dual && !$('guide').checked) parts.push(t(dualHint))
+  if (dual && !$('guide').checked) parts.push(dualDisclosure(mode !== 'valen' && caps.fastDecider))
   if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
   else if (desktop)
@@ -362,20 +362,10 @@ function notice() {
     if (verifier)
       parts.push(
         en
-          ? 'After actions, ' +
-              verifier.name +
-              ' (' +
-              verifier.endpoint +
-              ') receives your goal and current ' +
-              (desktop ? 'OCR text' : 'canvas state') +
-              ' to check completion.'
-          : '操作后会将任务目标和当前' +
-              (desktop ? 'OCR 文字' : '画布状态') +
-              '发给 ' +
-              verifier.name +
-              '（' +
-              verifier.endpoint +
-              '）核对是否完成。',
+          ? 'When model verification is needed, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
+            (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
+          : '需要模型核验时，会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
+            '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
       )
     if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
       parts.push(

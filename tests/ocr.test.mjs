@@ -24,12 +24,29 @@ test('text planner sends labels only and never attaches a screen', async () => {
     async (url, options) => {
       assert.equal(url.pathname, '/v1/chat/completions')
       assert.equal(options.body.includes('image_url'), false)
+      assert.equal(JSON.parse(options.body).thinking.type, 'disabled')
       return Response.json({
         choices: [{ message: { content: '{"actions":[{"name":"click","target":"t0"}]}' } }],
       })
     },
   )
   assert.equal(actions[0].x, 259)
+})
+
+test('DeepSeek reasons over an OCR revision and stays in fast mode on the practice canvas', async () => {
+  const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'deepseek-v4.1-flash' }
+  const task = {
+    goal: { originalRequest: 'Save note', revisions: ['Keep the note open without saving.'] },
+    config: {}, memory: [], history: [],
+  }
+  for (const labels of [readBoxes(sample), null]) {
+    await textPlan(config, task, labels, new AbortController().signal, async (_url, { body }) => {
+      const request = JSON.parse(body)
+      assert.equal(request.thinking.type, labels ? 'enabled' : 'disabled')
+      assert.deepEqual(JSON.parse(request.messages.at(-1).content).currentRequest, task.goal)
+      return Response.json({ choices: [{ message: { content: '{"actions":[{"name":"done","text":"Left open."}]}' } }] })
+    })
+  }
 })
 
 test('a second layout pass fills gaps without duplicating or merging existing targets', async () => {
@@ -107,4 +124,31 @@ test('row layout keeps stable IDs and places columns in visual order', async () 
       [['t2', 'West', 100, 125]],
     ],
   )
+})
+
+test('text planner separates windows without breaking aligned table columns or changing target IDs', async () => {
+  const label = (text, x, y, width = 25) => ({ text, x, y, width, height: 18 })
+  const labels = [
+    label('Source', 100, 50), label('Destination', 600, 50),
+    label('Vendor', 60, 150), label('Lead time', 400, 150),
+    label('Oak', 60, 250), label('3 days', 400, 250),
+    label('Cedar', 60, 350), label('2 days', 400, 350),
+    label('Vendor field', 600, 200), label('Total field', 600, 300), label('Save', 600, 400),
+  ]
+  const [click] = await textPlan(
+    { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' },
+    { goal: 'Use the table to fill the vendor field', config: {}, memory: [], history: [] },
+    labels,
+    new AbortController().signal,
+    async (_url, { body }) => {
+      const { screenColumns } = JSON.parse(JSON.parse(body).messages.at(-1).content)
+      assert.deepEqual(screenColumns.map((column) => column.flat().map(([id]) => id)), [
+        ['t0', 't2', 't3', 't4', 't5', 't6', 't7'],
+        ['t1', 't8', 't9', 't10'],
+      ])
+      return Response.json({ choices: [{ message: { content: '{"actions":[{"name":"click","target":"t8"}]}' } }] })
+    },
+  )
+  assert.equal(click.x, 600)
+  assert.equal(click.y, 200)
 })
