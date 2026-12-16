@@ -11,7 +11,7 @@ export function runSpeechWorker(port, { path, speed, active }, Decoder = Speech)
     },
     speed,
   )
-  port.on('message', ({ type, generation, samples }) => {
+  port.on('message', ({ type, generation, samples, lookahead }) => {
     // Let native model initialization or inference return before unloading
     // the addon. Forced termination during initialization can abort Node.
     if (type === 'close') {
@@ -31,6 +31,7 @@ export function runSpeechWorker(port, { path, speed, active }, Decoder = Speech)
     if (!generation || generation !== Atomics.load(active, 0)) return
     if (type === 'start') {
       current = generation
+      speech.setLookahead?.(lookahead)
       port.postMessage({ generation, ready: true })
     } else if (type === 'pcm' && generation === current) {
       speech.push(samples)

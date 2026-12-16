@@ -141,14 +141,21 @@ try {
   await $('mode').selectOption('vision')
   assert.equal(await $('verifyGoal').isChecked(), false)
   assert(await $('verifyGoal').isVisible())
+  assert.equal(await $('incremental').isChecked(), false)
+  await $('incremental').check()
   await $('guide').check()
   assert(await $('verifyGoal').isHidden())
   await $('guide').uncheck()
   await $('mode').selectOption('alternate')
   assert(await $('verifyGoal').isHidden())
+  assert(await $('incremental').isHidden())
   await $('mode').selectOption('vision')
+  assert.equal(await $('incremental').isChecked(), false)
+  await $('incremental').check()
   await $('speed').selectOption('fast')
   await $('verifyGoal').check()
+  assert(await $('incremental').isHidden())
+  assert.equal(await $('incremental').isChecked(), false)
   assert(
     (await $('notice').textContent()).includes('Valen (' + endpoint) ||
       (await $('notice').textContent()).includes('Valen（' + endpoint),
@@ -157,6 +164,7 @@ try {
   await $('apply').press('Enter')
   await page.waitForFunction(() => document.querySelector('#settings').hidden)
   assert.equal((await boot()).settings.verifyGoal, true)
+  assert.equal((await boot()).settings.incremental, false)
   assert(!JSON.stringify(await boot()).includes(plannerKey))
 
   await submit()

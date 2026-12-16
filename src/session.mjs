@@ -25,6 +25,7 @@ export const defaults = Object.freeze({
   fastClicks: false,
   countdown: true,
   verifyGoal: false,
+  incremental: false,
   quick: true,
   localOcr: false,
   region: null,
@@ -127,6 +128,23 @@ async function modelPlan(host, task, config, memory, signal) {
       rounds,
       activity,
       voice,
+      flow: task.flow,
+      inputAt: task.inputAt,
+      priorEvidence: task.evidence,
+      recordEvidence(value) {
+        signal.throwIfAborted()
+        task.evidence = value
+      },
+      useGoal(text) {
+        signal.throwIfAborted()
+        if (task.flow && text) task.goal = text
+      },
+      setSpokenGoal(text) {
+        signal.throwIfAborted()
+        if (!task.pendingSpokenGoal || !text?.trim()) return
+        task.goal = task.flow?.finalText || text
+        task.pendingSpokenGoal = false
+      },
       config,
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
@@ -136,7 +154,7 @@ async function modelPlan(host, task, config, memory, signal) {
       },
       // Inspect immediately, retry locally only when a mutation has not yet
       // appeared. Only the final sample goes through OCR or model inference.
-      async observeAfterInput(capture, digest) {
+      async observeAfterInput(capture, digest, sufficient) {
         adaptive = true
         const pauses = before != null && isInput(history.at(-1)) ? [0, 50, 150] : [0]
         let sample
@@ -153,7 +171,7 @@ async function modelPlan(host, task, config, memory, signal) {
             throw Error('无法确认目标窗口，已取消输入')
           }
           frame = digest(sample)
-          if (frame !== before) break
+          if (frame !== before && (!sufficient || sufficient(sample))) break
         }
         if (task.inputAt != null) host.timing?.('screenFeedback', task.inputAt)
         return sample
@@ -239,6 +257,8 @@ export class Session {
   resume() {
     if (this.state.phase !== 'paused' || !this.task) return
     if (this.task.external) return this.stop('外部操作已中断，请重新下令')
+    if (this.task.flow?.closed) return this.stop('语音步骤已中断，请重新下令')
+    if (this.task.pendingSpokenGoal) return this.stop('语音指令尚未确认，请重新下令')
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     // We cannot know whether an interrupted input landed or changed focus.
@@ -291,12 +311,12 @@ export class Session {
     })
   }
 
-  submit(text, { voice = false } = {}) {
+  submit(text, { voice = false, voiceActivity, flow } = {}) {
     text = text.trim()
     if (!text || text.length > 2500) return this.stop('请输入 1 到 2500 个字符')
     if (
       /^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text) ||
-      (this.config.mode === 'local' && withdrawn(text))
+      ((this.config.mode === 'local' || (voice && this.config.incremental)) && withdrawn(text))
     )
       return this.stop()
     if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
@@ -306,9 +326,11 @@ export class Session {
     const previous = this.scroll
     this.scroll = null
     this.task = {
-      activity: new Activity(),
+      activity: (voice && voiceActivity) || new Activity(),
       goal: text,
       voice,
+      flow,
+      pendingSpokenGoal: voice && this.config.mode === 'live' && this.config.liveProvider === 'gemini',
       history: [],
       pending: [],
       rounds: 0,
@@ -387,7 +409,7 @@ export class Session {
           this.update('thinking', task.goal)
           signal.throwIfAborted()
           task.activity.route = 'local'
-          const quick = task.rounds === 1 ? quickPlan(task.goal, cfg, previous) : null
+          const quick = task.rounds === 1 && !task.flow ? quickPlan(task.goal, cfg, previous) : null
           task.local = cfg.mode === 'local' || !!quick
           if (!task.local) task.activity.route = cfg.mode
           const next =
@@ -448,6 +470,11 @@ export class Session {
           await this.ask(a, signal)
           signal.throwIfAborted()
           this.host.timing?.('approval', start)
+          if (task.evidence && a.name === 'click') {
+            assertFocus()
+            await this.host.recheck?.(task.evidence, a, signal)
+            signal.throwIfAborted()
+          }
         }
         this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()

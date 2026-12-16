@@ -112,9 +112,25 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 ## What got faster
 
+**Single-model voice · source preview.** The app starts locally. On the practice canvas, open **Controls** and choose a shortcut. If prompted, enter the provider’s API key and select **Use connection**.
+
+- **DeepSeek Vision** (`deepseek-flash`) locates icons and images. Voice input requires the local speech pack. Early planning may send stable transcript fragments and a screenshot before you finish speaking. Corrections can trigger extra charges.
+- **Gemini Live** (`gemini-4-live`) shares speech and images with Google over one connection. Once the transcript stabilizes, the app can match a unique canvas or desktop OCR target locally. The speech pack is optional.
+
+**Enable Fast + planning** selects **Fast** and **Single model · Plan as you speak**. Early planning is off by default. Review what will be shared and select **Allow canvas screenshots**. Press the mic and say “Click Sunset.” A blue ring can preview the target. The app waits for the final command unless you separately enable early execution. Both providers may charge.
+
+Two additional options are **off by default**. Use either provider above with Fast and planning enabled, no custom instructions and no second decision model. Changing the model or capture area resets consent.
+
+- **Run each step as you speak.** Try “Click Sunset, then click Favorite” on the practice canvas. Separate steps with “then”, “然后” or “接着”. Once the first step is clear and the next has begun, the app can act on the canvas, annotate the screen or scroll while you keep speaking. Gemini needs a stable provider transcript. The last step waits for the full command. To revise that step, repeat the verb, as in “actually click Forest.” If an earlier step changes, check the screen before continuing. Completed actions are never undone automatically.
+- **Locate screen controls in advance.** With the previous option on, choose **Primary display**, select a safe area and leave **Guide only** and **Find labels with local OCR** off. This separate permission sends one screenshot to the same provider when you open the mic, even before you speak. It may cost extra. Positions stay in memory for up to 30 seconds. The app checks the target against a fresh image before reuse.
+
+With **Run each step as you speak**, every desktop click needs your approval. A stable visual change can confirm that the clicked area updated. Verify outcomes such as a saved file yourself. If Gemini mutes after an interruption or cancellation, reopen the mic and repeat your request. [See measurements and limits](docs/performance.md#desktop-measurements) · [Replay a three-step command on Linux](docs/testing.md#continuous-voice-on-a-private-x11-desktop)
+
+**Trade-off.** Fast favors brief replies to simple commands. At every speed, DeepSeek Vision disables thinking and `gemini-4-live` requests `MINIMAL` reasoning. Split complex tasks into steps and check each result. To keep screenshots local, use the [DeepSeek Flash text route](docs/performance.md#deepseek-input-comparison). [How early planning works and what was tested](docs/performance.md#single-model-voice)
+
 | Scenario | Change | Measurement |
 | --- | --- | --- |
-| Local speech | Feed 20 ms audio frames and use 400 ms of trailing silence in Fast | [Five Mandarin replays](docs/benchmarks/speech04.json) matched Normal across modes. Three finalized 160 ms earlier in the audio stream. |
+| Local speech | The current source sends 10 ms audio frames and uses 400 ms of trailing silence in Fast | [Five earlier Mandarin replays](docs/benchmarks/speech04.json) used 20 ms frames. Transcripts matched Normal and three finalized 160 ms earlier. |
 | Image uploads | Fast desktop planning without local OCR uses a smaller JPEG | Three test images used 34% fewer bytes in total. Model latency was not measured. |
 | Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
 | Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |
@@ -135,7 +151,7 @@ Try placing the pointer over a scrollable page inside the selection. Submit `scr
 
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 
-**Settings → Pointer speed** also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+**Speed** (or **Pointer speed** in local mode) also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
 
 </details>
 
@@ -199,7 +215,7 @@ See [docs/mcp.md](docs/mcp.md) for Codex, Cursor and live loopback bridge (`SKYD
 
 With the DeepSeek Flash text planner, including IDs with a four-digit suffix such as `deepseek-v4.1-flash-1017`, enable **Check task completion with a decision model** in Controls. After an action changes the visible state, the verifier receives the goal and current OCR text or canvas state. It can finish the task while the planner prepares the next step. A slow or inconclusive check leaves the planner in charge. The option is off by default. It uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY` in the [launch environment](.env.example). Run `npm run test:dual-brain` for the [reproducible canvas demo](docs/testing.md).
 
-OCR text can contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
+With **Locate screen controls in advance**, DeepSeek Vision or Gemini Live can receive a screenshot before any speech. Without a selection it covers the entire primary display. OCR text can also contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
 
 Expand the task summary for elapsed time, action counts and provider-reported token usage where available. The [in-memory report](src/activity.mjs) is separate from recent conversation history. **Forget history** clears that history. **Clear connection** removes the app's saved connection and restores the launch configuration, which may include environment credentials.
 

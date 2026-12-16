@@ -120,11 +120,17 @@ export async function perform(a, cfg, signal) {
     clearTimeout(cursorTimer)
     cursor.hidden = false
     cursor.classList.remove('flash')
-    await tween(position, dest, cfg.speed, signal, (p) => {
+    const place = (p) => {
       cursor.style.left = p.x + 'px'
       cursor.style.top = p.y + 'px'
       position = p
-    })
+    }
+    // Fast clicks match the native driver's direct movement. Explicit move
+    // actions and the teaching speeds still show the cursor's full path.
+    if (cfg.speed === 'fast' && a.name === 'click') {
+      place(dest)
+      await delay(12, signal)
+    } else await tween(position, dest, cfg.speed, signal, place)
     signal.throwIfAborted()
     cursorTimer = setTimeout(() => {
       cursor.hidden = true
