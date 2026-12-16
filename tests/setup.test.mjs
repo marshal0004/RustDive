@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import {
   mkdtempSync,
   readFileSync,
@@ -13,7 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir, devNull } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig, modelMenu } from '../desktop/config.mjs'
+import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { createSetup } from '../desktop/setup.mjs'
 
 const base = loadConfig(devNull, {
@@ -58,7 +59,7 @@ test('switching credentials rebuilds provider settings and never returns a key o
   assert.deepEqual(saved, { source: 'saved', canPersist: true, unreadable: false })
   assert.equal(c.config.responses.href, 'https://new.invalid/private/v1/responses')
   assert.equal(c.config.token, proxy.token)
-  assert.equal(c.config.realtimeKey, undefined)
+  assert.doesNotMatch(JSON.stringify(c.config), /old-direct|old-proxy/)
   assert.equal(c.config.alternate.model, proxy.alternate)
   assert.equal(c.config.voicePath, base.voicePath)
   assert.equal(c.config.ocrLang, base.ocrLang)
@@ -69,11 +70,11 @@ test('switching credentials rebuilds provider settings and never returns a key o
   assert.equal(reopened.status().source, 'saved')
   assert.equal(reopened.config.token, proxy.token)
   assert.equal(reopened.config.responses.href, c.config.responses.href)
-  assert.equal(reopened.config.realtimeKey, undefined)
+  assert.doesNotMatch(JSON.stringify(reopened.config), /old-direct|old-proxy/)
   assert.equal(reopened.save({ ...direct, baseUrl: proxy.baseUrl }).source, 'session')
   assert.equal(reopened.config.responses.origin, 'https://api.openai.com')
   assert.equal(reopened.config.token, direct.token)
-  assert.equal(reopened.config.realtimeKey, direct.token)
+  assert.doesNotMatch(JSON.stringify(reopened.config), /old-direct|old-proxy|new-secret/)
   assert.equal(reopened.config.alternate, null)
   assert.equal(existsSync(file), false)
   assert.equal(start().config, base)
@@ -252,29 +253,98 @@ test('Mac launch, boot and session-only use never probe Keychain, even with a sa
   assert.equal(probes, 3)
 })
 
-test('native model choices stay separate from the OCR proxy and from each other across restart', (t) => {
-  const { start } = fixture(t)
-  const baseline = loadConfig(devNull, {
-    GEMINI_API_KEY: 'google-key',
-    DEEPSEEK_API_KEY: 'deep-key',
-    BASE_URL: 'https://provider.invalid',
-    AUTH_TOKEN: 'proxy-key',
-  })
-  const c = start({ base: baseline })
-  const menu = modelMenu(c.config)
-  assert.equal(menu.gemini.model, 'gemini-4-live')
-  assert.equal(menu.deepseek.endpoint, 'https://api.deepseek.com')
-  assert.equal(menu.textOnly, true)
-  assert.doesNotMatch(JSON.stringify(menu), /-key/)
-  for (const provider of ['deepseek', 'gemini']) {
-    c.save({ provider, token: 'new-key', baseUrl: 'https://other.invalid', model: 'other', persist: true })
-    const again = start({ base: baseline })
-    assert.equal(again.config.token, undefined)
-    assert.equal(again.config.realtimeKey, undefined)
-    assert.equal(again.config.geminiKey, provider === 'gemini' ? 'new-key' : undefined)
-    assert.equal(again.config.deepseekKey, provider === 'deepseek' ? 'new-key' : undefined)
-    assert.doesNotMatch(JSON.stringify(modelMenu(again.config)), /key|other.invalid/)
-    again.clear()
-    assert.equal(again.config, baseline)
+test('launch prefers native vision and never auto-selects text or an unconfigured public endpoint', () => {
+  const text = { BASE_URL: 'https://example.invalid', AUTH_TOKEN: 'proxy-secret' }
+  const alternate = { ...text, SKYDIVE_ALTERNATE_MODEL: 'vision-model' }
+  const primary = { ...alternate, SKYDIVE_MODEL: 'native-model' }
+  for (const [env, expected] of [
+    [{}, null],
+    [{ GEMINI_API_KEY: 'legacy-secret' }, null],
+    [text, null],
+    [{ ...alternate, AUTH_TOKEN: '' }, null],
+    [{ ...primary, AUTH_TOKEN: '   ', DEEPSEEK_API_KEY: '    ' }, null],
+    [{ CHAT_BASE_URL: 'https://vendor.invalid' }, null],
+    [{ CHAT_BASE_URL: 'http://localhost:11434' }, 'chat'],
+    [{ ...text, ANTHROPIC_API_KEY: 'anthropic-secret' }, 'anthropic'],
+    [alternate, 'alternate'],
+    [primary, 'primary'],
+    [{ ...primary, DEEPSEEK_API_KEY: 'deep-secret' }, 'deepseek'],
+  ]) {
+    const config = loadConfig(devNull, env)
+    const slot = defaultVisionSlot(config)
+    assert.equal(slot, expected)
+    if (slot) assert.equal(selectModel(config, slot).textOnly, false)
+    assert.doesNotMatch(JSON.stringify(modelMenu(config)), /secret/)
   }
+})
+
+test('native DeepSeek needs only its own key, including after restore', (t) => {
+  const { start } = fixture(t)
+  const setup = start()
+  setup.save({ provider: 'deepseek', token: 'new-key', persist: true })
+  const again = start()
+  assert.equal(defaultVisionSlot(again.config), 'deepseek')
+  assert.equal(again.config.token, undefined)
+  assert.equal(again.config.voicePath, base.voicePath)
+  assert.deepEqual(selectModel(again.config, 'deepseek'), {
+    model: 'deepseek-flash',
+    textOnly: false,
+    deepseekKey: 'new-key',
+  })
+  const menu = modelMenu(again.config)
+  assert.equal(menu.deepseek.endpoint, 'https://api.deepseek.com')
+  assert.doesNotMatch(JSON.stringify(menu), /new-key|old-direct|old-proxy/)
+  again.clear()
+  assert.equal(again.config, base)
+})
+
+test('each selected adapter receives only its own credential', () => {
+  const config = loadConfig(devNull, {
+    AUTH_TOKEN: 'proxy-secret',
+    BASE_URL: 'https://proxy.invalid',
+    SKYDIVE_ALTERNATE_MODEL: 'vision-model',
+    OPENAI_API_KEY: 'unselected-secret',
+    DEEPSEEK_API_KEY: 'deep-secret',
+    ANTHROPIC_API_KEY: 'anthropic-secret',
+    OPENROUTER_API_KEY: 'chat-secret',
+    VALEN_API_KEY: 'valen-secret',
+    TYPESAFE_API_KEY: 'verifier-secret',
+    GEMINI_API_KEY: 'retired-secret',
+  })
+  assert.doesNotMatch(JSON.stringify(config), /unselected-secret|retired-secret/)
+  for (const [slot, credential] of [
+    ['primary', 'proxy'],
+    ['alternate', 'proxy'],
+    ['deepseek', 'deep'],
+    ['anthropic', 'anthropic'],
+    ['chat', 'chat'],
+    ['valen', 'valen'],
+  ]) {
+    const adapter = selectModel(config, slot)
+    assert.deepEqual(JSON.stringify(adapter).match(/[a-z]+-secret/g), [credential + '-secret'])
+  }
+})
+
+test('a retired encrypted provider can be replaced or cleared without migrating its key', (t) => {
+  const { start, safeStorage, file } = fixture(t)
+  const payload = JSON.stringify({ provider: 'gemini', token: 'retired-secret' })
+  const checksum = createHash('sha256').update(payload).digest('hex')
+  const encrypted = safeStorage.encryptString(JSON.stringify({ payload, checksum })).toString('base64')
+  const record = JSON.stringify({ version: 1, encrypted })
+  writeFileSync(file, record)
+  const setup = start()
+  assert.equal(setup.status().unreadable, true)
+  assert.equal(setup.config, base)
+  assert.equal(readFileSync(file, 'utf8'), record)
+  assert.throws(() => setup.save({ provider: 'gemini', token: 'retired-secret' }), /provider/)
+  setup.save({ provider: 'deepseek', token: 'new-secret', persist: true })
+  assert.equal(start().config.deepseekKey, 'new-secret')
+  assert.doesNotMatch(JSON.stringify(start().config), /retired-secret/)
+  writeFileSync(file, record)
+  const mac = start({ platform: 'darwin' })
+  assert.equal(mac.status().source, 'locked')
+  assert.throws(() => mac.unlock(), /unavailable/)
+  assert.equal(mac.config, base)
+  mac.clear()
+  assert.equal(existsSync(file), false)
 })

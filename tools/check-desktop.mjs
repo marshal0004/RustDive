@@ -1,3 +1,4 @@
+import { openPractice } from './launch-practice.mjs'
 // Runs in the practice canvas. Does not grant desktop control or read a real mic.
 import { _electron } from 'playwright-core'
 import { join, resolve } from 'node:path'
@@ -53,6 +54,8 @@ try {
     await $('#prompt').press('Enter')
   }
   await page.waitForSelector('body[data-ready=yes]')
+  await take('launch')
+  await openPractice(page)
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await page.bringToFront()

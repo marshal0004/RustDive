@@ -93,10 +93,9 @@ function smoke(executable, app) {
       '-e',
       [
         "import koffi from 'koffi'",
-        "import WebSocket from 'ws'",
         "import {createRequire} from 'node:module'",
         "const {OnlineRecognizer}=createRequire(import.meta.url)('sherpa-onnx-node')",
-        "if(![OnlineRecognizer,WebSocket,koffi.load].every(x=>typeof x==='function')) throw Error('Incomplete app runtime')",
+        "if(![OnlineRecognizer,koffi.load].every(x=>typeof x==='function')) throw Error('Incomplete app runtime')",
       ].join('\n'),
     ],
     { cwd: app, env },

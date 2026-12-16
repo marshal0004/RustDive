@@ -52,10 +52,9 @@ function smokeTest() {
       '-e',
       `
     import koffi from 'koffi'
-    import WebSocket from 'ws'
     import { createRequire } from 'node:module'
     const { OnlineRecognizer } = createRequire(import.meta.url)('sherpa-onnx-node')
-    if (![OnlineRecognizer, WebSocket, koffi.load].every(f => typeof f === 'function'))
+    if (![OnlineRecognizer, koffi.load].every(f => typeof f === 'function'))
       throw Error('Missing runtime dependency')
   `,
     ],

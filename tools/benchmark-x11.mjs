@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
 
 const { DISPLAY, SKYDIVE_PRIVATE_XVFB, SKYDIVE_TEST_EXECUTABLE } = process.env
 if (process.platform !== 'linux' || !/^:\d+$/.test(DISPLAY) || DISPLAY !== SKYDIVE_PRIVATE_XVFB) {
@@ -24,7 +25,7 @@ try {
     args: SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   })
   const page = await app.firstWindow()
-  await page.waitForSelector('body[data-ready=yes]')
+  await openPractice(page)
   const { bar, target, version } = await app.evaluate(async ({ BrowserWindow, screen, app }) => {
     const { bounds, scaleFactor } = screen.getPrimaryDisplay()
     if (screen.getAllDisplays().length !== 1 || scaleFactor !== 1) throw Error('Expected one unscaled screen')

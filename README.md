@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><strong>Open-source, cross-platform alternative to OpenAI Skydive.</strong><br>Control and annotate your desktop by voice or text on macOS, Windows and Linux — with keyless Valen-Decision grounding, offline Mandarin &amp; English speech, MCP support and click approval.</p>
+<p align="center"><strong>Control your desktop as you speak.</strong><br>Open Skydive is an open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Speech recognition runs locally in Mandarin and English. A vision model locates controls, and you approve desktop clicks.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="https://huggingface.co/spaces/Valen-Team/Open-Skydive"><b>HF Space</b></a> · <a href="https://valen-team.github.io/open-skydive/demo/"><b>Try online</b></a> · <a href="#comparison">Comparison</a> · <a href="#download">Download</a> · <a href="#mcp">MCP</a> · <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#privacy">Models &amp; privacy</a> · <a href="https://valen-team.github.io/open-skydive/">Docs</a></p>
 
@@ -29,7 +29,8 @@
 
 ## Why Open Skydive
 
-- **Zero-key visual grounding built in**: Uses [Valen-Decision](https://github.com/Valen-Team/Valen) (`valen-2b`, free default API) to locate icons and controls, score action risk in a single forward pass, and verify post-action changes — no API key or subscription required.
+- **One key, two modes.** Use DeepSeek Vision by default. Single plans the next action. Dual asks the same model to locate the click target independently and cancels a mismatch.
+- **Optional keyless vision.** Choose [Valen-Decision](https://github.com/Valen-Team/Valen) in settings to locate controls with its hosted API. The app only sends it images when you select it.
 - **Cross-platform & open source**: Apache 2.0 on macOS, Windows and Linux — no ChatGPT Pro wall or regional lock.
 - **MCP Server for coding agents**: Connect **Claude Code**, **Codex** or **Cursor** via `node desktop/mcp.mjs` to observe screens, locate UI elements, draw live annotations, and trigger approved desktop actions.
 - **Offline bilingual speech & local shortcuts**: Optional ~134 MB Mandarin/English Sherpa-ONNX speech pack plus local Tesseract OCR and instant on-device shortcuts.
@@ -39,9 +40,9 @@
 | --- | --- | --- |
 | Open source & license | Proprietary | **Apache 2.0** |
 | Platforms | macOS only | **macOS, Windows, Linux (X11)** |
-| Access & pricing | ChatGPT Pro / Business Premium; region-gated | **Free, self-hosted, works anywhere** |
+| Access & pricing | ChatGPT Pro / Business Premium; region-gated | **No subscription required. Model providers may charge.** |
 | Zero-key visual mode | Requires Pro plan | **Built-in Valen-Decision free API (`bbox` + risk gate)** |
-| Bring your own model | OpenAI only | **Valen-Decision, DeepSeek, Gemini Live, OpenAI, compatible APIs or offline** |
+| Bring your own model | OpenAI only | **DeepSeek Vision, OpenAI, Anthropic, Valen, compatible or local vision endpoints** |
 | Offline bilingual speech | Cloud streaming | **Local Mandarin & English (Sherpa-ONNX)** |
 | MCP for coding agents | No | **Yes (`open-skydive-mcp` for Claude Code, Codex, Cursor)** |
 | Guide-only & takeover | Interruption / takeover | **Click-through Guide mode + risk-gated review + pointer takeover + `Esc ×2`** |
@@ -49,6 +50,8 @@
 <a id="download"></a>
 
 ## Download
+
+**For Single and Dual, [run the current source](#build).** The published installers below predate the new launch screen and execution modes.
 
 **v0.4.0** includes Moon Beat, guided speech pack installation and a model connection test. Choose one installer and download its matching `.sha256` file from [Releases](https://github.com/Valen-Team/open-skydive/releases).
 
@@ -66,13 +69,19 @@ We tested setup, the practice canvas and annotations in the apps extracted from 
 
 ## First steps
 
-**Already installed Open Skydive?** [Follow the illustrated setup guide](docs/getting-started.md) for offline speech, a connection test and your first desktop action.
+1. On the current desktop launch screen, enter a **DeepSeek API key** and choose **Single** or **Dual**. For another vision model or a smaller capture area, open **More settings** before entering a key.
+2. Select **Download speech pack** once for local English and Mandarin recognition (about 134 MB). Typing works without it.
+3. Review the destination, then select **Allow screenshots and desktop control**. Quick start shares the main display. Focus a test page and press the microphone. Try “Scroll down, then mark Search.” Watch the first step while you finish speaking.
+
+[Single filters a task list](docs/media/linux-single-tabs.mp4?raw=true) · [Dual navigates Chrome settings](docs/media/linux-dual-settings.mp4?raw=true) · [See all 12 runs](docs/performance.md#browser-measurements). These Linux recordings use synthetic speech and automated approval of verified targets. In normal use, you approve each click.
+
+**Prefer to start offline?** Select **Open practice canvas**. The [illustrated guide](docs/getting-started.md) also covers setup in the v0.4.0 installers.
 
 [Watch one sentence change the poster · 13 s](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek in an external editor · 8.7 s](docs/moon-beat/vision-date.mp4?raw=true) · [Download the editable poster](docs/moon-beat/one-sentence.excalidraw)
 
-1. **Make the show poster (zero download).** Open the **[online interactive canvas](https://valen-team.github.io/open-skydive/demo/)** directly in your browser (or open the app / downloaded [single-file canvas](docs/open-skydive.html)) and select **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too — no account, key or desktop permissions required.
-2. **Point something out.** In the desktop app, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
-3. **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
+- **Make the show poster (zero download).** Open the **[online interactive canvas](https://valen-team.github.io/open-skydive/demo/)** directly in your browser (or open the app / downloaded [single-file canvas](docs/open-skydive.html)) and select **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too — no account, key or desktop permissions required.
+- **Point something out.** In the desktop app, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
+- **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
 
 **Take over** by moving the pointer during execution or clicking outside the bar during review. Press **Esc twice within one second** to exit desktop control. Stopping cannot undo input already delivered.
 
@@ -110,11 +119,26 @@ These three recordings use sample data and scripted approvals on an isolated Lin
 
 <a id="local"></a>
 
-## What got faster
+## How the app acts while you speak
+
+The microphone sends **10 ms audio packets to a local recognizer**. As words stabilize, the app can send the relevant transcript fragment and screenshot to the selected vision model. It never sends microphone audio. DeepSeek Vision (`deepseek-flash`) disables thinking and favors a short next action. A 10 ms packet is a buffering interval. Recognition, inference and approval each take additional time.
+
+| Mode | What happens before a click | Cost |
+| --- | --- | --- |
+| **Single** (default) | The chosen vision model locates the target. | No separate pre-click verification request. |
+| **Dual** | The same model independently locates the target on the current image without seeing the proposed point. A mismatch or timeout cancels the click. | One key, an extra request per model-driven click. |
+
+**Try “Click Sunset, then click Favorite”** in the practice canvas with a vision model selected. **Fast**, **Plan as you speak** and **Run each step as you speak** are on by default for native vision. An explicit “then”, “然后” or “接着” and a stable next instruction let the first step run during speech. The last step waits for the final transcript. Ambiguous or unsupported instructions may also wait. To correct the last step, repeat the verb, for example “actually click Forest.” Completed input stays applied.
+
+**Every desktop click in continuous or Dual mode needs your approval.** Dual checks model-generated clicks while you review them. Local shortcuts skip model verification. A blue ring is a preview. Verify the target before approving and check important outcomes yourself. **Locate screen controls in advance** is a separate DeepSeek opt-in. Opening the mic then sends a screenshot even before speech. Positions are cached for up to 30 seconds and checked against a fresh image. Corrections and advance lookup can incur extra charges.
+
+[How planning works](docs/performance.md#duplex-controls) · [Replay a three-step command on Linux](docs/testing.md#continuous-voice-on-a-private-x11-desktop) · [Earlier measurements](docs/performance.md#desktop-measurements)
+
+### Earlier component measurements
 
 | Scenario | Change | Measurement |
 | --- | --- | --- |
-| Local speech | Feed 20 ms audio frames and use 400 ms of trailing silence in Fast | [Five Mandarin replays](docs/benchmarks/speech04.json) matched Normal across modes. Three finalized 160 ms earlier in the audio stream. |
+| Local speech | The current source sends 10 ms audio frames and uses 400 ms of trailing silence in Fast | [Five earlier Mandarin replays](docs/benchmarks/speech04.json) used 20 ms frames. Transcripts matched Normal and three finalized 160 ms earlier. |
 | Image uploads | Fast desktop planning without local OCR uses a smaller JPEG | Three test images used 34% fewer bytes in total. Model latency was not measured. |
 | Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
 | Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |
@@ -125,17 +149,17 @@ The click, OCR and speech checks ran on isolated Linux X11 desktops. The click m
 <details>
 <summary><b>Local shortcuts, speech and pointer speed</b></summary>
 
-**Local shortcuts** is enabled by default for desktop control. In local mode or with a non-Realtime model selected, exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. In Vision mode, `find then type "Sunset Ridge"` can also run locally. Review the shortcut and the text separately. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
+**Local shortcuts** is enabled by default for desktop control. Exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. In Vision mode, `find then type "Sunset Ridge"` can also run locally. Review the shortcut and the text separately. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
 
 Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
 
 **Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. In this source build, **Stop action** or Esc cancels the task and closes the microphone. Click the waveform to mute without issuing a new instruction.
 
-**Try changing your mind mid-command.** Enable local OCR in desktop mode and say “Click Save note” with that button visible. A blue ring can appear while you speak if the partial transcript matches exactly one label. Changing the target clears the ring. The preview cannot click. Check the final approval separately. Gemini Live can use the installed speech pack for this local preview when cloud transcription arrives late. [How it works and how to test it](docs/performance.md#duplex-controls)
+**Try changing your mind mid-command.** Enable local OCR in desktop mode and say “Click Save note” with that button visible. A blue ring can appear while you speak if the partial transcript matches exactly one label. Changing the target clears the ring. The preview cannot click. Check the final approval separately. [How it works and how to test it](docs/performance.md#duplex-controls)
 
 Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
 
-**Settings → Pointer speed** also affects local speech. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
+**Speed** (or **Pointer speed** in local mode) also affects local speech. Continuous execution requires Fast and an empty custom instructions field. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
 
 </details>
 
@@ -182,26 +206,24 @@ See [docs/mcp.md](docs/mcp.md) for Codex, Cursor and live loopback bridge (`SKYD
 
 ## Connect a model and control what it receives
 
-1. Choose **Connect model** in the desktop app. **Gemini Live** and **DeepSeek Vision** each need only their own API key. You can also choose OpenAI or a compatible service with a model ID and base URL.
-2. Select **Test connection**. This sends a short text request or opens a Gemini Live session. It sends no audio or images and saves no key. The provider may charge for the check. A successful test does not verify image understanding.
+1. For DeepSeek Vision, use the key field on the launch screen. In **More settings → Model connection**, you can configure another image-capable model, including an OpenAI-compatible endpoint. Confirm the destination before entering a key.
+2. Select **Test connection** to send a short text request. This may incur charges. The check sends no audio or images and saves no key. Try a marking task on the canvas to verify image understanding.
 3. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
 4. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
 
 | Mode | Data sent to the provider |
 | --- | --- |
 | Local commands | None. Optional OCR and local speech run on your computer. |
-| Valen-Decision (`valen-2b`, free default, on `main`) | Sends screenshots and the current instruction to `https://api.valen-team.workers.dev` (or your `VALEN_API_URL`) for single-pass `bbox` grounding, gesture selection and risk scoring. No API key required on the default endpoint; high-risk clicks always require approval. |
-| Gemini Live (experimental) | Sends task context and images to Google. With the mic enabled, local speech detection shares speech and brief surrounding audio. Desktop clicks require approval. Optional OCR checks the label locally. |
-| DeepSeek Vision (`deepseek-flash`) | Sends screenshots, instructions and recent actions to DeepSeek. Speech is transcribed locally. |
-| DeepSeek Flash (`deepseek-v4.1-flash`) | Instructions, recent history and text with positions from local OCR, or the canvas controls and text. Desktop use requires Tesseract. |
-| Other model IDs via Responses | Instructions, recent history and a screenshot per decision. |
-| OpenAI Realtime | Sends instructions and streams audio whenever the microphone is on, including silence. Screen images are sampled only during detected speech or an active task. Sampling pauses while awaiting approval. This mode connects directly to OpenAI. Live endpoint testing is pending. |
+| DeepSeek Vision (`deepseek-flash`) | Screenshots, instructions, relevant transcript fragments and recent actions. Dual also sends the current screenshot for an independent click check. |
+| Other native vision providers | Similar image and text context goes to the configured Responses, Anthropic or Chat Completions endpoint. Choose a model with image support. |
+| Valen-Decision (manual selection) | Screenshots and the current instruction go to `https://api.valen-team.workers.dev` or your `VALEN_API_URL` for target location and risk assessment. |
+| DeepSeek Flash text profile (`deepseek-v4.1-flash`) | Instructions, recent history and OCR text with positions, or the practice controls and text. Desktop use requires Tesseract. |
 
 With the DeepSeek Flash text planner, including IDs with a four-digit suffix such as `deepseek-v4.1-flash-1017`, enable **Check task completion with a decision model** in Controls. Once an action changes the visible state, the app can check explicit favorite and reset requests locally on the practice canvas. Other requests send the goal and current OCR text or canvas state to the verifier while the planner prepares the next step. A slow or inconclusive check leaves the planner in charge. The option is off by default. It uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY` in the [launch environment](.env.example). Run `npm run test:dual-brain` for the [reproducible canvas demo](docs/testing.md).
 
 While a DeepSeek Flash text task is active or paused in the same window, type **Revise: use the evening slot and leave the draft unsaved.** You can also say **Revise the current task** followed by the change. The planner and optional verifier receive the original request and the ordered revisions. Approvals for the previous request expire, and the planner observes the current screen again. A plain new instruction starts a new task.
 
-OCR text can contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
+With **Locate screen controls in advance**, DeepSeek Vision can receive a screenshot before any speech. Without a selection it covers the entire primary display. OCR text can also contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
 
 Expand the task summary for elapsed time, action counts and provider-reported token usage where available. The [in-memory report](src/activity.mjs) is separate from recent conversation history. **Forget history** clears that history. **Clear connection** removes the app's saved connection and restores the launch configuration, which may include environment credentials.
 

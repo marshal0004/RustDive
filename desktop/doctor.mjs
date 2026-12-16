@@ -127,13 +127,12 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
 
 function checkModels(config) {
   const ready = []
-  if (config?.valenUrl) ready.push(`Valen (${config.valenModel || 'valen-2b'})`)
   if (config?.deepseekKey) ready.push('DeepSeek Vision')
   if (config?.anthropicKey) ready.push(`Anthropic (${config.anthropicModel || 'claude-sonnet-4-5'})`)
   if (config?.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl)))
     ready.push(`Chat (${config.chatModel || 'local'} @ ${config.chatUrl.origin})`)
-  if (config?.geminiKey) ready.push('Gemini Live')
   if (config?.token) ready.push(`Responses (${config.model})`)
+  if (config?.valenUrl) ready.push(`Valen (${config.valenModel || 'valen-2b'})`)
   return {
     id: 'models',
     label: 'Configured Models',

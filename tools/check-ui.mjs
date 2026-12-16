@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import { start } from './demo.mjs'
+import { checkIncrementalUI } from './check-incremental-ui.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -37,6 +38,9 @@ try {
     await page.goto(url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert(await $('#launch').isHidden())
+    assert(await $('#home').isHidden())
+    assert(await $('#launchSettings').isHidden())
     if (process.env.SKYDIVE_SCREENSHOTS)
       await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/ui-' + lang + width + '.png' })
     await $('#prompt').fill('draft')
@@ -138,6 +142,7 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
+  for (const lang of ['en', 'zh']) await checkIncrementalUI(browser, origin, lang)
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()

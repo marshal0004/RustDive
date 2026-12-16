@@ -6,7 +6,7 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Validation, cancellation, replay protection, provider isolation, OCR and Realtime events |
+| `npm test` | Validation, cancellation, replay protection, provider isolation, OCR, incremental speech and visual checks |
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
 | `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
@@ -30,20 +30,98 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 
 Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
-## Gemini Live replay
+<a id="single-model-voice-replay"></a>
 
-This optional check sends a synthetic voice command and a JPEG to Google and can incur charges. It does not capture your screen or microphone. It validates a proposed click without executing it. Use a private configuration file containing `GEMINI_API_KEY`. Keep the file out of version control.
+## Voice replay on the practice canvas
 
-With FFmpeg built with Flite and drawtext, run the following from the repository root. The rectangle uses coordinates normalized to 0–1000. The expected bounds stay local.
+The Electron test uses a temporary profile, a synthetic microphone, and the practice canvas only. Install the local speech pack and use FFmpeg with Flite. Leading silence gives the decoder time to warm up. The default planner is a local HTTP fixture. The baseline keeps the same audio, UI, and Fast speed.
 
 ```sh
 mkdir -p out
-ffmpeg -f lavfi -i "flite=text='Click morning slot':voice=rms" -ar 16000 -ac 1 out/command.wav
-ffmpeg -f lavfi -i "color=c=0xeff3f9:s=1000x600,drawbox=x=80:y=240:w=390:h=150:c=0x2156bf:t=fill,drawbox=x=530:y=240:w=390:h=150:c=0x2156bf:t=fill,drawtext=text='Morning slot':x=140:y=290:fontsize=42:fontcolor=white,drawtext=text='Evening slot':x=590:y=290:fontsize=42:fontcolor=white" -frames:v 1 -threads 1 -q:v 2 out/slots.jpg
-node tools/check-duplex-live.mjs --env .env --audio out/command.wav --image out/slots.jpg --target 80,400,470,650
+ffmpeg -f lavfi -i "flite=text='Click Sunset':voice=rms" -af 'adelay=5400:all=1,apad=pad_dur=5' -ar 16000 -ac 1 out/sunset.wav
+npm run test:single-brain -- --audio out/sunset.wav --baseline
+npm run test:single-brain -- --audio out/sunset.wav
 ```
 
-Add `--local-hints` to warm the installed speech pack before connecting and run local Tesseract on the fixture. The desktop app instead starts loading asynchronously on microphone activation. Timestamps are milliseconds from test start. Compare `proposed - lastVoiced` for speech end to proposal, and `endpoint - lastVoiced` for detected silence. `firstPartial` records a hint. Only `firstPreview` records an OCR match. Either may be absent, especially with short or ambiguous speech. The check passes only for one click in the specified rectangle.
+The optional runs below use real services and may incur charges. Keep the private file outside version control. With `--env`, DeepSeek Vision is the default and requires `DEEPSEEK_API_KEY`. It receives images and text. Dual uses the same key for a separate visual check per model click. The legacy `--route text` control uses a compatible base URL and token. All voice trials use local streaming recognition.
+
+```sh
+npm run test:single-brain -- --audio out/sunset.wav --env .env --brain single
+npm run test:single-brain -- --audio out/sunset.wav --env .env --brain dual
+npm run test:single-brain -- --audio out/sunset.wav --env .env --route text
+```
+
+Native vision enables continuous execution by default. Add `--plan-only` to permit early planning but delay execution until the final transcript, or `--baseline` to disable both. For a three-step canvas test, record “Click Sunset then click Forest then click Favorite” and add `--sequence dusk,forest,star`.
+
+The test requires one click on Sunset, a changed theme and task completion. Use `fromLastVoiceMs.dispatch` for the first click instruction received by the renderer and `fromLastVoiceMs.click` for the DOM click. During a multi-step request, either event can precede the detected endpoint. The test-only meter observes incoming 10 ms PCM packets in the main process and uses the last packet with RMS ≥ 0.01 as the origin. It aligns renderer and main clocks using the lowest round-trip sample before and after playback. It retains packet counts and timings only. This threshold is a proxy for speech ending on a quiet recording.
+
+Compare `ms.click - ms.endpoint` separately for delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records receipt in `ms.fixtureReceived`. `requests` counts recorded model requests. To compare revisions, use the same meter and settings on both. The `--baseline` flag instead turns off incremental planning within the current build. See [replay results](performance.md#last-voiced-packet-to-first-action).
+
+## Continuous voice on a private X11 desktop
+
+This optional [Electron replay](../tools/benchmark-voice-desktop.mjs) sends **real pointer clicks** to a six-button test window. Use a non-root Linux account and a fresh, empty Xvfb display owned by that account. Install the X11 dependencies above and FFmpeg with Flite. Run `npm run voice:install` for the local recognizer. Keep `DEEPSEEK_API_KEY` in a private `.env` outside version control.
+
+**Both modes are billable.** DeepSeek receives images and text. The synthetic recording stays on the test machine. With `--prelocate`, opening the virtual microphone sends a screenshot of the entire test display before speech. The 5.8 seconds of leading silence allow prelocation to run. The WAV ends with nine seconds of silence.
+
+```sh
+mkdir -p out
+ffmpeg -f lavfi -i "flite=text='Click Sunset then click Forest then click Inbox':voice=rms" \
+  -af 'adelay=5800:all=1,apad=pad_dur=9' -ar 16000 -ac 1 out/steps.wav
+xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
+  xcompmgr -n &
+  SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs \
+    --brain single --env .env --audio out/steps.wav --layout 0 \
+    --sequence Sunset,Forest,Inbox --continuous --prelocate'
+```
+
+Repeat with `--brain dual` and keep the WAV and layout fixed. Use `--prelocate` only to test the optional advance lookup. Omit it to measure ordinary continuous execution. `--continuous` is accepted for compatibility. Replace both switches with `--plan-only` to wait for the final command, or with `--baseline` to turn early planning off too.
+
+The script simulates approval separately for each in-order, in-bounds proposal. Only the first two steps may receive approval before the endpoint. Require exit code zero and `completed: true`. Check `steps` for the actual targets, order and intervals, and `duplicateClicks` for repeats. A negative `fromLastVoiceMs.click` means the first trusted click arrived before the last voiced packet (RMS ≥ 0.01). Compare `reviewBeforeSpeechEnd` and `clickedBeforeSpeechEnd` to distinguish a proposal from an actual click. Timings include simulated approval and exclude human reaction time.
+
+For a correction, generate “Click Sunset then click Search actually click Help” and pass `--sequence Sunset,Help`. For the longer request use “Click on the Sunset button then click on the Forest button then click on the Inbox button” and `--sequence Sunset,Forest,Inbox --layout 5`.
+
+To reproduce the [single-click measurements](performance.md#desktop-measurements), replace the sequence argument with `--label Sunset` and the recording with “Click Sunset”. Repeat with Settings, Calendar, Search, Menu and Help. The six positions run from layout 0 through 5. Repeat those layouts with the list rotated left by one, three and four places for 24 trials per mode. Regenerate the WAV for the matching spoken label. Keep misses, timeouts and unapproved trials in the denominator.
+
+For a negative control, append `--displace` to a single-label continuous run. The harness hides the button after validating its location and before accepting the review. The expected result is `blocked: true`, zero clicks and exit code zero. A blocked test has `completed: false` by design.
+
+### Check local ASR alignment
+
+Use the three-click WAV from the previous example with the installed speech pack. This offline check changes only the leading silence. It counts how often the recognizer returns all three target words in order, without printing a transcript. Run it on each revision with the same WAV and model.
+
+```sh
+node --input-type=module <<'JS'
+import { execFileSync } from 'node:child_process'
+import { Speech } from './desktop/speech.mjs'
+const raw = execFileSync('ffmpeg', ['-loglevel','error','-i','out/steps.wav',
+  '-ar','16000','-ac','1','-f','f32le','-'], { maxBuffer: 4000000 })
+const pcm = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
+const first = pcm.findIndex(x => Math.abs(x) > 0.01)
+if (first < 6400) throw Error('Use the clip with leading silence')
+let result, hits = 0
+const asr = new Speech(process.env.SKYDIVE_ASR_DIR, (text, final) => {
+  if (final) result = text
+}, 'fast')
+asr.setLookahead('continuous')
+for (let i = 0; i < 16; i++) {
+  asr.reset()
+  result = ''
+  for (let n = first - 16 * (240 + 10.5 * i); n < pcm.length && !result; n += 160)
+    asr.push(pcm.slice(n, n + 160))
+  if (/sunset.*forest.*inbox/i.test(result)) hits++
+}
+console.log({ hits, trials: 16 })
+JS
+```
+
+## DeepSeek screenshot and OCR comparison
+
+Create a synthetic image with FFmpeg and drawtext. The command below makes billable requests with `DEEPSEEK_API_KEY`. It sends the JPEG directly to DeepSeek, then uses the same model with fresh local OCR text. It alternates the order between rounds. Add `--proxy` to measure the configured text gateway separately. Only that last option sends OCR text to the gateway. Each successful run checks one click proposal against the known rectangle without executing it.
+
+```sh
+mkdir -p out
+ffmpeg -f lavfi -i "color=c=0xeff3f9:s=1000x600,drawbox=x=80:y=240:w=390:h=150:c=0x2156bf:t=fill,drawbox=x=530:y=240:w=390:h=150:c=0x2156bf:t=fill,drawtext=text='Morning slot':x=140:y=290:fontsize=42:fontcolor=white,drawtext=text='Evening slot':x=590:y=290:fontsize=42:fontcolor=white" -frames:v 1 -threads 1 -q:v 2 out/slots.jpg
+node tools/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg --rounds 4
+```
 
 ## Reproduce the two v0.3.0 desktop workflows
 
@@ -102,3 +180,35 @@ xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 ```
 
 For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both language versions use a normal-speed recording. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
+
+## Voice control of a separate Chromium browser
+
+The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and Open Skydive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
+
+**Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both voice modes send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. The default matches the launch screen with prelocation off. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
+
+```sh
+mkdir -p out
+export CHROMIUM=/absolute/path/to/chrome
+ffmpeg -f lavfi -i "flite=text='Click on Active then click on Completed then click on All':voice=rms" \
+  -af 'adelay=1300:all=1,apad=pad_dur=2' -ar 16000 -ac 1 out/todos.wav
+
+browser_trial() {
+  xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
+    xcompmgr -n &
+    SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser "$CHROMIUM" "$@"
+  ' sh "$@"
+}
+
+browser_trial --task todos --probe
+browser_trial --task todos --env .env --audio out/todos.wav --brain single --record out/single.mp4
+browser_trial --task todos --env .env --audio out/todos.wav --brain dual --record out/dual.mp4
+```
+
+Use a new output filename for each recording or omit `--record`. The MP4 contains the entire test display and the same synthetic WAV. To check a [packaged Linux build](packaging.md#portable-linux) from the same revision, export `SKYDIVE_TEST_EXECUTABLE=/absolute/path/to/open-skydive-linux-x64/open-skydive` before running the voice trials. The benchmark still runs from the source checkout. The installed speech pack can also be selected via `SKYDIVE_ASR_DIR`.
+
+- **TodoMVC** starts with four synthetic tasks in the [Playwright example](https://demo.playwright.dev/todomvc/). The verifier checks the URL, active filter and visible list after each click. For a local snapshot, add `--site /path/to/todomvc` with the original `index.html`, `base.css`, `index.css`, `js/director.js` and `js/bundle.js`.
+- **Chromium settings** uses `--task settings` and a WAV saying “Click Appearance then click Performance then click Languages”. The verifier checks the selected sidebar link and URL. This task only navigates within the temporary profile.
+- Use `--sequence Active,Completed` with matching speech to run a shorter task. The browser supplies no target coordinates to the app. Each simulated approval requires an in-order click proposal inside the current visible link. Open Skydive then sends real X11 input.
+
+Require a zero exit code and `completed: true` for a voice trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.

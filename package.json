@@ -22,6 +22,7 @@
     "test:ui": "node tools/check-ui.mjs",
     "test:desktop": "node tools/check-desktop.mjs",
     "test:dual-brain": "node tools/check-dual-brain.mjs",
+    "test:single-brain": "node tools/check-single-brain.mjs",
     "test:moon": "node tools/check-moon.mjs",
     "test:setup": "node tools/check-setup.mjs",
     "voice:install": "node tools/voice-install.mjs",
@@ -35,8 +36,7 @@
   },
   "dependencies": {
     "koffi": "3.5.0",
-    "sherpa-onnx-node": "2.0.4",
-    "ws": "8.23.2"
+    "sherpa-onnx-node": "2.0.4"
   },
   "devDependencies": {
     "electron": "45.7.0",

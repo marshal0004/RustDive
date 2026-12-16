@@ -15,7 +15,7 @@ test('canCountdown permits only unflagged ordinary single clicks on desktop', ()
   assert.equal(canCountdown({ name: 'drag', x: 10, y: 10, x2: 50, y2: 50 }, desktop), false)
   assert.equal(canCountdown({ name: 'click', x: 100, y: 100 }, { desktop: false, countdown: true }), false)
   assert.equal(
-    canCountdown({ name: 'click', x: 100, y: 100 }, { desktop: true, countdown: true, mode: 'live', liveProvider: 'gemini' }),
+    canCountdown({ name: 'click', x: 100, y: 100 }, { desktop: true, countdown: true, brain: 'dual' }),
     false,
   )
 })

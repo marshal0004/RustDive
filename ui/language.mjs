@@ -9,15 +9,79 @@ const translations = {
   '操作已中断，请重新下令': 'Action interrupted. Give a new instruction.',
   '未观察到界面变化，无法确认操作结果，请检查屏幕':
     'No visible change detected. Check the screen to confirm the result.',
-  '请退出桌面控制，在“设置”中下载语音包后重试。':
-    'Exit desktop control and download the speech pack in Settings before retrying.',
   请允许使用麦克风并重试: 'Allow microphone access and try again.',
   解锁已保存的连接: 'Unlock saved connection',
   请指定向上或向下滚动: 'Please specify scroll up or down.',
   滚动距离不能为负数: 'Use a positive scroll distance.',
   请提供简短的控件文字: 'Enter a short control label.',
   模型连接: 'Model connection',
-  '用决策模型核对任务结果': 'Check task completion with a decision model',
+  用决策模型核对任务结果: 'Check task completion with a decision model',
+  语音与操作选项: 'Speech and action options',
+  语音分步执行: 'Act as you speak',
+  '边说边执行，点击需确认。': 'Steps can run as you speak. Clicks need approval.',
+  返回首页: 'Home',
+  更多设置: 'More settings',
+  '边说边操作，随时接管桌面。': 'Control your desktop as you speak. Take over anytime.',
+  'DeepSeek API 密钥': 'DeepSeek API key',
+  '粘贴 API 密钥': 'Paste your API key',
+  使用系统加密存储记住密钥: 'Remember key in encrypted system storage',
+  已配置: 'Configured',
+  连接已锁定: 'Connection locked',
+  请在更多设置中选择视觉模型: 'Choose a vision model in More settings',
+  执行模式: 'Execution mode',
+  单脑: 'Single',
+  双脑: 'Dual',
+  '一个视觉模型直接定位目标，响应更快。': 'One vision model locates targets for faster responses.',
+  '同一模型独立核对点击位置，共用密钥，可能额外计费。':
+    'The same model checks clicks independently in a second request. One key, possible extra cost.',
+  本地中英语音: 'Local speech · EN / ZH',
+  已就绪: 'Ready',
+  '从 GitHub 下载，仅用文字可跳过': 'Download from GitHub. Optional for typed commands.',
+  下载失败: 'Download failed',
+  '开麦时先发一张主屏截图给 DeepSeek，提前定位控件':
+    'Send DeepSeek one main screen image when I open the mic, before I speak, to find controls early',
+  '当前连接使用明文 HTTP。': ' This connection uses unencrypted HTTP.',
+  允许截图并开启桌面控制: 'Allow screenshots and desktop control',
+  进入练习画布: 'Open practice canvas',
+  切换执行模式: 'Change execution mode',
+  暂停执行: 'Pause',
+  边说边规划: 'Plan as you speak',
+  '视觉核验未完成，已取消点击': 'Visual check incomplete. Click cancelled.',
+  '两次定位不一致，已取消点击': 'The two target locations disagree. Click cancelled.',
+  '正在核对点击位置…': 'Checking click location…',
+  未知的执行模式: 'Unknown execution mode.',
+  所选模型不支持原生视觉: 'The selected model does not support images.',
+  逐句执行: 'Run each step as you speak',
+  提前定位屏幕控件: 'Locate screen controls in advance',
+  '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。':
+    'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. Clicks still need your approval.',
+  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。':
+    'Separate steps with “then”, “然后” or “接着”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Desktop clicks still need your approval. Completed steps are not undone automatically.',
+  '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。':
+    'Try “Click Sunset, then click Favorite.” The first step can run while you finish speaking.',
+  '启用快速 + 边说边规划': 'Enable Fast + planning',
+  速度: 'Speed',
+  '应用连接后，请先确认画面共享范围。': 'After connecting, review which images to share.',
+  '试说“点击日落”。蓝圈表示预览，说完才执行。':
+    'Try “Click Sunset”. A blue ring previews the target. Actions wait until you finish speaking.',
+  '保存或解锁可能需要允许访问钥匙串。': 'Saving or unlocking may request Keychain access.',
+  当前截图: 'a screenshot',
+  '当前 OCR 文字和位置': 'current OCR text and positions',
+  当前画布控件和文字: 'current canvas controls and text',
+  '提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。':
+    ' An early plan must match your final instruction and pass the usual approval checks before it can run.',
+  '正在定位…': 'Locating…',
+  已找到目标: 'Target found',
+  '正在规划…': 'Planning…',
+  等待后半句: 'Listening for the next step',
+  已更新指令: 'Instruction updated',
+  核对结果: 'Checking results',
+  '屏幕帧已过期，请重新下令': 'The screen capture is out of date. Give the instruction again.',
+  '指令已更改，请核对已执行的步骤': 'Your instruction changed. Check the steps already taken.',
+  '语音步骤已中断，请重新下令': 'The voice sequence was interrupted. Please give a new instruction.',
+  '未能确认目标变化，请检查屏幕': 'Could not confirm a change at the target. Check the screen.',
+  '目标已变化，请重新下令': 'The target changed. Give the instruction again.',
+  '无法确认后续步骤，请重新下令': 'Could not verify the next steps. Give the instruction again.',
   'Valen 已核对界面，目标已完成': 'Valen verified the goal on screen.',
   'Jev 已核对界面，目标已完成': 'Jev verified the goal on screen.',
   '已核对画布状态，目标已完成': 'The canvas matches the requested outcome.',
@@ -41,21 +105,22 @@ const translations = {
   'DeepSeek 视觉': 'DeepSeek Vision',
   'Ollama（本地免密）': 'Ollama (Local · No key)',
   'LM Studio（本地免密）': 'LM Studio (Local · No key)',
-  '兼容视觉模型': 'Compatible Vision',
+  兼容视觉模型: 'Compatible Vision',
   '可选（本机无需密钥）': 'Optional (no key needed locally)',
-  '仅向本机模型服务发送固定短文本，无需密钥。': 'Sends a short text probe to your local server with no API key.',
-  '环境与权限自检': 'System & permission check',
-  '重新检查': 'Re-check',
+  '仅向本机模型服务发送固定短文本，无需密钥。':
+    'Sends a short text probe to your local server with no API key.',
+  环境与权限自检: 'System & permission check',
+  重新检查: 'Re-check',
   '正在检查环境…': 'Checking environment…',
-  '打开系统设置': 'Open Settings',
+  打开系统设置: 'Open Settings',
   '未配置 Anthropic API 密钥': 'Enter an Anthropic API key in Controls.',
   'Anthropic 截图无效': 'Invalid screenshot for Anthropic.',
   'Anthropic 45 秒内没有响应': 'Anthropic did not respond within 45 seconds.',
   'Anthropic 连接失败或响应无效': 'Anthropic is unreachable or sent an invalid response.',
   'Anthropic 没有完成响应，已停止': 'Anthropic returned an incomplete response. Stopped.',
-  '未配置兼容视觉模型地址': 'Configure a compatible vision model endpoint in Controls.',
+  未配置兼容视觉模型地址: 'Configure a compatible vision model endpoint in Controls.',
   '远程视觉模型需要 API 密钥': 'A remote vision model requires an API key.',
-  '视觉模型截图无效': 'Invalid screenshot for vision model.',
+  视觉模型截图无效: 'Invalid screenshot for vision model.',
   '语音控制仍在测试中，桌面单击需要确认。': 'Voice control is experimental. Desktop clicks require approval.',
   '可能产生 API 费用。连接失败时不会切换到其他服务。':
     'API charges may apply. A failed connection never switches to another provider.',
@@ -74,7 +139,6 @@ const translations = {
   重新下载: 'Retry download',
   '正在测试连接…': 'Testing connection…',
   '主模型已回复。点“应用连接”继续。': 'The primary model replied. Select Use connection to continue.',
-  '实时连接测试成功。点“应用连接”继续。': 'Live connection verified. Select Use connection to continue.',
   '请核对密钥和模型访问权限。': 'Check your API key and model access.',
   '请检查余额、配额和请求频率，稍后重试。': 'Check your balance, quota and rate limits. Try again later.',
   '服务暂不可用，请稍后重试。': 'Service unavailable. Try again later.',
@@ -83,8 +147,6 @@ const translations = {
   '连接超时，请检查网络后重试。': 'Connection timed out. Check your network and try again.',
   '无法连接，请检查网络和服务地址。': 'Could not connect. Check your network and endpoint.',
   '请等待上一次测试完成。': 'Wait for the previous test to finish.',
-  '仅测试实时连接，不发送画面或声音。可能产生费用。':
-    'Tests the live connection without sending images or audio. Charges may apply.',
   '测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。':
     'Sends a fixed text prompt to the primary model without images or audio. Charges may apply.',
   '请先核对服务地址，测试会将密钥发给该服务。':
@@ -178,6 +240,13 @@ const translations = {
   把配色换成日落: 'Use sunset',
   把配色换成松林: 'Use forest',
   已完成: 'Done',
+  '已单击，目标区域已更新': 'Clicked. The target area changed.',
+  '正在核对目标…': 'Checking the target…',
+  '操作与当前语音步骤不符，已停止': 'The action did not match the spoken step. Stopped.',
+  语音步骤尚未就绪: 'The next voice step is not ready.',
+  请明确指定一个点击或标注目标: 'Specify one item to click or highlight.',
+  剩余语音指令无效: 'The remaining voice request is invalid.',
+  语音步骤已完成: 'Voice steps completed.',
   已重置记忆: 'History cleared',
   已停止: 'Stopped',
   已由你接管: 'You took over',
@@ -188,6 +257,7 @@ const translations = {
   检测到新语音: 'Listening for a new request',
   正在听你的新指令: 'Listening for a new request',
   '请检查执行目标和内容。': 'Check the target and content before continuing.',
+  '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
   待确认: 'Review',
   试试这个配色: 'Choose this palette',
@@ -196,11 +266,6 @@ const translations = {
   点这里收藏: 'Favorite here',
   恢复初始画面: 'Reset poster',
   已断开: 'Disconnected',
-  '正在连接实时模型…': 'Connecting to Realtime…',
-  实时模型已连接: 'Realtime connected',
-  实时连接还未就绪: 'The live connection is not ready yet.',
-  实时连接未就绪: 'The live connection is not ready yet.',
-  实时画面不可用: 'Live screen capture is unavailable.',
   '未配置 DeepSeek 视觉模型密钥': 'Enter a DeepSeek Vision API key in Controls.',
   '未配置 Valen-Decision 接口地址': 'Valen-Decision endpoint is not configured.',
   'Valen-Decision 截图无效': 'Invalid screenshot for Valen-Decision.',
@@ -209,25 +274,11 @@ const translations = {
   'Valen-Decision 返回了无效响应': 'Valen-Decision returned an invalid response.',
   '未在当前画面找到匹配目标，请换个说法或手动操作':
     'No matching target found on screen. Rephrase or take over manually.',
-  '请提供要执行的指令': 'Enter an instruction to run.',
+  请提供要执行的指令: 'Enter an instruction to run.',
   'DeepSeek 截图无效': 'Invalid screenshot for DeepSeek.',
   'DeepSeek 45 秒内没有响应': 'DeepSeek did not respond within 45 seconds.',
   'DeepSeek 连接失败或响应无效': 'DeepSeek is unreachable or sent an invalid response.',
   'DeepSeek 没有完成响应，已停止': 'DeepSeek returned an incomplete response. Stopped.',
-  'Gemini Live 需要 GEMINI_API_KEY': 'Enter a Gemini Live API key in Controls.',
-  'Gemini Live 模型名称无效': 'Invalid Gemini Live model ID.',
-  'Gemini 屏幕帧无效': 'Invalid screen frame for Gemini.',
-  'Gemini Live 连接超时': 'Gemini Live connection timed out.',
-  'Gemini Live 连接失败，请检查网络、密钥和模型权限':
-    'Could not connect to Gemini Live. Check your network, API key and model access.',
-  'Gemini Live 连接已断开': 'Gemini Live disconnected.',
-  'Gemini Live 连接已关闭': 'Gemini Live connection closed.',
-  'Gemini Live 未接受请求，请检查模型和额度': 'Gemini Live rejected the request. Check the model and quota.',
-  'Gemini Live 返回了无效事件': 'Gemini Live returned an invalid event.',
-  'Gemini Live 返回了意外的工具调用': 'Gemini Live returned an unexpected tool call.',
-  'Gemini Live 连接拥塞，已停止收音': 'Gemini Live connection is congested. Microphone stopped.',
-  'Gemini Live 还未就绪': 'Gemini Live is not ready yet.',
-  'Gemini Live 响应超时': 'Gemini Live response timed out.',
   仅标注模式下不能操作界面: 'Desktop actions are disabled in Guide only mode.',
   '本地模式支持换配色、改标题、收藏和标注。试试下方示例。':
     'Try changing the palette, editing the title or circling Favorite.',
@@ -235,9 +286,11 @@ const translations = {
     'Try “mark 500,500 Center”, “click 250,400” or “scroll down”. For natural language, switch to Vision.',
   '运行 npm run voice:install 安装中英语音包': 'Install local speech with npm run voice:install',
   '无法确认目标窗口，已取消输入': 'Could not confirm the target window. Input cancelled.',
-  '实时连接拥塞，已停止收音': 'Realtime connection is congested. Microphone stopped.',
-  '实时语音重置超时，请重新连接': 'Resetting live audio timed out. Please reconnect.',
   '指令不完整，请补充': 'The request is incomplete. Please say the full command.',
+  '界面已改变，请重新下令': 'The screen changed. Please repeat your command.',
+  '已点击一次，无法确认结果，已阻止后续操作':
+    'Clicked once. The result is unverified, so further actions were blocked.',
+  '语音指令尚未确认，请重新下令': 'The spoken request was interrupted. Please repeat the full command.',
   '语音指令已变更，请重新下令': 'The transcript changed. Please repeat the command.',
   请先切换到需要操作的窗口: 'Focus the target window first.',
   '操作位置被控制条遮挡，请拖动控制条后重试': 'The control bar overlaps the target. Drag it away and retry.',
@@ -253,6 +306,19 @@ const translations = {
   '桌面控制需要 X11 会话': 'Desktop control requires an X11 session on Linux.',
   此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
 }
+const setupErrors = {
+  'Choose a provider.': '请选择服务商',
+  'Enter a valid API key.': '请输入有效的 API 密钥',
+  'Enter a valid model ID.': '请检查模型名称',
+  'Use an HTTPS base URL or local HTTP.': '请使用 HTTPS 服务地址。HTTP 仅限本机。',
+  'Secure storage is unavailable.': '系统加密存储不可用',
+  'Could not update the saved connection.': '无法更新已保存的连接',
+}
+
+export function connectionMessage(message) {
+  return en ? t(message) : (setupErrors[message] ?? message)
+}
+
 export function t(text) {
   if (!en || !text) return text
   if (Object.hasOwn(translations, text)) return translations[text]
@@ -260,7 +326,8 @@ export function t(text) {
   if (deepseek)
     return 'DeepSeek request failed (HTTP ' + deepseek[1] + '). Check the API key, access and quota.'
   const valen = /^Valen-Decision 请求失败 \(HTTP (\d+)\)/.exec(text)
-  if (valen) return 'Valen-Decision request failed (HTTP ' + valen[1] + '). Try again later or check the endpoint.'
+  if (valen)
+    return 'Valen-Decision request failed (HTTP ' + valen[1] + '). Try again later or check the endpoint.'
   const anthropic = /^Anthropic 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (anthropic)
     return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'

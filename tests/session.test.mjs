@@ -434,6 +434,65 @@ test('an explicit model wait is not followed by another fixed observation delay'
 })
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+test('continuous approval is bound to fresh evidence until dispatch, including asynchronous takeover', async () => {
+  for (const outcome of ['move', 'takeover', 'deny', 'approve']) {
+    const evidence = Object.freeze({ width: 64 })
+    const gate = Promise.withResolvers()
+    let checks = 0
+    const { session, actions } = harness(
+      {
+        focusToken: () => 2,
+        async plan(task) {
+          await task.observeAfterInput(async () => String(task.rounds), String)
+          if (task.history.length) return [done]
+          task.recordEvidence(evidence)
+          return [click]
+        },
+        async recheck(before, proposal) {
+          checks++
+          assert.equal(before, evidence)
+          assert.equal(proposal.name, 'click')
+          if (outcome === 'move') throw Error('目标已变化')
+          await gate.promise
+        },
+      },
+      { desktop: true, mode: 'vision', speed: 'fast', countdown: false, continuous: true },
+    )
+    const work = session.submit('Click Sunset', { voice: true, flow: {} })
+    await tick()
+    assert.equal(session.state.phase, 'review')
+    const id = session.state.id
+    session.review(id, outcome !== 'deny')
+    await tick()
+    assert.deepEqual(actions, [])
+    if (outcome === 'takeover') session.takeOver()
+    gate.resolve()
+    await work
+    session.review(id, true)
+    assert.equal(checks, outcome === 'deny' ? 0 : 1)
+    assert.equal(actions.length, outcome === 'approve' ? 1 : 0)
+    assert.equal(
+      session.state.phase,
+      { move: 'error', takeover: 'paused', deny: 'idle', approve: 'done' }[outcome],
+    )
+  }
+})
+
+test('after an early prefix the final task is stored in memory', async () => {
+  const flow = { finalText: 'Click Sunset then click Help' }
+  const { session } = harness(
+    {
+      async plan(task) {
+        task.useGoal(flow.finalText)
+        return [done]
+      },
+    },
+    { mode: 'vision', brain: 'dual', continuous: true },
+  )
+  await session.submit('Click Sunset', { voice: true, flow })
+  assert.equal(session.memory[0].goal, flow.finalText)
+})
+
 test('resume can review the same field edit if takeover preceded its first dispatch', async () => {
   const type = { name: 'type', text: 'sample' }
   const { session, actions } = harness(
@@ -704,5 +763,152 @@ test('replayed typed text is blocked even after a wait or select-all', async () 
     assert.equal(session.state.phase, 'error')
     assert.match(session.state.text, /重复/)
     assert.deepEqual(actions, expected)
+  }
+})
+
+// Hold the independent visual answer so human and visual decisions can be
+// delivered in either order, including after the request was interrupted.
+function dualSession(targets = [click]) {
+  const checks = []
+  const result = harness(
+    {
+      async plan(task) {
+        await task.observeAfterInput(async () => String(task.rounds), String)
+        const target = targets[task.history.length]
+        if (!target) return [done]
+        task.setReviewer((proposal, signal) => {
+          const gate = Promise.withResolvers()
+          checks.push({ proposal, signal, ...gate })
+          return gate.promise
+        })
+        return [target]
+      },
+    },
+    // Even a caller requesting fast clicks and a countdown cannot bypass
+    // either decision on a dual-mode desktop.
+    { desktop: true, mode: 'vision', brain: 'dual', quick: false, fastClicks: true, countdown: true },
+  )
+  return { ...result, checks }
+}
+
+test('dual mode starts visual verification during review and waits for both decisions', async () => {
+  for (const humanFirst of [true, false]) {
+    const { session, actions, checks } = dualSession()
+    const pending = session.submit('Click Sunset')
+    await tick()
+    assert.equal(session.state.phase, 'review')
+    assert.equal(session.state.countdownMs, 0)
+    assert.equal(checks.length, 1)
+    assert.deepEqual(checks[0].proposal, click)
+    const { id } = session.state
+    if (humanFirst) session.review(id, true)
+    else checks[0].resolve()
+    await tick()
+    assert.deepEqual(actions, [])
+    assert.equal(session.state.phase, humanFirst ? 'thinking' : 'review')
+    if (humanFirst) checks[0].resolve()
+    else session.review(id, true)
+    await pending
+    assert.equal(session.state.phase, 'done')
+    assert.deepEqual(actions, [click])
+  }
+})
+
+test('a visual veto before approval or a failed check after approval cancels the click', async () => {
+  for (const approveFirst of [false, true]) {
+    const { session, actions, checks } = dualSession()
+    const pending = session.submit('Click Sunset')
+    await tick()
+    const { id } = session.state
+    if (approveFirst) {
+      session.review(id, true)
+      await tick()
+    }
+    const reason = approveFirst ? '视觉核验未完成，已取消点击' : '两次定位不一致，已取消点击'
+    checks[0].reject(Error(reason))
+    await pending
+    session.review(id, true)
+    await tick()
+    assert.equal(session.state.phase, 'error')
+    assert.equal(session.state.text, reason)
+    assert.equal(session.approval, null)
+    assert.deepEqual(actions, [])
+  }
+})
+
+test('denial cancels visual verification and a late match cannot overrule the user', async () => {
+  const { session, actions, checks } = dualSession()
+  const pending = session.submit('Click Sunset')
+  await tick()
+  const { id } = session.state
+  session.review(id, false)
+  assert(checks[0].signal.aborted)
+  checks[0].resolve()
+  session.review(id, true)
+  await pending
+  assert.equal(session.state.phase, 'idle')
+  assert.deepEqual(actions, [])
+})
+
+test('takeover revokes an approved click and both decisions must be renewed after resume', async () => {
+  const { session, actions, checks } = dualSession()
+  const first = session.submit('Click Sunset')
+  await tick()
+  const stale = session.state.id
+  session.review(stale, true)
+  await tick()
+  session.takeOver()
+  assert.equal(session.state.phase, 'paused')
+  assert(checks[0].signal.aborted)
+  const resumed = session.resume()
+  await tick()
+  const current = session.state.id
+  assert.notEqual(current, stale)
+  assert.equal(checks.length, 2)
+  checks[0].resolve()
+  await first
+  session.review(stale, true)
+  checks[1].resolve()
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  assert.deepEqual(actions, [])
+  session.review(current, true)
+  await resumed
+  assert.deepEqual(actions, [click])
+})
+
+test('a second click cannot reuse the approval of the first round', async () => {
+  const next = { ...click, x: 360 }
+  const { session, actions, checks } = dualSession([click, next])
+  const pending = session.submit('Click Sunset then click Help')
+  await tick()
+  const stale = session.state.id
+  session.review(stale, true)
+  checks[0].resolve()
+  await tick()
+  const current = session.state.id
+  assert.notEqual(current, stale)
+  assert.deepEqual(checks[1].proposal, next)
+  checks[1].resolve()
+  session.review(stale, true)
+  await tick()
+  assert.equal(session.state.phase, 'review')
+  assert.deepEqual(actions, [click])
+  session.review(current, true)
+  await pending
+  assert.deepEqual(actions, [click, next])
+})
+
+test('a missing visual reviewer fails closed before requesting approval or dispatching a click', async () => {
+  for (const name of ['click', 'doubleClick', 'rightClick']) {
+    const { session, actions, states } = harness(
+      { plan: () => [{ ...click, name }] },
+      { desktop: true, mode: 'vision', brain: 'dual', quick: false },
+    )
+    await session.submit('Click Sunset')
+    assert.equal(session.state.phase, 'error')
+    assert.match(session.state.text, /视觉核验未完成/)
+    assert(!states.some((state) => state.phase === 'review'))
+    assert.deepEqual(actions, [])
   }
 })

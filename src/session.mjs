@@ -9,7 +9,8 @@ export function canCountdown(a, config) {
   return (
     config.desktop === true &&
     config.countdown !== false &&
-    !(config.mode === 'live' && config.liveProvider === 'gemini') &&
+    !config.continuous &&
+    config.brain !== 'dual' &&
     a.name === 'click' &&
     !a[ocrTarget] &&
     !a.review
@@ -19,6 +20,9 @@ export function canCountdown(a, config) {
 export const defaults = Object.freeze({
   desktop: false,
   mode: 'local',
+  brain: 'single',
+  continuous: false,
+  prelocate: false,
   speed: 'normal',
   instructions: '',
   guide: false,
@@ -26,6 +30,7 @@ export const defaults = Object.freeze({
   countdown: true,
   verifyGoal: false,
   reviseGoal: false,
+  incremental: false,
   quick: true,
   localOcr: false,
   region: null,
@@ -141,6 +146,7 @@ function oneInteraction(batch) {
 async function modelPlan(host, task, config, memory, signal) {
   const { goal, revisions, history, rounds, activity, voice, before } = task
   let frame
+  task.reviewer = null
   let adaptive = false
   let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
   if (rounds === 1) {
@@ -155,6 +161,21 @@ async function modelPlan(host, task, config, memory, signal) {
       rounds,
       activity,
       voice,
+      flow: task.flow,
+      inputAt: task.inputAt,
+      priorEvidence: task.evidence,
+      recordEvidence(value) {
+        signal.throwIfAborted()
+        task.evidence = value
+      },
+      useGoal(text) {
+        signal.throwIfAborted()
+        if (task.flow && text) task.goal = text
+      },
+      setReviewer(check) {
+        signal.throwIfAborted()
+        task.reviewer = check
+      },
       config,
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
@@ -165,7 +186,7 @@ async function modelPlan(host, task, config, memory, signal) {
       },
       // Inspect immediately, retry locally only when a mutation has not yet
       // appeared. Only the final sample goes through OCR or model inference.
-      async observeAfterInput(capture, digest) {
+      async observeAfterInput(capture, digest, sufficient) {
         adaptive = true
         const pauses = before != null && isInput(history.at(-1)) ? [0, 50, 150] : [0]
         let sample
@@ -182,7 +203,7 @@ async function modelPlan(host, task, config, memory, signal) {
             throw Error('无法确认目标窗口，已取消输入')
           }
           frame = digest(sample)
-          if (frame !== before) break
+          if (frame !== before && (!sufficient || sufficient(sample))) break
         }
         if (task.inputAt != null) host.timing?.('screenFeedback', task.inputAt)
         return sample
@@ -228,6 +249,7 @@ export class Session {
   }
 
   interrupt() {
+    if (this.task) this.task.reviewer = null
     this.approval?.clear?.()
     this.approval = null
     this.controller?.abort()
@@ -268,6 +290,7 @@ export class Session {
   resume() {
     if (this.state.phase !== 'paused' || !this.task) return
     if (this.task.external) return this.stop('外部操作已中断，请重新下令')
+    if (this.task.flow?.closed) return this.stop('语音步骤已中断，请重新下令')
     // The user may have changed the world. Re-observe instead of continuing a
     // model's stale coordinates. Offline commands retain their pending steps.
     // We cannot know whether an interrupted input landed or changed focus.
@@ -320,12 +343,12 @@ export class Session {
     })
   }
 
-  submit(text, { voice = false } = {}) {
+  submit(text, { voice = false, voiceActivity, flow } = {}) {
     text = text.trim()
     if (!text || text.length > 2500) return this.stop('请输入 1 到 2500 个字符')
     if (
       /^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text) ||
-      (this.config.mode === 'local' && withdrawn(text))
+      ((this.config.mode === 'local' || (voice && this.config.incremental)) && withdrawn(text))
     )
       return this.stop()
     if (/^(继续|resume)[。.!！]?$/i.test(text) && this.state.phase === 'paused') return this.resume()
@@ -345,11 +368,12 @@ export class Session {
     const previous = this.scroll
     this.scroll = null
     this.task = {
-      activity: new Activity(),
+      activity: (voice && voiceActivity && !revisions) || new Activity(),
       goal,
       revisions,
       revisionTarget: revisions ? prev.revisionTarget : undefined,
       voice,
+      flow,
       history: [],
       pending: [],
       rounds: 0,
@@ -385,7 +409,10 @@ export class Session {
   }
 
   #startExternal(pending, goal) {
-    if (this.config.guide && pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))) {
+    if (
+      this.config.guide &&
+      pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))
+    ) {
       throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
     }
     if (!this.config.localOcr && pending.some((a) => a.name === 'locate')) {
@@ -432,7 +459,7 @@ export class Session {
           this.update('thinking', task.revisions?.at(-1) ?? task.goal)
           signal.throwIfAborted()
           task.activity.route = 'local'
-          const quick = task.rounds === 1 && !task.revisions ? quickPlan(task.goal, cfg, previous) : null
+          const quick = task.rounds === 1 && !task.flow && !task.revisions ? quickPlan(task.goal, cfg, previous) : null
           task.local = cfg.mode === 'local' || !!quick
           if (!task.local) task.activity.route = cfg.mode
           const next =
@@ -482,17 +509,40 @@ export class Session {
         if (task.history.length >= 36) throw Error('已达到 36 步上限')
         const focus =
           cfg.desktop && !visibleOnly.has(a.name)
-            ? task.local ? this.host.focusToken?.() : task.focus
+            ? task.local
+              ? this.host.focusToken?.()
+              : task.focus
             : undefined
-        const assertFocus = () => checkFocus(this.host, focus)
-        if (needsReview(a, cfg)) {
+        const assertFocus = () => {
+          if (task.flow?.hold) throw Error('指令未确认，已暂停操作')
+          checkFocus(this.host, focus)
+        }
+        // A second model call runs alongside the human decision. It only
+        // has veto power. Never release a stale approval after a takeover.
+        const crossCheck = cfg.brain === 'dual' && !task.local && clicks.has(a.name)
+        if (crossCheck && !task.reviewer) throw Error('视觉核验未完成，已取消点击')
+        const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
+        if (review) {
+          if (task.flow?.hold) await task.flow.wait(signal, true)
           assertFocus()
           this.host.preview?.(a)
           signal.throwIfAborted()
           const start = performance.now()
-          await this.ask(a, signal)
+          const approval = this.ask(a, signal).then(() => {
+            signal.throwIfAborted()
+            this.host.timing?.('approval', start)
+            if (crossCheck) this.update('thinking', '正在核对点击位置…', { checkingTarget: true })
+          })
+          if (crossCheck) await Promise.all([approval, task.reviewer(a, signal)])
+          else await approval
+        } else if (crossCheck) await task.reviewer(a, signal)
+        signal.throwIfAborted()
+        if (review || crossCheck) task.reviewer = null
+        if (task.flow?.hold) await task.flow.wait(signal, true)
+        if (review && task.evidence && clicks.has(a.name)) {
+          assertFocus()
+          await this.host.recheck?.(task.evidence, a, signal)
           signal.throwIfAborted()
-          this.host.timing?.('approval', start)
         }
         this.update('running', describe(a), { kind: a.name })
         signal.throwIfAborted()

@@ -1,0 +1,158 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { visualEvidence, compareEvidence, inspectTarget } from '../desktop/capture.mjs'
+
+const click = { name: 'click', x: 500, y: 500 }
+const unchanged = { changed: false, target: false, body: false, relevant: false }
+const label = (x, y) => (x >= 77 && x <= 83 && y >= 48 && y <= 52 ? 16 : 240)
+
+// Emulate Electron's opaque BGRA bitmap. No native desktop access or fixtures.
+function screen(paint = label, width = 160, height = 100) {
+  const bytes = Buffer.alloc(width * height * 4, 255)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const pixel = paint(x, y)
+      const rgb = Array.isArray(pixel) ? pixel : [pixel, pixel, pixel]
+      bytes.set(rgb, (y * width + x) * 4)
+    }
+  }
+  return {
+    isEmpty: () => false,
+    getSize: () => ({ width, height }),
+    toBitmap: () => bytes,
+  }
+}
+const evidence = (paint) => visualEvidence({ createFromDataURL: () => screen(paint) }, 'data:image/jpeg,...')
+
+test('a clock tick, banner or small unrelated animation cannot validate a click', () => {
+  const before = evidence()
+  const after = evidence((x, y) => (x < 38 && y < 30 ? 24 : label(x, y)))
+  assert.deepEqual(compareEvidence(before, after, click), { ...unchanged, changed: true })
+  assert.equal(inspectTarget(before, after, click), true)
+  const same = evidence((x, y) => label(x, y) + 4)
+  assert.deepEqual(compareEvidence(before, same, click), unchanged)
+  assert.ok(inspectTarget(before, same, click))
+})
+
+test('local recolor or movement invalidate the original approval target', () => {
+  const before = evidence()
+  const after = evidence((x, y) => (label(x, y) === 16 ? [16, 16, 220] : 240))
+  assert.deepEqual(compareEvidence(before, after, click), {
+    changed: true,
+    target: true,
+    body: false,
+    relevant: true,
+  })
+  assert.equal(inspectTarget(before, after, click), false)
+  const shifted = evidence((x, y) => label(x + 1, y))
+  assert.equal(inspectTarget(before, shifted, click), false)
+  assert.equal(compareEvidence(before, after, click, { targetFraction: 0.9 }).relevant, false)
+})
+
+test('a large content transition can justify reinspection away from the click', () => {
+  const before = evidence()
+  const after = evidence((x, y) => (x > 22 && x < 130 && y > 14 && y < 66 ? 130 : label(x, y)))
+  const corner = { ...click, x: 50, y: 40 }
+  assert.deepEqual(compareEvidence(before, after, corner), {
+    changed: true,
+    target: false,
+    body: true,
+    relevant: true,
+  })
+  assert.equal(compareEvidence(before, after, corner, { bodyFraction: 0.9 }).body, false)
+})
+
+test('an expanding panel mask does not count as content or a stable approval target', () => {
+  const before = evidence()
+  const masked = evidence((x, y) => (y < 68 ? [238, 233, 229] : label(x, y)))
+  assert.deepEqual(compareEvidence(before, masked, click), unchanged)
+  assert.deepEqual(compareEvidence(masked, before, click), unchanged)
+  assert.equal(inspectTarget(before, masked, click), false)
+  assert.equal(inspectTarget(masked, masked, click), false)
+})
+
+test('isolated panel-colour pixels on a JPEG button label do not hide a stable target', () => {
+  // The six-button desktop fixture uses #edf5ff with #142742 text. After
+  // downsampling, pixels along the glyph edges can match the mask exactly.
+  const button = (x, y, grey = [239, 233, 228]) => {
+    if ((y === 47 && x >= 78 && x <= 81) || (x === 84 && y === 51)) return grey
+    return label(x, y) === 16 ? [66, 39, 20] : [255, 245, 237]
+  }
+  const before = evidence(button)
+  const reencoded = evidence((x, y) => button(x, y, [246, 238, 232]))
+  assert.ok(inspectTarget(before, before, click))
+  assert.ok(inspectTarget(before, reencoded, click))
+  assert.deepEqual(compareEvidence(before, reencoded, click), unchanged)
+  const moved = evidence((x, y) => button(x + 1, y))
+  assert.equal(inspectTarget(before, moved, click), false)
+
+  // The rest of the label remains textured, but this solid patch overlaps it.
+  const covered = evidence((x, y) =>
+    x >= 82 && x <= 84 && y >= 49 && y <= 51 ? [238, 233, 229] : button(x, y),
+  )
+  assert.equal(inspectTarget(before, covered, click), false)
+  assert.equal(inspectTarget(covered, covered, click), false)
+})
+
+test('no approval from blank space, a straight divider, invalid coordinates, or untrusted images', () => {
+  const before = evidence()
+  const blank = evidence(() => 128)
+  const divider = evidence((x) => (x < 80 ? 0 : 255))
+  for (const sample of [blank, divider]) assert.equal(inspectTarget(sample, sample, click), false)
+  for (const x of [NaN, null, undefined, -1, 1001])
+    assert.equal(inspectTarget(before, before, { x, y: 500 }), false)
+  const corrupt = visualEvidence(
+    {
+      createFromDataURL() {
+        throw Error()
+      },
+    },
+    'broken',
+  )
+  assert.equal(corrupt, null)
+  const differentSize = visualEvidence({ createFromDataURL: () => screen(label, 159) }, 'other')
+  for (const sample of [differentSize, { ...before }, corrupt]) {
+    assert.equal(inspectTarget(before, sample, click), false)
+    assert.deepEqual(compareEvidence(before, sample, click), unchanged)
+  }
+})
+
+test('large frames are reduced once and private descriptors cannot enter serialized task data', () => {
+  const large = {
+    isEmpty: () => false,
+    getSize: () => ({ width: 1440, height: 960 }),
+    resize(options) {
+      assert.deepEqual(options, { width: 768, height: 512, quality: 'good' })
+      return screen(label, options.width, options.height)
+    },
+  }
+  const sample = visualEvidence({ createFromDataURL: () => large }, 'image')
+  assert.deepEqual(JSON.parse(JSON.stringify(sample)), {
+    width: 768,
+    height: 512,
+    sourceWidth: 1440,
+    sourceHeight: 960,
+  })
+})
+
+test('a faint tab outline together with changed rows permits reinspection but never standalone success', () => {
+  const before = evidence()
+  const frame = (rows, outline) =>
+    evidence((x, y) => {
+      if (rows && (y === 22 || y === 34) && x >= 35 && x <= 108) return 80
+      if (outline && y === 47 && x >= 73 && x <= 87) return 216
+      return label(x, y)
+    })
+  for (const [rows, outline] of [
+    [true, true],
+    [true, false],
+    [false, true],
+  ]) {
+    const next = frame(rows, outline)
+    assert.equal(compareEvidence(before, next, click).relevant, false)
+    const change = compareEvidence(before, next, click, { allowListUpdate: true })
+    assert.equal(change.relevant, rows && outline)
+    assert.equal(change.target, false)
+    assert.equal(change.body, false)
+  }
+})

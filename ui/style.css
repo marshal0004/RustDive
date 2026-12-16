@@ -451,6 +451,7 @@ p {
 #prompt {
   font-size: 16px;
   flex: 1;
+  min-width: 0;
   outline: none;
   height: 100%;
   color: #12213a;
@@ -480,6 +481,14 @@ p {
 #mic i {
   width: 21px;
   height: 21px;
+}
+#voiceStage {
+  font-size: 12px;
+  color: var(--blue);
+  white-space: nowrap;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #mic[aria-pressed='true'] {
   background: #e8f2ff;
@@ -688,23 +697,34 @@ input[type='checkbox'] {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-#modelHelp {
+#fastVoice {
+  color: var(--blue);
+  font-size: 12px;
+  padding: 7px 9px;
+  background: #ecf3ff;
+  border-radius: 8px;
+  white-space: normal;
+}
+#fastVoice:hover {
+  background: #dfeaff;
+}
+#modelHelp,
+#advanced {
   color: #4d5d77;
   font-size: 12px;
   line-height: 1.6;
   border-bottom: 1px solid #e9edf3;
   padding: 8px 0;
 }
-#modelHelp summary {
-  color: #365a94;
+#modelHelp summary,
+#advanced summary {
   cursor: pointer;
-}
-#modelHelp summary {
   font-size: 13px;
   padding: 2px 0;
   color: var(--blue);
 }
-#modelStatus {
+#modelStatus,
+#advancedMode {
   float: right;
   color: var(--muted);
   font-size: 12px;
@@ -767,10 +787,32 @@ input[type='checkbox'] {
 #voiceNote[data-error='yes'] {
   color: #b4362d;
 }
-#voiceNote {
+#voiceNote,
+#incrementalNote {
   font-size: 12px;
   padding-top: 6px;
   color: var(--muted);
+  line-height: 1.6;
+}
+#continuousBox {
+  margin: 10px 0 5px;
+  padding: 0 12px 10px;
+  background: #f3f6fb;
+  border-radius: 10px;
+}
+#continuousBox .setting {
+  border-bottom: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+#prelocateBox {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#continuousNote,
+#prelocateNote {
+  color: #4d5d77;
+  font-size: 12px;
   line-height: 1.6;
 }
 #voiceLabel {
@@ -1147,4 +1189,252 @@ body:not(.desktop) #status {
 }
 #workflow span {
   min-width: 52px;
+}
+
+/* The installed app starts with one decision and a separate screen consent. */
+.starting main {
+  min-height: 0;
+  background: var(--surface);
+  color: #143058;
+}
+.starting header {
+  height: 52px;
+  border: 0;
+  padding: 0 22px;
+}
+.starting .traffic {
+  display: flex;
+}
+.starting .right,
+#home {
+  color: #506580;
+  font-size: 13px;
+}
+.starting .brand,
+.starting .practice,
+.starting footer,
+.starting #connection,
+.starting #computer,
+.starting #dock > :not(#settings),
+.starting #dock:has(#settings[hidden]) {
+  display: none;
+}
+.starting #dock {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  background: #14305830;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+.starting #settings {
+  position: static;
+  transform: none;
+  max-height: calc(100dvh - 60px);
+}
+#launch {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 22px 40px;
+}
+.launchContent {
+  margin: auto;
+  width: min(100%, 414px);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.launchBrand {
+  text-align: center;
+  margin-bottom: 26px;
+}
+.launchBrand > svg {
+  margin: auto;
+  width: 224px;
+  height: 60px;
+  color: var(--blue);
+}
+#launchTitle {
+  margin: 8px 0 2px;
+  font-size: 33px;
+  letter-spacing: -1.25px;
+  font-weight: 680;
+  line-height: 1.25;
+}
+.launchBrand p,
+#brainHint,
+#launchDisclosure,
+.launchCheck {
+  color: #506580;
+}
+#launchCredentials > label:first-child {
+  font-weight: 600;
+}
+#launchKey {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #c6d4e6;
+  margin: 8px 0;
+}
+#launchKey::placeholder {
+  color: #697c96;
+}
+#launchKey:focus {
+  border-color: var(--blue);
+  outline: 3px solid #205de819;
+}
+.launchCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  padding-block: 3px;
+}
+.launchCheck input {
+  accent-color: var(--blue);
+  width: 15px;
+  height: 15px;
+  margin: 2px 0;
+  flex: none;
+}
+#launchModel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#launchReady,
+#launchVoiceState[data-ready='true'] {
+  color: #057559;
+  font-size: 13px;
+  flex: none;
+}
+#launchReady::before,
+#launchVoiceState[data-ready='true']::before {
+  content: '✓';
+  margin-right: 5px;
+  font-weight: 700;
+}
+.launchModes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #eef3fa;
+  border-radius: 12px;
+  padding: 4px;
+  margin-top: 19px;
+}
+.launchModes button {
+  border-radius: 9px;
+  min-height: 38px;
+  color: #506580;
+  font-weight: 580;
+}
+.launchModes button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #173b7320;
+}
+#brainHint {
+  font-size: 13px;
+  margin: 8px 1px 16px;
+}
+#launchSpeech {
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 9px;
+  font-size: 13px;
+}
+#launchSpeech > span:first-child {
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#launchVoice,
+#launchUnlock,
+#panelBrain {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 560;
+}
+#launchVoice:hover,
+#launchUnlock:hover,
+#panelBrain:hover,
+#launchPractice:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#launchDisclosure,
+#launchError {
+  font-size: 12px;
+  line-height: 1.65;
+  text-wrap: pretty;
+  margin-top: 11px;
+  overflow-wrap: anywhere;
+}
+#launchError {
+  color: #ad2b20;
+}
+#launchStart {
+  width: 100%;
+  margin-top: 18px;
+  min-height: 46px;
+  font-size: 15px;
+  white-space: normal;
+}
+#launchPractice {
+  display: flex;
+  margin: 11px auto 0;
+  min-height: 32px;
+  color: #506580;
+  font-size: 13px;
+}
+#pause:hover {
+  background: #edf3ff;
+}
+@media (max-height: 740px) {
+  #launch {
+    padding-block: 0 10px;
+  }
+  .launchBrand {
+    margin-bottom: 14px;
+  }
+  .launchBrand > svg {
+    height: 44px;
+  }
+  #launchTitle {
+    font-size: 28px;
+    margin-top: 2px;
+  }
+  #brainHint,
+  .launchModes,
+  #launchStart {
+    margin-block: 9px;
+  }
+  #launchPractice {
+    margin-top: 0;
+  }
+}
+@media (max-width: 540px) {
+  #launchSpeech,
+  #launchVoice {
+    font-size: 12px;
+  }
+  #launchVoice {
+    white-space: normal;
+  }
+  .launchModes button {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wave b {
+    animation: none;
+  }
 }

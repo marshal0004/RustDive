@@ -30,7 +30,7 @@ test('provider URLs, store policy and separate credentials', async () => {
       })
     },
   )
-  assert.equal(config.realtimeKey, 'other-key')
+  assert.doesNotMatch(JSON.stringify(config), /other-key/)
   assert.equal(result[0].text, 'OK')
 })
 test('HTTP errors do not leak the server body', async () => {

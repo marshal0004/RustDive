@@ -1,6 +1,7 @@
 // A dedicated temporary profile. Tests never need live input, existing keys or model access.
 import assert from 'node:assert/strict'
 import { _electron } from 'playwright-core'
+import { openPractice } from './launch-practice.mjs'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -27,15 +28,15 @@ try {
   const win = await app.firstWindow()
   win.setDefaultTimeout(15000)
   const $ = (id) => win.locator('#' + id)
-  const ready = () => win.waitForSelector('body[data-ready=yes]')
   const dest = process.env.SKYDIVE_SCREENSHOTS
   const errors = []
   win.on('pageerror', (e) => errors.push(e.message))
-  await ready()
+  await openPractice(win)
   const other = async (lang) => {
     if ((await win.locator('html').getAttribute('lang')) !== lang) {
       await $('language').click({ noWaitAfter: true })
       await win.waitForSelector('html[lang="' + lang + '"] body[data-ready=yes]')
+      await openPractice(win)
     }
   }
   const shot = async (lang, which) => {
