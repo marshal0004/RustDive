@@ -9,6 +9,37 @@ import { ANTHROPIC_URL, planAnthropic } from '../desktop/anthropic.mjs'
 
 const IMAGE = 'data:image/jpeg;base64,AAAA'
 
+test('Chat visual fallback only requests one independent target and can resolve its canvas ID', async () => {
+  const actions = await planChatVision(
+    { chatUrl: 'http://localhost/v1/chat/completions', model: 'deepseek-v4.1-flash-1017' },
+    {
+      goal: 'Mark the title field', reviewing: true,
+      controls: { title: { x: 300, y: 400 } },
+      config: { guide: true, instructions: 'Unrelated preferences' }, history: [], rounds: 1,
+    },
+    IMAGE,
+    new AbortController().signal,
+    async (_url, init) => {
+      const { max_tokens, messages, stream, thinking } = JSON.parse(init.body)
+      assert.ok(max_tokens < 256)
+      assert.deepEqual(thinking, { type: 'disabled' })
+      assert.equal(stream, undefined)
+      assert.match(messages[0].content, /single requested UI element/)
+      assert.deepEqual(JSON.parse(messages[1].content[0].text), {
+        mode: 'Guide only. Locate one target.',
+        currentRequest: 'Mark the title field',
+        practiceCanvasControls: { title: { x: 300, y: 400 } },
+        completedActions: [],
+        step: 1,
+      })
+      return Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"mark","target":"title"}]}' } }],
+      })
+    },
+  )
+  assert.deepEqual(actions.map(({ name, x, y }) => [name, x, y]), [['mark', 300, 400]])
+})
+
 test('Ollama and LM Studio allow keyless loopback connections while remote hosts require a key', async () => {
   assert.equal(isLoopbackUrl('http://127.0.0.1:11434/v1'), true)
   assert.equal(isLoopbackUrl('http://localhost:1234/v1'), true)

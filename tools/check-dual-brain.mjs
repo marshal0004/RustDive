@@ -30,7 +30,10 @@ const imageKey = 'image-fixture-key'
 const imageGoal = 'Click Sunset'
 const imageRevision = 'Click Forest instead.'
 const nativeDecider = process.env.SKYDIVE_TEST_DUAL_DECIDER || 'valen'
-const nativeScenarios = new Set(['single', 'double', 'disagree', 'stream', 'stream-broken', 'stream-revision'])
+const targetTimeouts = new Set(['fast-target-timeout', 'both-targets-timeout'])
+const nativeScenarios = new Set([
+  'single', 'double', 'disagree', 'stream', 'stream-broken', 'stream-revision', ...targetTimeouts,
+])
 let firstFrame
 function imageReply(req, body) {
   assert.equal(req.headers.authorization, 'Bearer ' + imageKey)
@@ -43,7 +46,7 @@ function imageReply(req, body) {
   const revised = typeof currentRequest === 'object'
   const reviewing = currentRequest === 'Mark Sunset'
   const stage = reviewing ? 'review' : completedActions.length ? 'result' : revised ? 'revised' : 'plan'
-  calls.push({ scenario, provider: 'image', stage })
+  calls.push({ scenario, provider: 'image', stage, startedAt: performance.now() })
   assert.equal(body.stream, !reviewing && scenario !== 'single' ? true : undefined)
   let action
   if (reviewing) {
@@ -87,6 +90,10 @@ function streamImage(res, reply, call) {
   call.proposed = true
 }
 
+function holdUntilCancelled(res, call) {
+  res.once('close', () => { call.cancelledAt = performance.now() })
+}
+
 // Also exercise the legacy text planner and its optional goal verifier.
 const server = createServer(async (req, res) => {
   try {
@@ -96,6 +103,10 @@ const server = createServer(async (req, res) => {
     if (req.url === '/image/v1/chat/completions') {
       const reply = imageReply(req, body)
       const call = calls.at(-1)
+      if (scenario === 'both-targets-timeout' && call.stage === 'review') {
+        holdUntilCancelled(res, call)
+        return
+      }
       if (scenario.startsWith('stream') && ['plan', 'revised'].includes(call.stage)) {
         streamImage(res, reply, call)
         return
@@ -132,6 +143,10 @@ const server = createServer(async (req, res) => {
         calls.push({ scenario, provider: 'valen', stage: name })
         return { name, type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] }
       })
+      if (anchored && targetTimeouts.has(scenario)) {
+        holdUntilCancelled(res, calls.at(-1))
+        return
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ answers }))
       return
     }
@@ -392,6 +407,20 @@ try {
     await waitCall('image', 'revised', 'cancelled')
     await waitPhase('done')
     assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'forest')
+
+    for (const name of targetTimeouts) {
+      scenario = name
+      const both = name === 'both-targets-timeout'
+      await reset()
+      await submit(imageGoal)
+      const review = await waitCall('image', 'review')
+      const target = await waitCall('valen', 'target', 'cancelledAt')
+      assert(review.startedAt < target.cancelledAt, 'Visual review must start while target location is pending')
+      await waitPhase(both ? 'error' : 'done')
+      if (both) await waitCall('image', 'review', 'cancelledAt')
+      assert.equal(await page.locator('.poster').getAttribute('data-theme'), both ? 'sea' : 'dusk')
+    }
+    console.log('Native target timeout: overlapping visual review recovered one click and blocked the double timeout.')
   }
   assert.deepEqual(errors, [])
   console.log('Native streaming: dispatch before the HTTP response ends, truncated plan rejected' +

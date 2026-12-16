@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visualEvidence, compareEvidence, inspectTarget } from '../desktop/capture.mjs'
+import { visualEvidence, compareEvidence, inspectTarget, revalidateAction } from '../desktop/capture.mjs'
 
 const click = { name: 'click', x: 500, y: 500 }
 const unchanged = { changed: false, target: false, body: false, relevant: false }
@@ -22,7 +22,7 @@ function screen(paint = label, width = 160, height = 100) {
     toBitmap: () => bytes,
   }
 }
-const evidence = (paint) => visualEvidence({ createFromDataURL: () => screen(paint) }, 'data:image/jpeg,...')
+const evidence = (...args) => visualEvidence({ createFromDataURL: () => screen(...args) }, 'data:image/jpeg,...')
 
 test('a clock tick, banner or small unrelated animation cannot validate a click', () => {
   const before = evidence()
@@ -155,4 +155,65 @@ test('a faint tab outline together with changed rows permits reinspection but ne
     assert.equal(change.target, false)
     assert.equal(change.body, false)
   }
+})
+
+const modal = evidence((x, y) => (x > 22 && x < 129 && y > 9 && y < 43 ? 135 : label(x, y)))
+const covered = evidence((x, y) => (x > 70 && x < 90 && y > 39 && y < 58 ? 128 : label(x, y)))
+
+function reviewAction({ frames, review = () => assert.fail('Unexpected model review'), action = click, ...options }) {
+  return revalidateAction({
+    planned: { evidence: evidence() },
+    action,
+    capture: async () => {
+      assert.ok(frames.length, 'Unexpected additional capture')
+      return { evidence: frames.shift() }
+    },
+    review,
+    signal: new AbortController().signal,
+    verifyTarget: action.name === 'click',
+    ...options,
+  })
+}
+
+test('before dispatch an obstructed click is rejected locally and an isolated corner update needs no review', async () => {
+  const corner = evidence((x, y) => (x < 24 && y < 20 ? 95 : label(x, y)))
+  assert.equal(await reviewAction({ frames: [covered] }), false)
+  assert.equal(await reviewAction({ frames: [corner] }), true)
+})
+
+test('a remote dialog requires a fresh decision, and only keep with a stable screen can release a click', async () => {
+  for (const verdict of ['unknown', 'replan', 'keep']) {
+    const frames = verdict === 'keep' ? [modal, modal] : [modal]
+    const result = await reviewAction({
+      frames,
+      review: async (current) => {
+        assert.equal(current.evidence, modal)
+        return verdict
+      },
+    })
+    assert.equal(result, verdict === 'keep')
+    assert.equal(frames.length, 0)
+  }
+  assert.equal(await reviewAction({ frames: [modal, covered], review: async () => 'keep' }), false)
+})
+
+test('a resized frame cannot release keyboard input, including when it arrives after keep', async () => {
+  const resized = evidence(label, 140)
+  const action = { name: 'key', key: 'Enter' }
+  assert.equal(await reviewAction({ action, frames: [resized] }), false)
+  assert.equal(await reviewAction({ action, frames: [modal, resized], review: async () => 'keep' }), false)
+  assert.equal(await reviewAction({ action, frames: [modal, null], review: async () => 'keep' }), false)
+})
+
+test('cancellation invalidates a late keep vote before the next capture', async () => {
+  const controller = new AbortController()
+  const pending = reviewAction({
+    frames: [modal],
+    signal: controller.signal,
+    review: async () => {
+      controller.abort(Error('focus changed'))
+      return 'keep'
+    },
+  })
+  await assert.rejects(pending, /focus changed/)
 })

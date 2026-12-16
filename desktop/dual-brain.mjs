@@ -1,4 +1,5 @@
 import { ocrTarget } from '../src/actions.mjs'
+import { matchingLabels } from './ocr.mjs'
 import { queryValen } from './valen-decision.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 
@@ -21,7 +22,7 @@ const prompts = {
     resume: 'Continue the existing paused task',
     unknown: 'There is no applicable task control or clear instruction',
   }],
-  target: ['Which visible candidate should be clicked next to carry out the latest user request? Use the current state and actions already completed to skip satisfied steps.', {
+  target: ['Which visible candidate should be clicked next to carry out the latest user request? Follow the requested step order and use current state and completed actions to skip satisfied steps.', {
     none: 'None of the current candidates matches the requested next target',
     ambiguous: 'Several candidates match and the available clues do not distinguish them',
   }],
@@ -201,12 +202,15 @@ function candidateControls(controls, labels) {
 // The target question is independent of the proposed coordinates. Risk gets a
 // separate request after the concrete action and its focus are available.
 export async function locateTarget(decide, { task, frame, controls, labels, signal }) {
+  const explicit = voiceLabel(task.goal)
+  if (explicit?.gesture === 'click' && !explicit.desired && labels &&
+      matchingLabels(explicit.label, labels).length > 1) return { blocked: true }
   const candidates = candidateControls(controls, labels)
   const question = decisionQuestion('target', candidates)
-  if (typeof task.goal === 'object') {
-    question.instructions += ' Apply revisions in order. Later revisions replace conflicting instructions in originalRequest. A replaced target is no longer part of the task.'
+  const latestRevision = task.goal?.revisions?.at(-1)
+  if (latestRevision) {
+    question.instructions += ' Give latest_revision priority. Later revisions replace conflicting instructions in originalRequest. Ignore any target named only as the one being replaced.'
   }
-  const explicit = voiceLabel(task.goal)
   // The practice canvas measures its own controls. Only other scenes need a box from the image.
   const anchored = controls && candidates.length > 0 && !labels?.length
   const questions = [question]
@@ -221,6 +225,7 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   }
   const answers = await decide({
     input: {
+      ...(latestRevision && { latest_revision: latestRevision }),
       request: task.goal,
       current: {
         controls: candidates,
@@ -243,9 +248,6 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   const candidate = candidates.find((c) => c.id === found)
   if (candidate) return { point: candidate }
   if (anchored) return null
-  const explicitName = explicit?.label.toLowerCase()
-  if (explicitName && candidates.filter((c) => c.name?.toLowerCase() === explicitName).length > 1)
-    return { blocked: true }
   const box = answers.find((a) => a?.name === 'target_bbox' && a?.type === 'bbox')
   // A raw box alone can be forced even if the control is absent. Accept it as
   // independent corroboration only with a bounded, credible point.
@@ -260,12 +262,39 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   return null
 }
 
+const visualReviewDelay = 700
+
 export function decisionReviewer(decide, task, frame, controls, fallback, labels) {
   return async (click, signal) => {
-    const result = await locateTarget(decide, { task, frame, controls, labels, signal })
     signal.throwIfAborted()
-    if (!result) return fallback(click, signal)
-    if (result.blocked || !near(result.point, click)) throw Error('快脑定位与计划不一致，已取消点击')
+    const review = new AbortController()
+    const reviewSignal = AbortSignal.any([signal, review.signal])
+    let pending
+    const startReview = () => {
+      if (!pending) {
+        pending = Promise.resolve().then(() => {
+          reviewSignal.throwIfAborted()
+          return fallback(click, reviewSignal)
+        })
+        // The visual response may arrive before the fast brain has voted.
+        pending.catch(() => {})
+      }
+      return pending
+    }
+    const timer = setTimeout(startReview, visualReviewDelay)
+    try {
+      const result = await locateTarget(decide, { task, frame, controls, labels, signal })
+      signal.throwIfAborted()
+      if (!result) {
+        await startReview()
+        signal.throwIfAborted()
+      } else if (result.blocked || !near(result.point, click)) {
+        throw Error('快脑定位与计划不一致，已取消点击')
+      }
+    } finally {
+      clearTimeout(timer)
+      review.abort()
+    }
   }
 }
 

@@ -15,7 +15,7 @@ import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
-import { snapshot, visualEvidence, compareEvidence, inspectTarget } from './capture.mjs'
+import { snapshot, visualEvidence, compareEvidence, inspectTarget, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { VoiceFlow } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
@@ -444,30 +444,19 @@ const host = {
   async revalidatePlan(a, task, signal) {
     const planned = decisionScenes.get(task.activity)
     if (!planned?.evidence) return false
-    const click = ['click', 'doubleClick', 'rightClick'].includes(a.name)
+    const verifyTarget = Boolean(control) && ['click', 'doubleClick', 'rightClick'].includes(a.name)
     mark({ name: 'clearPreview' })
-    if (click && control) await delay(40, signal)
-    const frame = await image(signal, true)
-    signal.throwIfAborted()
-    const evidence = visualEvidence(electron.nativeImage, frame)
-    if (!evidence || evidence.sourceWidth !== planned.evidence.sourceWidth ||
-        evidence.sourceHeight !== planned.evidence.sourceHeight) return false
-    const current = { frame, evidence, state: { latestScreenAttached: true } }
-    const change = compareEvidence(planned.evidence, current.evidence, a, { bodyFraction: 0.03 })
-    if (click && control && !inspectTarget(planned.evidence, current.evidence, a)) {
-      await checkReplan(fastDecider, { goal: task.goal, action: a, planned, current, signal, activity: task.activity })
-      return false
-    }
-    if (change.relevant) {
-      const verdict = await checkReplan(fastDecider, { goal: task.goal, action: a, planned, current, signal, activity: task.activity })
-      if (verdict !== 'keep') return false
-      // A UI may have changed again during inference. The earlier vote cannot
-      // authorize an input on another frame.
-      const latest = visualEvidence(electron.nativeImage, await image(signal, true))
-      if (!latest || compareEvidence(current.evidence, latest, a, { bodyFraction: 0.03 }).relevant ||
-          (click && control && !inspectTarget(current.evidence, latest, a))) return false
-    }
-    return true
+    if (verifyTarget) await delay(40, signal)
+    return revalidateAction({
+      planned, action: a, signal, verifyTarget,
+      async capture() {
+        const frame = await image(signal, true)
+        return { frame, evidence: visualEvidence(electron.nativeImage, frame), state: { latestScreenAttached: true } }
+      },
+      review: (current) => checkReplan(fastDecider, {
+        goal: task.goal, action: a, planned, current, signal, activity: task.activity,
+      }),
+    })
   },
   recordAction(action, task) {
     executedActions.set(task.activity, { action, scene: decisionScenes.get(task.activity) })

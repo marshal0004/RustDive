@@ -132,9 +132,14 @@ function scan(image, signal, language, mode) {
   })
 }
 
-export function resolveLabel({ label, gesture }, labels) {
+export function matchingLabels(label, labels) {
   const clean = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-  const matches = labels.filter((b) => clean(b.text) === clean(label))
+  const name = clean(label)
+  return labels.filter((b) => clean(b.text) === name)
+}
+
+export function resolveLabel({ label, gesture }, labels) {
+  const matches = matchingLabels(label, labels)
   if (matches.length === 0) throw Error('未找到匹配的文字')
   if (matches.length !== 1) throw Error('找到多个相同的控件')
   const { x, y, width, height, text } = matches[0]

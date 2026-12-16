@@ -1,5 +1,5 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions } from './vision.mjs'
 import { isActionStream, readActionStream } from './action-stream.mjs'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
@@ -22,7 +22,7 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
     max_tokens: 1400,
     temperature: 0,
     ...(task.streamActions && { stream: true }),
-    system: instructions,
+    system: task.reviewing ? reviewerInstructions : instructions,
     messages: [
       {
         role: 'user',

@@ -1,6 +1,7 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions } from './vision.mjs'
 import { isActionStream, readActionStream } from './action-stream.mjs'
+import { isDeepSeekTextModel } from './text-model.mjs'
 
 export function isLoopbackUrl(value) {
   try {
@@ -26,13 +27,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
+  const shortReview = task.reviewing && isDeepSeekTextModel(provider.model)
   const body = {
     model: provider.model,
     temperature: 0,
-    max_tokens: 1400,
+    max_tokens: shortReview ? 192 : 1400,
+    ...(shortReview && { thinking: { type: 'disabled' } }),
     ...(task.streamActions && { stream: true }),
     messages: [
-      { role: 'system', content: instructions },
+      { role: 'system', content: task.reviewing ? reviewerInstructions : instructions },
       {
         role: 'user',
         content: [

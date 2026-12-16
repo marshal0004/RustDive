@@ -169,6 +169,28 @@ export function compareEvidence(
   return { changed: changedPixels >= 6, target, body, relevant: target || body || list }
 }
 
+export async function revalidateAction({ planned, action, capture, review, signal, verifyTarget }) {
+  signal.throwIfAborted()
+  if (!planned?.evidence) return false
+  const current = await capture()
+  signal.throwIfAborted()
+  if (!comparable(planned.evidence, current.evidence) ||
+      (verifyTarget && !inspectTarget(planned.evidence, current.evidence, action))) return false
+
+  const options = { bodyFraction: 0.03 }
+  if (!compareEvidence(planned.evidence, current.evidence, action, options).relevant) return true
+
+  const verdict = await review(current)
+  signal.throwIfAborted()
+  if (verdict !== 'keep') return false
+  // A vote can only authorize the frame the reviewer actually saw.
+  const latest = await capture()
+  signal.throwIfAborted()
+  return comparable(current.evidence, latest.evidence) &&
+    !compareEvidence(current.evidence, latest.evidence, action, options).relevant &&
+    (!verifyTarget || inspectTarget(current.evidence, latest.evidence, action))
+}
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
