@@ -19,7 +19,7 @@
 <a id="workflows"></a>
 <p align="center">
   <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive edits and reorders a photo presentation in Impress, then dictates a variable name and exports a two-chart report in JupyterLab"></a>
-  <br><sub>Desktop highlights · Select the preview to watch the full slide edit</sub>
+  <br><sub>Silent GIF preview · Choose a recording below to hear every voice command</sub>
 </p>
 
 | Watch at original speed | What happens | Try it |
@@ -28,7 +28,9 @@
 | [▶ JupyterLab · 67 s](docs/media/jupyter-voice.mp4?raw=true) | 7 voice commands, 21 actions. Dictate a title and variable name, run individual cells and export a 22-year report with two charts. | [Notebook](docs/examples/Study.ipynb?raw=true) · [Report](docs/examples/Report.html?raw=true) |
 | [▶ Calc · 26 s](docs/media/calc-averages.mp4?raw=true) | Use three Mandarin voice commands to enter two formulas and average 12 benchmark timings. | [Workbook](docs/examples/browser-timings.xlsx?raw=true) |
 
-Recorded on Linux X11. Every command in Impress and JupyterLab goes through local English speech recognition, with OCR for menus. Calc uses Mandarin and DeepSeek in Single mode. Speech is synthetic. A script checks and approves actions. In daily use, you review them yourself. [Reproduce the demos](docs/getting-started.md#demos) · [9-second preview](docs/media/jupyter-analysis.mp4?raw=true) · [Benchmark data](docs/benchmarks/native-browser.json)
+Recorded on Linux X11. Impress and JupyterLab use local English speech recognition for every command and OCR to find menus. Calc uses Mandarin and DeepSeek in Single mode. Speech is synthetic. A script checks and approves actions during recording. In daily use, you review them yourself.
+
+[24 timestamped voice commands](docs/examples/voice-commands.md) · [Reproduce the demos](docs/getting-started.md#demos) · [Benchmark data](docs/benchmarks/native-browser.json)
 
 <a id="first-run"></a>
 

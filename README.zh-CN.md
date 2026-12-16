@@ -19,7 +19,7 @@
 <a id="workflows"></a>
 <p align="center">
   <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/desktop-tasks.gif" width="760" alt="Open Skydive 在 Impress 中改标题、调整页序并放映摄影稿，在 JupyterLab 中口述变量名并导出双图报告"></a>
-  <br><sub>桌面实录节选 · 点击动图观看 PPT 编辑全程</sub>
+  <br><sub>动图预览无声 · 在下方选择实录，听完整语音口令</sub>
 </p>
 
 | 看原速实录 | 任务与结果 | 练习文件 |
@@ -28,7 +28,9 @@
 | [▶ JupyterLab · 67 秒](docs/media/jupyter-voice.mp4?raw=true) | 7 条口令、21 个动作。口述标题与变量名，逐格运行，导出含 22 年数据和两张图的报告。 | [Notebook](docs/examples/Study.ipynb?raw=true) · [报告](docs/examples/Report.html?raw=true) |
 | [▶ Calc · 26 秒](docs/media/calc-averages.mp4?raw=true) | 用三条中文语音指令填入两条平均值公式，汇总 12 次测试。 | [练习表格](docs/examples/browser-timings.xlsx?raw=true) |
 
-录自 Linux X11。PPT 与 JupyterLab 全程用英文合成语音操作，走本地识别与 OCR。Calc 用中文语音和 DeepSeek 单脑模式。脚本核对并批准动作，日常使用时由你确认。[复现步骤](docs/getting-started.zh-CN.md#demos) · [9 秒预览](docs/media/jupyter-analysis.mp4?raw=true) · [测试数据](docs/benchmarks/native-browser.json)
+录自 Linux X11。PPT 与 JupyterLab 全程使用英文合成语音，由本地语音识别解析口令，OCR 定位菜单。Calc 使用中文语音和 DeepSeek 单脑模式。录制时由脚本核对并批准动作，日常使用时由你确认。
+
+[按时间查看 24 条语音口令](docs/examples/voice-commands.md) · [复现步骤](docs/getting-started.zh-CN.md#demos) · [测试数据](docs/benchmarks/native-browser.json)
 
 <a id="first-run"></a>
 
