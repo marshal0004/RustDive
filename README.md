@@ -6,54 +6,69 @@
 </p>
 
 <p align="center">
-  <a href="https://huggingface.co/spaces/Valen-Team/Open-Skydive"><img src="https://img.shields.io/badge/HF_Space-Open_Skydive-FFD21E?style=flat&amp;logo=huggingface&amp;logoColor=white&amp;labelColor=1E232C" alt="Hugging Face Space: Open Skydive"></a>
-  <a href="https://valen-team.github.io/open-skydive/demo/"><img src="https://img.shields.io/badge/Online_Demo-Try_in_Browser-00866F?style=flat&amp;labelColor=1E232C" alt="Try online in browser"></a>
   <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="Latest release"></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
-  <a href="#mcp"><img src="https://img.shields.io/badge/MCP-Claude_Code%20%7C%20Codex%20%7C%20Cursor-3964FE?style=flat&amp;labelColor=1E232C" alt="MCP server for Claude Code, Codex and Cursor"></a>
   <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><strong>Control your desktop as you speak.</strong><br>Open Skydive is an open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Speech recognition runs locally in Mandarin and English. A vision model locates controls, and you approve desktop clicks.</p>
+<p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; · &nbsp; <a href="https://huggingface.co/spaces/Valen-Team/Open-Skydive"><b>HF Space</b></a> · <a href="https://valen-team.github.io/open-skydive/demo/"><b>Try online</b></a> · <a href="#comparison">Comparison</a> · <a href="#download">Download</a> · <a href="#mcp">MCP</a> · <a href="#first-run">Quick start</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#privacy">Models &amp; privacy</a> · <a href="https://valen-team.github.io/open-skydive/">Docs</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
 
+<a id="workflows"></a>
 <p align="center">
-  <a href="docs/media/voice-takeover.mp4?raw=true"><img src="docs/media/voice-takeover.gif" width="720" alt="A spoken request selects the morning slot after approval. A pointer click pauses the save when registration reaches 18."></a>
-  <br><strong>“Click morning slot.” Twelve seats, eighteen guests. Take over before the agenda is saved.</strong>
-  <br><a href="docs/media/voice-takeover.mp4?raw=true">▶ Watch with sound · 14 s</a> &nbsp;·&nbsp; Edited X11 recording · Synthetic speech · Scripted approval and takeover
+  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Add drums and bass, edit a concert poster in Excalidraw and find three seats together"></a>
+  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
+  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ Watch with sound · 35 s</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md">Full-length clips and samples</a>
+  <br><sub>Edited desktop footage · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
 </p>
 
-<a id="comparison"></a>
+## Desktop tasks by voice
 
-## Why Open Skydive
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/impress-voice.gif" width="440" alt="Edit slide titles, reorder photos and present the deck in LibreOffice Impress"></a>
+      <br><a href="docs/media/impress-voice.mp4?raw=true"><strong>▶ Edit slides · 94 s</strong></a>
+      <br><sub>17 commands · 37 actions</sub>
+      <p>In Impress, dictate four titles, reorder the photos, save the deck and present all five slides.</p>
+      <a href="docs/examples/Studio.pptx?raw=true">Original PPTX</a> · <a href="docs/examples/Chasing-light.pptx?raw=true">Edited deck</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/media/jupyter-voice.mp4?raw=true"><img src="docs/media/jupyter-voice.gif" width="440" alt="Run individual cells in JupyterLab and export two charts comparing Apple and Microsoft stock prices"></a>
+      <br><a href="docs/media/jupyter-voice.mp4?raw=true"><strong>▶ Chart prices · 67 s</strong></a>
+      <br><sub>7 commands · 21 actions</sub>
+      <p>Run cells in JupyterLab and export two charts comparing 22 years of Apple and Microsoft stock prices.</p>
+      <a href="docs/examples/Study.ipynb?raw=true">Notebook</a> · <a href="docs/examples/Report.html?raw=true">HTML report</a>
+    </td>
+  </tr>
+</table>
 
-- **One key, two modes.** Use DeepSeek Vision by default. Single plans the next action. Dual asks the same model to locate the click target independently and cancels a mismatch.
-- **Optional keyless vision.** Choose [Valen-Decision](https://github.com/Valen-Team/Valen) in settings to locate controls with its hosted API. The app only sends it images when you select it.
-- **Cross-platform & open source**: Apache 2.0 on macOS, Windows and Linux — no ChatGPT Pro wall or regional lock.
-- **MCP Server for coding agents**: Connect **Claude Code**, **Codex** or **Cursor** via `node desktop/mcp.mjs` to observe screens, locate UI elements, draw live annotations, and trigger approved desktop actions.
-- **Offline bilingual speech & local shortcuts**: Optional ~134 MB Mandarin/English Sherpa-ONNX speech pack plus local Tesseract OCR and instant on-device shortcuts.
-- **Human-in-the-loop by default**: Guide-only annotation mode, pre-click review (always enforced on high-risk actions), instant pointer takeover, and double-`Esc` exit.
+Both demos run at original speed on Linux X11. Open Skydive transcribes synthetic English speech locally and finds menus with OCR. A script handles approval during recording. In daily use, you review each action.
 
-| Capability | OpenAI Skydive | Open Skydive |
-| --- | --- | --- |
-| Open source & license | Proprietary | **Apache 2.0** |
-| Platforms | macOS only | **macOS, Windows, Linux (X11)** |
-| Access & pricing | ChatGPT Pro / Business Premium; region-gated | **No subscription required. Model providers may charge.** |
-| Zero-key visual mode | Requires Pro plan | **Built-in Valen-Decision free API (`bbox` + risk gate)** |
-| Bring your own model | OpenAI only | **DeepSeek Vision, OpenAI, Anthropic, Valen, compatible or local vision endpoints** |
-| Offline bilingual speech | Cloud streaming | **Local Mandarin & English (Sherpa-ONNX)** |
-| MCP for coding agents | No | **Yes (`open-skydive-mcp` for Claude Code, Codex, Cursor)** |
-| Guide-only & takeover | Interruption / takeover | **Click-through Guide mode + risk-gated review + pointer takeover + `Esc ×2`** |
+[All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce both demos](docs/getting-started.md#demos)
+
+<a id="first-run"></a>
+
+## First task · edit a poster
+
+1. Open the [online canvas](https://valen-team.github.io/open-skydive/demo/) or [download the offline HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive.html). No account, API key, speech pack or desktop permissions needed.
+2. Choose **♫ Moon Beat → Poster**, paste this request and press **Enter**.
+
+   ```text
+   Make the poster butter yellow, move the date to August 24, and put the sticker on the record
+   ```
+
+3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy.
+
+The canvas stays inside the page. To work in other windows, install the desktop app or run the current source.
 
 <a id="download"></a>
 
 ## Download
 
-**For Single and Dual, [run the current source](#build).** The published installers below predate the new launch screen and execution modes.
-
-**v0.4.0** includes Moon Beat, guided speech pack installation and a model connection test. Choose one installer and download its matching `.sha256` file from [Releases](https://github.com/Valen-Team/open-skydive/releases).
+**The v0.4.0 installers** open on the practice canvas. To reproduce the two voice demos or use Single and Dual modes, [run the current source](#build).
 
 | Platform | Get v0.4.0 | What to expect |
 | --- | --- | --- |
@@ -61,177 +76,21 @@
 | Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and x64 binaries checked. Installation and control have not been tested on Windows. |
 | Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
 
-[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [Verification, permissions and installation](docs/packaging.md) · [Build from source](#build)
-
-We tested setup, the practice canvas and annotations in the apps extracted from the Mac PKG and both Linux packages. Linux tests used an isolated X11 display. Mac and Windows desktop control remains experimental. Keep system protections on if a download is blocked.
-
-<a id="first-run"></a>
-
-## First steps
-
-1. On the current desktop launch screen, enter a **DeepSeek API key** and choose **Single** or **Dual**. For another vision model or a smaller capture area, open **More settings** before entering a key.
-2. Select **Download speech pack** once for local English and Mandarin recognition (about 134 MB). Typing works without it.
-3. Review the destination, then select **Allow screenshots and desktop control**. Quick start shares the main display. Focus a test page and press the microphone. Try “Scroll down, then mark Search.” Watch the first step while you finish speaking.
-
-[Single filters a task list](docs/media/linux-single-tabs.mp4?raw=true) · [Dual navigates Chrome settings](docs/media/linux-dual-settings.mp4?raw=true) · [See all 12 runs](docs/performance.md#browser-measurements). These Linux recordings use synthetic speech and automated approval of verified targets. In normal use, you approve each click.
-
-**Prefer to start offline?** Select **Open practice canvas**. The [illustrated guide](docs/getting-started.md) also covers setup in the v0.4.0 installers.
-
-[Watch one sentence change the poster · 13 s](docs/moon-beat/one-sentence.mp4?raw=true) · [DeepSeek in an external editor · 8.7 s](docs/moon-beat/vision-date.mp4?raw=true) · [Download the editable poster](docs/moon-beat/one-sentence.excalidraw)
-
-- **Make the show poster (zero download).** Open the **[online interactive canvas](https://valen-team.github.io/open-skydive/demo/)** directly in your browser (or open the app / downloaded [single-file canvas](docs/open-skydive.html)) and select **♫ Moon Beat → Poster**. Enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`. Check **08.24**, then click **Export**. Try Music and Seats too — no account, key or desktop permissions required.
-- **Point something out.** In the desktop app, choose **Annotate desktop**, select part of your primary display and confirm **Guide only**. Try `mark 500,500 Center` to circle the middle of the selection.
-- **Control a browser.** Open the [illustrated field guide from the recording](docs/field-guide.html) in your browser. Choose **Control desktop** with **Local commands** and turn off **Guide only**. Try `find then type "Sunset Ridge"`. Review the shortcut and text separately. The clip’s final `circle "17:40"` also needs **Find labels with local OCR** and Tesseract.
-
-**Take over** by moving the pointer during execution or clicking outside the bar during review. Press **Esc twice within one second** to exit desktop control. Stopping cannot undo input already delivered.
-
-<a id="workflows"></a>
-
-## More desktop recordings
-
-<p align="center">
-  <a href="docs/media/chromium-search.mp4"><img src="assets/chromium-search.gif" width="920" alt="Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time"></a>
-  <br><strong>Find “Sunset Ridge” in Chromium and circle the 17:40 meeting time</strong>
-  <br><a href="docs/media/chromium-search.mp4">▶ Watch at 1× · 10 s</a> &nbsp;·&nbsp; Local commands · Two approvals · No model calls
-</p>
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><img src="docs/media/quotes-en.gif" width="440" alt="Compare quotes across windows"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-en.mp4"><strong>▶ Compare quotes across windows · 25 s</strong></a><br>Check four suppliers against a two-day deadline and a $400 limit. The draft shows eight Cedar kits at $45 each plus $27 delivery.</td>
-    <td width="50%" valign="top"><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><img src="docs/media/workshop-en.gif" width="440" alt="Change a booking before saving"></a><br><a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-en.mp4"><strong>▶ Change a booking before saving · 26 s</strong></a><br>A voice selects the morning workshop. Six more people join, so the operator interrupts the save and switches to the 30-seat evening session.</td>
-  </tr>
-</table>
-
-These three recordings use sample data and scripted approvals on an isolated Linux X11 desktop. The first runs Chromium in a separate process on a local page and checks the native Find result and annotation position. The quote task uses OCR and DeepSeek. The booking uses synthetic speech. Both previews in the table play at 2×. Click either for the full clip.
-
-[Browser recorder](tools/demo-native.mjs) · [Full quote desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) · [Full booking desktop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) · [Verification](docs/testing.md)
-
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Switch on Rave by voice, edit a poster in Excalidraw and select three seats together"></a>
-  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true">▶ Watch with sound · 35 s</a> &nbsp;·&nbsp; Synthetic Mandarin speech · Edited desktop recordings
-</p>
-
-<p align="center">
-  <strong>Full speed</strong> &nbsp; <a href="docs/moon-beat/music.mp4?raw=true">Voice controls</a> · <a href="docs/moon-beat/editor.mp4?raw=true">Poster edit</a> · <a href="docs/moon-beat/seats.mp4?raw=true">Seat change</a>
-  <br><a href="docs/moon-beat/README.md">Try the samples and see how we recorded them</a>
-</p>
+[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [Installation, signatures and test coverage](docs/packaging.md) · [Other releases](https://github.com/Valen-Team/open-skydive/releases)
 
 <a id="local"></a>
 
-## How the app acts while you speak
+### After installation, control your browser without a key
 
-The microphone sends **10 ms audio packets to a local recognizer**. As words stabilize, the app can send the relevant transcript fragment and screenshot to the selected vision model. It never sends microphone audio. DeepSeek Vision (`deepseek-flash`) disables thinking and favors a short next action. A 10 ms packet is a buffering interval. Recognition, inference and approval each take additional time.
-
-| Mode | What happens before a click | Cost |
-| --- | --- | --- |
-| **Single** (default) | The chosen vision model locates the target. | No separate pre-click verification request. |
-| **Dual** | The same model independently locates the target on the current image without seeing the proposed point. A mismatch or timeout cancels the click. | One key, an extra request per model-driven click. |
-
-**Try “Click Sunset, then click Favorite”** in the practice canvas with a vision model selected. **Fast**, **Plan as you speak** and **Run each step as you speak** are on by default for native vision. An explicit “then”, “然后” or “接着” and a stable next instruction let the first step run during speech. The last step waits for the final transcript. Ambiguous or unsupported instructions may also wait. To correct the last step, repeat the verb, for example “actually click Forest.” Completed input stays applied.
-
-**Every desktop click in continuous or Dual mode needs your approval.** Dual checks model-generated clicks while you review them. Local shortcuts skip model verification. A blue ring is a preview. Verify the target before approving and check important outcomes yourself. **Locate screen controls in advance** is a separate DeepSeek opt-in. Opening the mic then sends a screenshot even before speech. Positions are cached for up to 30 seconds and checked against a fresh image. Corrections and advance lookup can incur extra charges.
-
-[How planning works](docs/performance.md#duplex-controls) · [Replay a three-step command on Linux](docs/testing.md#continuous-voice-on-a-private-x11-desktop) · [Earlier measurements](docs/performance.md#desktop-measurements)
-
-### Earlier component measurements
-
-| Scenario | Change | Measurement |
-| --- | --- | --- |
-| Local speech | The current source sends 10 ms audio frames and uses 400 ms of trailing silence in Fast | [Five earlier Mandarin replays](docs/benchmarks/speech04.json) used 20 ms frames. Transcripts matched Normal and three finalized 160 ms earlier. |
-| Image uploads | Fast desktop planning without local OCR uses a smaller JPEG | Three test images used 34% fewer bytes in total. Model latency was not measured. |
-| Fast clicks | Shorter X11 single-click timing with pointer checks intact | Median approval to click **59.1 → 25.9 ms**, 12/12 correct in both runs |
-| Unchanged screens | Capture again and reuse OCR only on an exact image match | Same fixture, 278.7 ms for fresh OCR and 0.09 ms for reuse, excluding capture |
-| Common requests | `could you scroll down please?`, `find on page`, `next tab` | Local desktop shortcuts skip the model request. Keys still require approval. |
-
-The click, OCR and speech checks ran on isolated Linux X11 desktops. The click measurement excludes speech, model time and human decisions. [Data and reproduction steps](docs/performance.md)
-
-<details>
-<summary><b>Local shortcuts, speech and pointer speed</b></summary>
-
-**Local shortcuts** is enabled by default for desktop control. Exact single commands such as `scroll down`, `new tab` and `mark 500,500` run locally without a model request. In Vision mode, `find then type "Sunset Ridge"` can also run locally. Review the shortcut and the text separately. With local OCR enabled, explicit quoted labels such as `circle "Save note"` can also run locally. Review rules and **Guide only** still apply.
-
-Try placing the pointer over a scrollable page inside the selection. Submit `scroll down` with Enter, then send `a little more` as the next command within **15 seconds**. It scrolls a shorter distance in the same direction. Turn off **Settings → Local shortcuts** to disable this matching and follow-up. With a model enabled, unmatched requests may be sent to the provider. Choose **Local commands** to keep tasks offline.
-
-**Voice is optional.** Return to **Practice canvas** in the desktop app and select **Settings → Download speech pack**. The installer downloads and verifies the [English and Mandarin speech model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) (about 134 MB). It needs `curl` and `tar` with bzip2 support. Press the microphone to listen. In this source build, **Stop action** or Esc cancels the task and closes the microphone. Click the waveform to mute without issuing a new instruction.
-
-**Try changing your mind mid-command.** Enable local OCR in desktop mode and say “Click Save note” with that button visible. A blue ring can appear while you speak if the partial transcript matches exactly one label. Changing the target clears the ring. The preview cannot click. Check the final approval separately. [How it works and how to test it](docs/performance.md#duplex-controls)
-
-Muting local speech discards the current audio stream. The recognizer stays in memory for up to 45 seconds to speed up the next start.
-
-**Speed** (or **Pointer speed** in local mode) also affects local speech. Continuous execution requires Fast and an empty custom instructions field. **Fast** uses a 400 ms trailing silence threshold. **Normal** and **Slow** use 550 ms. If a pause splits a sentence, switch back to **Normal**. These thresholds describe how the app detects the end of speech. Actual response time also depends on decoding, the chosen model and actions. [Performance checks and limits](docs/performance.md)
-
-</details>
-
-<details>
-<summary><b>Try a desktop action with approval</b></summary>
-
-1. **Mark a real window.** Open a test document. Choose **Control desktop → Select area** and drag around part of your primary display. Keep **Local commands**, turn on **Guide only** and enable desktop control. Try `mark 500,500`. Each axis runs from 0 to 1000 within your selection.
-2. **Find a label.** To try `circle "Save note"`, make that label visible and enable **Find labels with local OCR**. This needs Tesseract on your PATH with English language data. For Chinese, also install Simplified Chinese data and set `SKYDIVE_OCR_LANG=eng+chi_sim` before launch.
-3. **Approve an action.** Turn off **Guide only** and try `click "Save note"` in your test document. Verify the highlighted target before pressing **Approve**. Local commands can also run a sequence such as `click "Enter title" then type "Practical Color Theory"`.
-
-**Check keyboard focus.** The selection limits desktop images, OCR and pointer targets. Keyboard input still goes to the focused window, which can be outside the selection. Without a selection, capture covers the primary display. On macOS, grant Accessibility for input, Screen Recording for capture and microphone access for speech only when needed.
-
-Typing, keyboard shortcuts, drags, double-clicks, right-clicks and OCR clicks always require desktop approval. Leave **Skip review for ordinary clicks** off to review ordinary clicks too. For OCR clicks the app checks for a unique match again after moving the pointer. A missing, duplicated or displaced label can cancel the click. These checks can still miss a screen change.
-
-For model-driven tasks, the app stops repeated nearby clicks and duplicate typing. It checks a fresh observation before accepting a completion after input. A changing clock or animation can also change the image, so verify important outcomes yourself.
-
-After a pause, type a correction or choose **Resume**. Issue a fresh command after an interrupted click.
-
-</details>
-
-<a id="mcp"></a>
-
-## Use from Claude Code, Codex and Cursor (MCP)
-
-Open Skydive includes a zero-dependency stdio [MCP server](docs/mcp.md) (`desktop/mcp.mjs`, on `main` / run from source) so coding agents can see the screen, locate any icon or control via keyless Valen-Decision `bbox`, ask typed screen questions, draw live annotations, and dispatch approved desktop actions:
-
-```sh
-# Claude Code
-claude mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
-```
-
-| Tool | What it does |
-| --- | --- |
-| `skydive_observe` | Capture the screen (or read a local image) + optional local Tesseract OCR labels |
-| `skydive_locate` | Locate any UI icon/control via Valen-Decision `bbox` (free API, no key required) + optional live circle |
-| `skydive_decide` | Ask 1–8 typed questions (`predicate`, `choice`, `score`, `bbox`) about the screen in one forward pass |
-| `skydive_annotate` | Draw click-through `mark`, `arrow`, `draw`, or `clear` overlays without clicking |
-| `skydive_act` | Validate or execute desktop actions / local commands (`dry-run` by default; `live: true` routes through the desktop approval gate) |
-| `skydive_stop` | Immediately stop active desktop tasks and clear overlays |
-
-See [docs/mcp.md](docs/mcp.md) for Codex, Cursor and live loopback bridge (`SKYDIVE_MCP_PORT` / `SKYDIVE_MCP_TOKEN`) setup.
-
-<a id="privacy"></a>
-
-## Connect a model and control what it receives
-
-1. For DeepSeek Vision, use the key field on the launch screen. In **More settings → Model connection**, you can configure another image-capable model, including an OpenAI-compatible endpoint. Confirm the destination before entering a key.
-2. Select **Test connection** to send a short text request. This may incur charges. The check sends no audio or images and saves no key. Try a marking task on the canvas to verify image understanding.
-3. By default, the connection lasts until you quit. For future launches, select **Remember with system encryption** if your system supports it. Choose **Use connection**. On Mac, select **Unlock saved connection** on subsequent launches. Saving or unlocking can prompt for access to the app’s own Keychain item. To work without Keychain, leave the box unchecked. Applying a session-only connection removes a previously saved connection.
-4. Select the model under **Mode**. Read the destination and data notice before enabling it. A failed text request never switches to a screenshot model automatically.
-
-| Mode | Data sent to the provider |
-| --- | --- |
-| Local commands | None. Optional OCR and local speech run on your computer. |
-| DeepSeek Vision (`deepseek-flash`) | Screenshots, instructions, relevant transcript fragments and recent actions. Dual also sends the current screenshot for an independent click check. |
-| Other native vision providers | Similar image and text context goes to the configured Responses, Anthropic or Chat Completions endpoint. Choose a model with image support. |
-| Valen-Decision (manual selection) | Screenshots and the current instruction go to `https://api.valen-team.workers.dev` or your `VALEN_API_URL` for target location and risk assessment. |
-| DeepSeek Flash text profile (`deepseek-v4.1-flash`) | Instructions, recent history and OCR text with positions, or the practice controls and text. Desktop use requires Tesseract. |
-
-With the DeepSeek Flash text planner, including IDs with a four-digit suffix such as `deepseek-v4.1-flash-1017`, enable **Check task completion with a decision model** in Controls. Once an action changes the visible state, the app can check explicit favorite and reset requests locally on the practice canvas. Other requests send the goal and current OCR text or canvas state to the verifier while the planner prepares the next step. A slow or inconclusive check leaves the planner in charge. The option is off by default. It uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY` in the [launch environment](.env.example). Run `npm run test:dual-brain` for the [reproducible canvas demo](docs/testing.md).
-
-While a DeepSeek Flash text task is active or paused in the same window, type **Revise: use the evening slot and leave the draft unsaved.** You can also say **Revise the current task** followed by the change. The planner and optional verifier receive the original request and the ordered revisions. Approvals for the previous request expire, and the planner observes the current screen again. A plain new instruction starts a new task.
-
-With **Locate screen controls in advance**, DeepSeek Vision can receive a screenshot before any speech. Without a selection it covers the entire primary display. OCR text can also contain sensitive information. Use a trusted provider and test data. Providers may retain or bill requests. On X11, typing temporarily uses the clipboard and restores plain text when possible.
-
-Expand the task summary for elapsed time, action counts and provider-reported token usage where available. The [in-memory report](src/activity.mjs) is separate from recent conversation history. **Forget history** clears that history. **Clear connection** removes the app's saved connection and restores the launch configuration, which may include environment credentials.
+1. Download the [field guide](docs/field-guide.html?raw=true) and open it in a browser. On the desktop canvas choose **Control desktop → Select area** and drag around the page.
+2. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
+3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar, press Enter and approve each step. Look for the departure time **17:40**.
 
 <a id="build"></a>
 
-## Run from source and build
+## Run the version in the videos
 
-Use a graphical desktop, Node.js 22.12+ and npm. Keep optional platform dependencies enabled.
+Use a graphical desktop, Node.js 22.12+ and npm. Desktop control on macOS and Windows is experimental.
 
 ```sh
 git clone https://github.com/Valen-Team/open-skydive.git
@@ -241,42 +100,28 @@ npx install-electron
 npm start
 ```
 
-Use `npm run demo` for the browser canvas or `npm run build:demo` for the standalone HTML. `npm run voice:install` installs local speech. For launch-time configuration, see [`.env.example`](.env.example). Keep credentials out of version control and distributable files.
+**To reproduce the Impress and JupyterLab demos**, open the practice canvas and choose **Control desktop → Local commands**. Enable **Find labels with local OCR**. Use the speech pack, English menus and Tesseract with English data. No API key is needed. [Follow the steps](docs/getting-started.md#demos)
 
-Run `npm test` for unit tests and `npm run test:desktop` on a graphical desktop. For browser tests, run `npx playwright-core install chromium` before `npm run test:ui`. Use a **private Xvfb display** for `npm run test:x11` and `npm run benchmark:x11` because they issue real input. [Testing details](docs/testing.md) · [Speech and desktop benchmarks](docs/performance.md)
+**To use a vision model**
 
-<details>
-<summary><b>Build an installer</b></summary>
+1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
+2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **More settings** first, then select an area.
+3. **Give a command.** Type directly, or download the 134 MB speech pack and click the microphone. Focus the target window. Try `Circle the search box` first.
 
-The [installer builder](tools/build-installers.mjs) takes a target and an official Electron ZIP matching [package.json](package.json). Run the appropriate command from the checkout with the ZIP in the current directory. It checks the pinned checksum and writes installers and SHA-256 files to `out/`.
+**Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. On the current build, press **Esc** once to interrupt or twice within a second to exit desktop control.
 
-| Build host | Command |
-| --- | --- |
-| macOS with `codesign`, `pkgbuild` and `hdiutil` | `npm run package:installer -- darwin-arm64 electron-v45.7.0-darwin-arm64.zip` |
-| Linux with `unzip` and NSIS (`makensis`) | `npm run package:installer -- win32-x64 electron-v45.7.0-win32-x64.zip` |
-| Linux x64 with `unzip` and `dpkg-deb` | `npm run package:installer -- linux-x64 electron-v45.7.0-linux-x64.zip` |
-| Linux x64 portable archive | `npm run package:linux` |
+<a id="privacy"></a>
 
-Cross-builds need the target's Koffi and Sherpa ONNX packages at the versions in the lockfile. Set `SKYDIVE_NATIVE_MODULES` to the directory containing those packages. Add `--check` after the ZIP to validate installer inputs without building. [Packaging details](docs/packaging.md)
+**Data and costs.** Vision providers receive screenshots, instructions, transcript fragments and recent actions. API usage may incur charges. With early location enabled, opening the mic sends DeepSeek a screenshot of your primary display. [Setup and troubleshooting](docs/getting-started.md) · [Environment variables](.env.example)
 
-The [session controller](src/session.mjs) rejects stale approvals and limits model tasks to 12 planning rounds and 36 actions. The [action protocol](src/actions.mjs) validates model output. Linux X11 has been tested on an isolated display. Treat macOS and Windows desktop control as experimental until verified on real systems.
+<a id="mcp"></a>
 
-</details>
+## Development and integrations
 
-[Earlier demos](https://github.com/Valen-Team/open-skydive/releases/tag/v0.2.0) · [Original benchmark](docs/benchmark.md)
+- [Connect Claude Code, Codex or Cursor over MCP](docs/mcp.md) · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source)
+- [Documentation](https://valen-team.github.io/open-skydive/) · [Hugging Face](https://huggingface.co/spaces/Valen-Team/Open-Skydive) · [Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller)
 
-## More from Valen Team
-
-Open Skydive is one of the open-source projects of [Valen Team](https://github.com/Valen-Team), which works on fast decision models, recursive self-improvement (RSI) and agents.
-
-- [Valen-Decision](https://github.com/Valen-Team/Valen) ([arXiv:2612.19976](https://arxiv.org/abs/2612.19976) · [HF Paper](https://huggingface.co/papers/2612.19976) · [Docs](https://valen-team.github.io/docs/)): multimodal System One decision models (0.8B to 27B) that return structured probabilities and bounding boxes in one forward pass.
-- [Roller](https://github.com/Valen-Team/Roller) ([arXiv:2611.40591](https://arxiv.org/abs/2611.40591) · [HF Paper](https://huggingface.co/papers/2611.40591) · [Docs](https://valen-team.github.io/roller/)): reproducible agent trajectory collection, benchmark grading and SFT export across models and Harnesses.
-
-Open Skydive is an independent implementation inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI. We used [REA](https://github.com/morluto/rea) to inspect public artifacts. [Evidence and limits](docs/observations.md)
-
-## License
-
-Open Skydive is licensed under the [Apache License 2.0](LICENSE). Bundled dependencies retain their own licenses.
+Open Skydive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) by [Valen Team](https://github.com/Valen-Team). It has no affiliation with OpenAI. [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE)
 
 ## Community
 

@@ -1,71 +1,84 @@
 # Your first session with Open Skydive
 
-[简体中文](getting-started.zh-CN.md) · [Project home](../README.md)
+[简体中文](getting-started.zh-CN.md) · [Download the app](../README.md#download) · [Run from source](../README.md#build)
 
-The [published v0.4.0 installers](packaging.md) open on the practice canvas shown below. To use the new launch screen and execution modes, [run the current source](../README.md#build).
+## 1. Edit a poster offline
 
-### Quick start in the current desktop build
+**No account, key, speech pack or desktop permissions needed.** v0.4.0 opens on the practice canvas. On `main`, choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
 
-1. For the entire main display, enter your **DeepSeek API key** on the launch screen. For a smaller capture area, choose **More settings** first, configure the connection there, then use **Select area**. **Single** uses the planner directly. **Dual** also sends selected screenshots and transcripts to Valen to check speech intent, click targets, risk, and visible results. Check each desktop click before approving. A target disagreement blocks the click.
-2. For voice control, select **Download speech pack** once. Audio stays on your computer. You can type without a speech pack.
-3. Open a test page with a visible Search control. Verify the provider and select **Allow screenshots and desktop control** to share your main display. If you chose a smaller region, confirm the selected area in Settings. Focus the test page, press the microphone and say “Scroll down, then mark Search.” A clear first step can run as you finish the request. Check each desktop click before approving. Press **Esc twice within one second** to exit.
+Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
-**Locate screen controls in advance** is optional. With this enabled, DeepSeek receives a screenshot when the mic opens, even before speech starts.
+```text
+Make the poster butter yellow, move the date to August 24, and put the sticker on the record
+```
 
-During an active Dual task, use “Revise: keep the title but use the evening slot” to make the correction explicit. A recognized revision expires pending approvals and starts from the current screen. For the same-planner click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
+Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return. This exercise uses local rules. [Watch the recording](moon-beat/one-sentence.mp4?raw=true)
 
-For an offline exercise, choose **Open practice canvas**. No account, key or desktop permission is required. The standalone HTML supports page exercises only. The following screenshots show the earlier v0.4.0 interface.
+## 2. Find a departure time without an API key
 
-![Practice canvas with Moon Beat at the upper right and Set up speech at the bottom](media/start-en.jpg)
+1. Download the [sample field guide](field-guide.html?raw=true). Open it in a browser on your primary display.
+2. In the desktop app, choose **Control desktop → Select area** and drag around the page. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
+3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar. Press Enter.
+4. Check the target window. **Approve** the Find shortcut and text separately. Look for “Sunset Ridge” highlighted beside **17:40**.
 
-## 1. Put on a show
+**The selection limits screenshots and pointer targets. Keystrokes go to the focused window.** Choose **Cancel** for a wrong target. Move the mouse to pause, then click **Resume**. Press **Esc twice within one second** to exit. On `main`, one **Esc** stops the task and mutes the mic. Completed actions stay in effect.
 
-From **Practice canvas**, open **♫ Moon Beat**. Choose a scene and click an example or type a command and press Enter. These exercises use local rules and affect only the practice scene.
+## 3. Let a model see your screen
 
-| Scene | Try this | Check the result |
-| --- | --- | --- |
-| Music | Enter `Add drums`, `Bring in the bass`, then `Turn on rave mode` | Each switch lights up. Click **Play** if you hear nothing. |
-| Poster | `Make the poster butter yellow, move the date to August 24, and put the ALL NIGHT sticker on the record` | Look for **08.24**. Click **Export** to save an editable `.excalidraw` file for Excalidraw. |
-| Seats | Enter `Two seats near the front`, then `Three seats in row C` | A4 and A5 change to C4, C5 and C6. No purchase takes place. |
+**v0.4.0** — From the canvas, choose **Connect model**, select a provider, enter your key and choose **Test connection → Use connection**. Try **Practice canvas → Allow canvas screenshots**, enter `Circle Favorite` and check the circle.
 
-[Watch the 13-second recording](moon-beat/one-sentence.mp4?raw=true) · [Download the editable poster](moon-beat/one-sentence.excalidraw)
+**[Current source build](../README.md#build)** — Click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
 
-![Butter yellow poster showing 08.24 and the ALL NIGHT sticker on the record](media/poster-en.jpg)
+**Dual** also sends workspace screenshots and speech transcripts to Valen 4B by default. It checks intent, targets, risk and visible results. A disagreement blocks the click. Desktop clicks still require your approval. Extra requests can add latency and cost.
 
-**Reset** affects the current scene. Click **×** to return. If Moon Beat is missing, open **Settings**, select **Practice canvas** and **Local commands**, turn off **Guide only**, then click **Apply**.
+During a task, say “Revise: keep the title but use the evening slot.” A recognized revision invalidates pending approvals and starts a new plan from the current screen. To use the original planner for the second click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
 
-## 2. Add speech if you want it
+**Choose what to share**
 
-From the canvas footer, select **Set up speech → Download speech pack**. The app downloads and verifies about 134 MB from GitHub for English and Mandarin. When **Offline speech · Ready** appears, close Settings, return to Music, click the microphone, allow access and say “Bring in the bass.” Click the microphone again to stop listening.
+- **Selected area** — Start with **More settings → Model connection**. Choose a provider, enter your key and click **Test connection → Use connection**. Choose **Select area**, check the selection and click **Allow screenshots & control**.
+- **Entire primary display** — Enter your **DeepSeek API key** on the launch screen. Verify the provider and click **Allow screenshots and desktop control**.
 
-![Download speech pack in Control settings](media/voice-en.jpg)
+With the field guide visible, try `Circle the start time`. Review each proposed click before approving.
 
-Skip this step for typing. If the pack is installed, **Settings** shows its status. If the download fails, check access to GitHub, `curl` and `tar` with bzip2 support, then select **Retry download**. [Offline installation](packaging.md#optional-speech-pack)
+<img src="media/launch-en.png" width="560" alt="Current launch screen with Single, Dual, speech download and practice canvas">
 
-## 3. Find something in another window
+**Privacy** — The connection test sends a fixed text. Vision tasks share screenshots, commands, partial transcripts and recent actions with your provider. Enabling early location sends DeepSeek a screenshot when the mic opens. API fees may apply. Keys last until you quit by default. Applying a new connection replaces any saved one.
 
-1. Download the [sample field guide](field-guide.html) and open it in a browser on your primary display. In the app, choose **Annotate desktop → Select area**, drag around the page, leave **Guide only** enabled and click **Enable annotations**. Enter `mark 500,500 Center`. The circle should appear in the middle of the selection. Each axis runs from 0 to 1000.
-2. Press **Esc twice within one second** to return. Choose **Control desktop**, select the page area again, choose **Local commands**, turn off **Guide only**, keep click review enabled and select **Enable desktop**.
-3. Click the browser page, then enter `find then type "Sunset Ridge"` in the floating bar. Check the target window and click **Approve** separately for the shortcut and the text. Look for the highlighted name and the **17:40** start time.
+<details>
+<summary>Optional goal checks for DeepSeek Flash text mode</summary>
 
-A selection limits screenshots and pointer targets. Typing still goes to the focused window. Move the mouse to pause during execution, check the screen and click **Resume**. Click **Cancel** to reject a proposed action. **Stop action** and Esc cancel the task and close the microphone in the current source build. Input already delivered cannot be undone. The waveform also lets you mute at any time. Click **Exit** or double-press Esc to leave desktop control.
+When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the original window, start a correction with `Revise:` while a task is active or paused.
 
-## 4. Let a model see the screen
+</details>
 
-From the practice canvas, choose **Connect model** or **Settings → Model connection**. Enter the key for your chosen image provider. On the new launch screen use **More settings**. Native vision sends screenshots, instructions, transcript fragments and recent actions to the selected endpoint. The microphone stream stays local.
+## 4. Optional English and Mandarin speech
 
-Select **Test connection**. This sends a fixed short text request, saves no key and sends no images or audio. The provider may charge. Select **Use connection**, choose **Practice canvas**, review the disclosure and click **Allow canvas screenshots**. Enter `Circle Favorite` and verify the marked location. For another window, choose **Control desktop → Select area** and check the selected region before sharing.
+Choose **Set up speech → Download speech pack** on the canvas or **Download · 134 MB** on the new launch screen. Click the mic, allow access and speak. Click the waveform to stop. Audio stays local. On `main`, scrolling can start as you finish saying “Scroll down, then circle the start time.”
 
-![Test connection and Use connection buttons in Model connection](media/connection-en.jpg)
+<a id="demos"></a>
 
-The test checks that the service responds. Use the circle task to check its interpretation of the image. Repeated clicks or an unchanged image after an action can stop a task. An animation can also change an image, so check important results yourself.
+## 5. Repeat the voice demos
 
-**Missing small text?** Select a smaller area around it. In [this recording](moon-beat/vision-date.mp4?raw=true), DeepSeek changed 06.14 to 08.24 in Excalidraw after two full-screen trials aimed above the date. Use a copy and check each proposal.
+[View the timestamped commands and action counts](examples/voice-commands.md). For the first two recordings, use the [current source](../README.md#build), English menus and Tesseract with English data. Select the app as in section 2. Under **Speech and action options**, enable **Find labels with local OCR** and turn off **Guide only**. Drag the bar to the bottom right and start the microphone. Check each target before approval and let each command finish.
 
-Keys last until you quit unless you select **Remember with system encryption** on a supported device. On Mac, select **Unlock saved connection** on the next launch. Keychain may request access. **Applying a new connection replaces the saved one even if the new one is temporary.** Use **Clear connection** to remove the app’s saved record.
+**[Edit a PPTX](media/impress-voice.mp4?raw=true)**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
+
+1. Say `Press tab, then press enter, then select all`. With the title selected, say `Type chasing light, then page down`.
+2. Use **Slide → Move → Slide Down** to put the hiker after the lake. Check the highlighted item as menu order varies by version.
+3. Edit the remaining titles, save and start the slide show from the beginning. Say `Page down` to advance. Compare with the [saved presentation](examples/Chasing-light.pptx?raw=true).
+
+**[Export a JupyterLab report](media/jupyter-voice.mp4?raw=true)**　Download [Study.ipynb](examples/Study.ipynb?raw=true) into an empty directory. Use pandas and Matplotlib. The recording uses `Stocks.csv` from Matplotlib 3.10.1.
+
+1. The download includes the helpers in the first code cell. Expand and review it, then run it if you trust the code. Click the left margin of cell `# 01`.
+2. Say `Press up then press enter then select all`, followed by `Type market review, then click run, then press down, then press enter`.
+3. Say `Click Run, then click Run Selected Cell` to load the data. In the empty cell, say `Press enter, then type prices, then click run, then press down, then press enter`. Check that the variable is lowercase `prices`.
+4. Run the remaining cells one at a time. Look for two charts and **Saved**. Open `Report.html` and compare it with the [recorded export](examples/Report.html?raw=true).
+
+**[Calculate averages in LibreOffice Calc](media/calc-averages.mp4?raw=true)**　Choose DeepSeek in Single mode. Open the [workbook](examples/browser-timings.xlsx?raw=true) and select **B12**. The recording uses three Mandarin requests. In English, try `Calculate the average time for Single in the selected cell`, `Press Right once and finish the task`, then `Calculate the average time for Dual in the selected cell`. Check that **C12** is selected before the last request. Look for `=AVERAGE(B6:B11)` and `=AVERAGE(C6:C11)`. For [these 12 trials](benchmarks/native-browser.json), the averages are **5665.33** and **5650.67** ms.
 
 ## Troubleshooting
 
-- **Desktop control fails.** On Mac, grant Accessibility in Privacy & Security and Screen Recording for capture. On Windows, start with a non-elevated test window. Linux requires X11, libX11 and libXtst. Use the canvas on Wayland.
-- **Connection fails.** Check network access, credentials, quota and model permissions. Verify any custom base URL before testing. The service at that address receives your key.
-- **Label missing.** Local OCR needs Tesseract and one unique text match. For English and Simplified Chinese, install both language packs and set `SKYDIVE_OCR_LANG=eng+chi_sim` before launch. Browser Find works without OCR.
+- **Window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs X11, libX11 and libXtst. Use the canvas on Wayland.
+- **Connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.
+- **Wrong target.** Narrow the selection while keeping nearby labels visible.
+- **Speech download fails.** Check GitHub access or [install offline](packaging.md#optional-speech-pack).
