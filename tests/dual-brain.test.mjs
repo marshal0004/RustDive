@@ -2,11 +2,95 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { SpeechTurns } from '../desktop/duplex.mjs'
-import { createDecider, decisionQuestion, decisionReviewer, routeSpeech, verdict } from '../desktop/dual-brain.mjs'
+import { createDecider, decisionQuestion, decisionReviewer, planAfterStepCheck, routeSpeech, verdict } from '../desktop/dual-brain.mjs'
 import { Session, defaults } from '../src/session.mjs'
 
 const { signal } = new AbortController()
 const click = { name: 'click', x: 250, y: 400, expectedEffect: 'The draft opens.' }
+const effect = click.expectedEffect
+
+for (const next of [click, { name: 'scroll', dy: 400 }]) {
+  test('an independently grounded ' + next.name + ' can proceed while the previous effect is pending', async () => {
+    let check
+    const pending = Promise.withResolvers()
+    const actions = await planAfterStepCheck({
+      task: {}, effect, signal,
+      verify: (verification) => {
+        check = verification
+        return pending.promise
+      },
+      plan: async () => [next],
+    })
+    assert.deepEqual(actions, [next])
+    assert.equal(check.aborted, true)
+    pending.resolve('not_applied')
+  })
+}
+
+for (const actions of [
+  [{ name: 'done', text: 'Saved.' }],
+  [{ ...click, review: 'Needs confirmation' }],
+  [{ name: 'key', key: 'primary+s' }],
+  [{ name: 'type', text: 'Draft' }],
+  [click, { name: 'type', text: 'Draft' }],
+]) {
+  test('a proposed ' + actions.map(({ name }) => name).join(' and ') + ' waits for step verification', async () => {
+    let planned = false, released = false
+    const check = Promise.withResolvers()
+    const pending = planAfterStepCheck({
+      task: {}, effect, signal,
+      verify: () => check.promise,
+      plan: async () => {
+        planned = true
+        return actions
+      },
+    })
+    pending.then(() => { released = true })
+    await flush()
+    assert.equal(planned, true)
+    assert.equal(released, false)
+    check.resolve('applied')
+    assert.deepEqual(await pending, actions)
+  })
+}
+
+test('a previous effect known to have failed causes one replan with the observed feedback', async () => {
+  const tasks = []
+  const task = { goal: 'Edit the draft' }
+  const corrected = { ...click, x: 630 }
+  const result = await planAfterStepCheck({
+    task, effect, signal,
+    verify: async () => 'not_applied',
+    plan: async (input) => {
+      tasks.push(input)
+      return [input.stepFeedback ? corrected : click]
+    },
+  })
+  assert.deepEqual(tasks, [task, { ...task, stepFeedback: { result: 'not_applied', expectedEffect: effect } }])
+  assert.deepEqual(result, [corrected])
+})
+
+test('an interrupted dependent plan ignores a late verification result', async () => {
+  const controller = new AbortController()
+  const check = Promise.withResolvers()
+  let verification
+  const pending = planAfterStepCheck({
+    task: {}, effect, signal: controller.signal,
+    verify: (current) => {
+      verification = current
+      return check.promise
+    },
+    plan: async (task) => {
+      assert.equal(task.stepFeedback, undefined)
+      return [{ name: 'type', text: 'Draft' }]
+    },
+  })
+  await flush()
+  controller.abort(Error('revision'))
+  assert.equal(verification.aborted, true)
+  check.resolve('not_applied')
+  await assert.rejects(pending, /revision/)
+})
 
 function answer(name, choice, probability = 0.99) {
   return { name, type: 'choice', choice, probabilities: [{ value: choice, probability }] }
@@ -37,6 +121,21 @@ test('two matching current candidate labels require a grounded choice', async ()
   await agree(click, signal)
   const mismatch = decisionReviewer(async () => [answer('target', 'ocr-1')], task, 'frame', {}, fallback, labels)
   await assert.rejects(mismatch(click, signal), /不一致/)
+})
+
+test('trusted canvas controls only need a choice and include progress context', async () => {
+  const task = { goal: 'Switch the palette to Forest then star it', history: [click] }
+  const star = { name: 'click', x: 800, y: 900 }
+  const controls = { star, selected: 'forest', favorite: false }
+  const review = decisionReviewer(async ({ input, image, questions }) => {
+    assert.deepEqual(questions.map(({ name }) => name), ['target'])
+    assert.equal(image, undefined)
+    assert.equal(input.current.selected, 'forest')
+    assert.equal(input.current.favorite, false)
+    assert.equal(input.completed_actions[0].type, 'click')
+    return [answer('target', 'star')]
+  }, task, 'frame', controls, () => assert.fail('The anchored control already corroborates the proposal'))
+  await review(star, signal)
 })
 
 test('late recognition from a superseded utterance cannot submit a stale command', async () => {

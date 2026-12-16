@@ -22,6 +22,7 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'action-stream.mjs',
     'anthropic.mjs',
     'bridge.mjs',
     'capture.mjs',

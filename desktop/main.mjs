@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { delay, ocrTarget } from '../src/actions.mjs'
-import { checkReplan, checkRisk, checkStep, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
+import { checkReplan, checkRisk, checkStep, createDecider, decideSpeech, decisionReviewer, expectedEffect, planAfterStepCheck, routeSpeech } from './dual-brain.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
 import { SpeechTurns } from './duplex.mjs'
 import { IncrementalPlan, speechRoute, VoiceOnset } from './incremental.mjs'
@@ -379,36 +379,22 @@ async function decisionScene(task, frame, signal) {
 async function planNativeDual(task, scene, run, signal) {
   const previous = executedActions.get(task.activity)
   const effect = previous && expectedEffect(previous.action)
-  const verified = new AbortController()
-  const checked = effect
-    ? checkStep(fastDecider, {
-        action: previous.action, effect, before: previous.scene, current: scene,
-        signal: AbortSignal.any([signal, verified.signal]), activity: task.activity,
-      }).catch(() => 'unknown')
-    : Promise.resolve('unknown')
-  const plan = async (requestSignal) => {
-    const proposed = await run(task, scene.frame, requestSignal)
-    requestSignal.throwIfAborted()
-    const verdict = await checked
-    requestSignal.throwIfAborted()
-    if (verdict !== 'not_applied') return proposed
-    // Read the failed effect once with the planner rather than retrying it from
-    // old coordinates or claiming the attempted input worked.
-    const stepFeedback = { result: verdict, expectedEffect: effect }
-    return run({ ...task, stepFeedback }, scene.frame, requestSignal)
+  const plan = (requestSignal) => planAfterStepCheck({
+    task, effect, signal: requestSignal,
+    verify: (checkSignal) => checkStep(fastDecider, {
+      action: previous.action, effect, before: previous.scene, current: scene,
+      signal: checkSignal, activity: task.activity,
+    }),
+    plan: (step, planSignal) => run(step, scene.frame, planSignal),
+  })
+  const visibleState = {
+    ...scene.state,
+    ...(previous && { lastAction: previous.action.name }),
+    ...(control && { latestScreenAttached: true }),
   }
-  try {
-    const visibleState = {
-      ...scene.state,
-      ...(previous && { lastAction: previous.action.name }),
-      ...(control && { latestScreenAttached: true }),
-    }
-    return await planWithGoalCheck({
-      verifier: fastGoalVerifier, task, visibleState, image: scene.frame, plan, signal,
-    })
-  } finally {
-    verified.abort()
-  }
+  return planWithGoalCheck({
+    verifier: fastGoalVerifier, task, visibleState, image: scene.frame, plan, signal,
+  })
 }
 
 const host = {
@@ -597,7 +583,7 @@ const host = {
       signal.throwIfAborted()
       if (confirmed) return confirmed
     }
-    bindReview(task, frame)
+    bindReview({ ...task, controls: scene?.controls }, frame)
     const draft = currentDraft(task)
     if (flow && task.rounds === 1 && task.config.prelocate) {
       const indexed = targets.lookup(task.goal, frame)

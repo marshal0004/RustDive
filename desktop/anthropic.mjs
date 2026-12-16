@@ -1,5 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
 import { instructions, requestText } from './vision.mjs'
+import { isActionStream, readActionStream } from './action-stream.mjs'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-4-5'
@@ -20,6 +21,7 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
     model: provider.model || DEFAULT_ANTHROPIC_MODEL,
     max_tokens: 1400,
     temperature: 0,
+    ...(task.streamActions && { stream: true }),
     system: instructions,
     messages: [
       {
@@ -47,13 +49,18 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
       redirect: 'error',
       signal: combined,
     })
-    if (res.ok) data = await res.json()
+    if (res.ok && !(task.streamActions && isActionStream(res))) data = await res.json()
   } catch (e) {
     signal?.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? 'Anthropic 45 秒内没有响应' : 'Anthropic 连接失败或响应无效')
   }
   signal?.throwIfAborted()
   if (!res.ok) throw Error('Anthropic 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
+  if (task.streamActions && isActionStream(res)) {
+    const result = await readActionStream(res, 'anthropic', combined, task.controls)
+    record?.(result.usage)
+    return result.actions
+  }
   record?.(data?.usage)
   if (data?.stop_reason && !['end_turn', 'stop_sequence'].includes(data.stop_reason)) {
     throw Error('Anthropic 没有完成响应，已停止')
@@ -65,5 +72,5 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
         .join('')
     : ''
   if (!text.trim()) throw Error('Anthropic 没有完成响应，已停止')
-  return parseResult(text)
+  return parseResult(text, task.controls)
 }

@@ -28,7 +28,9 @@ const errors = []
 // Retain only a digest to compare the two frames. No real services are used.
 const imageKey = 'image-fixture-key'
 const imageGoal = 'Click Sunset'
+const imageRevision = 'Click Forest instead.'
 const nativeDecider = process.env.SKYDIVE_TEST_DUAL_DECIDER || 'valen'
+const nativeScenarios = new Set(['single', 'double', 'disagree', 'stream', 'stream-broken', 'stream-revision'])
 let firstFrame
 function imageReply(req, body) {
   assert.equal(req.headers.authorization, 'Bearer ' + imageKey)
@@ -38,9 +40,11 @@ function imageReply(req, body) {
   assert.equal(image.type, 'image_url')
   assert(image.image_url.url.startsWith('data:image/jpeg;base64,'))
   const frame = createHash('sha256').update(image.image_url.url).digest('hex')
+  const revised = typeof currentRequest === 'object'
   const reviewing = currentRequest === 'Mark Sunset'
-  const stage = reviewing ? 'review' : completedActions.length ? 'result' : 'plan'
+  const stage = reviewing ? 'review' : completedActions.length ? 'result' : revised ? 'revised' : 'plan'
   calls.push({ scenario, provider: 'image', stage })
+  assert.equal(body.stream, !reviewing && scenario !== 'single' ? true : undefined)
   let action
   if (reviewing) {
     assert.equal(frame, firstFrame)
@@ -48,17 +52,39 @@ function imageReply(req, body) {
     const { x, y } = scenario === 'disagree' ? controls.forest : controls.dusk
     action = { name: 'mark', x, y }
   } else {
-    assert.equal(currentRequest, imageGoal)
-    if (stage === 'plan') {
+    if (revised) assert.deepEqual(currentRequest, { originalRequest: imageGoal, revisions: [imageRevision] })
+    else assert.equal(currentRequest, imageGoal)
+    if (stage === 'plan' || stage === 'revised') {
       firstFrame = frame
-      const { x, y } = controls.dusk
-      action = { name: 'click', x, y, ...(stepVerification && { expectedEffect: 'Sunset becomes selected.' }) }
+      const { x, y } = revised ? controls.forest : controls.dusk
+      const expectedEffect = revised ? 'Forest becomes selected.' : 'Sunset becomes selected.'
+      const target = scenario.startsWith('stream') ? { target: revised ? 'forest' : 'dusk' } : { x, y }
+      action = { name: 'click', ...target, ...(stepVerification && { expectedEffect }) }
     } else {
       assert.notEqual(frame, firstFrame)
-      action = { name: 'done', text: 'Sunset selected.' }
+      action = { name: 'done', text: revised ? 'Forest selected.' : 'Sunset selected.' }
     }
   }
   return { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions: [action] }) } }] }
+}
+
+function streamImage(res, reply, call) {
+  const content = reply.choices[0].message.content
+  const part = (text) => 'data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + '\n\n'
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+  res.write(part(content.slice(0, -1)))
+  if (scenario === 'stream-broken') return res.end()
+  const finish = setTimeout(() => {
+    call.ended = true
+    res.end('data: {"choices":[{"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  }, 5000)
+  res.once('close', () => {
+    clearTimeout(finish)
+    if (!call.ended) call.cancelled = true
+  })
+  if (scenario === 'stream-revision' && call.stage === 'plan') return
+  res.write(part(content.slice(-1)))
+  call.proposed = true
 }
 
 // Also exercise the legacy text planner and its optional goal verifier.
@@ -69,16 +95,30 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (req.url === '/image/v1/chat/completions') {
       const reply = imageReply(req, body)
-      if (scenario === 'double' && calls.at(-1).stage === 'result') await sleep(180)
+      const call = calls.at(-1)
+      if (scenario.startsWith('stream') && ['plan', 'revised'].includes(call.stage)) {
+        streamImage(res, reply, call)
+        return
+      }
+      if (['double', 'stream', 'stream-revision'].includes(scenario) && call.stage === 'result') await sleep(180)
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
       return
     }
-    if (req.url === '/decider/v1/decisions' && ['double', 'disagree'].includes(scenario) && Array.isArray(body.input)) {
-      const [text, image] = body.input[0].content
-      assert(image.image_url.startsWith('data:image/jpeg;base64,'))
-      const evidence = JSON.parse(text.text)
+    if (req.url === '/decider/v1/decisions' && nativeScenarios.has(scenario)) {
+      let input = body.input
+      const anchored = body.questions.some(({ name }) => name === 'target')
+      if (anchored) {
+        assert.equal(typeof input, 'string')
+        assert.deepEqual(body.questions.map(({ name }) => name), ['target'])
+      } else {
+        const [text, image] = input[0].content
+        assert(image.image_url.startsWith('data:image/jpeg;base64,'))
+        input = text.text
+      }
+      const evidence = JSON.parse(input)
+      const forest = scenario === 'stream-revision'
       const choices = {
-        target: scenario === 'disagree' ? 'forest' : 'dusk',
+        target: scenario === 'disagree' || forest ? 'forest' : 'dusk',
         risk: 'low',
         step_done: 'applied',
         goal_status: 'complete',
@@ -87,8 +127,8 @@ const server = createServer(async (req, res) => {
       const answers = body.questions.filter(({ type }) => type === 'choice').map(({ name, choices: allowed }) => {
         const choice = choices[name]
         assert(allowed.some(({ value }) => value === choice))
-        if (name === 'step_done') assert.equal(evidence.expected_effect, 'Sunset becomes selected.')
-        if (name === 'goal_status') assert.match(evidence.visibleState.theme, /日落|Sunset/)
+        if (name === 'step_done') assert.equal(evidence.expected_effect, forest ? 'Forest becomes selected.' : 'Sunset becomes selected.')
+        if (name === 'goal_status') assert.match(evidence.visibleState.theme, forest ? /松林|Forest/ : /日落|Sunset/)
         calls.push({ scenario, provider: 'valen', stage: name })
         return { name, type: 'choice', choice, probabilities: [{ value: choice, probability: 0.99 }] }
       })
@@ -324,6 +364,39 @@ try {
     assert.deepEqual(errors, [])
   }
   console.log('Native vision: single, ' + nativeDecider + ' dual and target-disagreement veto passed.')
+
+  scenario = 'stream'
+  await reset()
+  await submit(imageGoal)
+  const streamed = await waitCall('image', 'plan', 'cancelled')
+  await waitPhase('done')
+  assert.equal(streamed.proposed, true)
+  assert.equal(streamed.ended, undefined)
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'dusk')
+
+  scenario = 'stream-broken'
+  await reset()
+  await submit(imageGoal)
+  await waitPhase('error')
+  assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'sea')
+  assert.deepEqual(calls.filter((c) => c.scenario === scenario).map((c) => c.stage), ['plan'])
+
+  if (nativeDecider === 'valen') {
+    scenario = 'stream-revision'
+    await reset()
+    await submit(imageGoal)
+    await waitCall('image', 'plan')
+    assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'sea')
+    await submit('Revise: ' + imageRevision)
+    await waitCall('image', 'plan', 'cancelled')
+    await waitCall('image', 'revised', 'cancelled')
+    await waitPhase('done')
+    assert.equal(await page.locator('.poster').getAttribute('data-theme'), 'forest')
+  }
+  assert.deepEqual(errors, [])
+  console.log('Native streaming: dispatch before the HTTP response ends, truncated plan rejected' +
+    (nativeDecider === 'valen' ? ', and superseded plan cancelled.' : '.'))
+
   scenario = 'verified'
   await $('reset').press('Enter')
   await $('config').press('Enter')

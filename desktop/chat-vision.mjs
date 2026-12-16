@@ -1,5 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
 import { instructions, requestText } from './vision.mjs'
+import { isActionStream, readActionStream } from './action-stream.mjs'
 
 export function isLoopbackUrl(value) {
   try {
@@ -29,6 +30,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     model: provider.model,
     temperature: 0,
     max_tokens: 1400,
+    ...(task.streamActions && { stream: true }),
     messages: [
       { role: 'system', content: instructions },
       {
@@ -52,13 +54,18 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       redirect: 'error',
       signal: combined,
     })
-    if (res.ok) data = await res.json()
+    if (res.ok && !(task.streamActions && isActionStream(res))) data = await res.json()
   } catch (e) {
     signal?.throwIfAborted()
     throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
   }
   signal?.throwIfAborted()
   if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  if (task.streamActions && isActionStream(res)) {
+    const result = await readActionStream(res, 'chat', combined, task.controls)
+    record?.(result.usage)
+    return result.actions
+  }
   record?.(data?.usage)
   const choice = data?.choices?.[0]
   if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason)) {
@@ -72,5 +79,5 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         .join('')
     : content
   if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
-  return parseResult(text)
+  return parseResult(text, task.controls)
 }

@@ -21,7 +21,10 @@ const planners = new Map([
 export function nativePlanner(slot, provider) {
   const run = planners.get(slot)
   if (!run || !provider || provider.textOnly) throw Error('所选模型不支持原生视觉')
-  return (task, frame, signal) => run(provider, task, frame, signal)
+  return (task, frame, signal) => {
+    const streamActions = task.config.brain === 'dual' && !task.config.guide && !task.reviewing
+    return run(provider, { ...task, streamActions }, frame, signal)
+  }
 }
 
 export function executionSettings(options, config, textVerifier = false, fastDecider = false) {

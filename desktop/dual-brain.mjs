@@ -21,7 +21,7 @@ const prompts = {
     resume: 'Continue the existing paused task',
     unknown: 'There is no applicable task control or clear instruction',
   }],
-  target: ['Which visible candidate should be clicked next to carry out the latest user request?', {
+  target: ['Which visible candidate should be clicked next to carry out the latest user request? Use the current state and actions already completed to skip satisfied steps.', {
     none: 'None of the current candidates matches the requested next target',
     ambiguous: 'Several candidates match and the available clues do not distinguish them',
   }],
@@ -119,6 +119,36 @@ export function expectedEffect(a) {
   return null
 }
 
+export async function planAfterStepCheck({ task, effect, verify, plan, signal }) {
+  signal.throwIfAborted()
+  if (!effect) return plan(task, signal)
+  const verification = new AbortController()
+  let verdict
+  const checked = verify(AbortSignal.any([signal, verification.signal])).then(
+    (result) => { verdict = result },
+    () => { verdict = 'unknown' },
+  )
+  try {
+    const actions = await plan(task, signal)
+    signal.throwIfAborted()
+    const [next] = actions
+    // A plain click can be located and checked on the latest screen, and a
+    // scroll carries no text or shortcut. Keep the check for dependent input,
+    // reviewed actions and completion claims.
+    const independent = actions.length === 1 && !next.review && ['click', 'scroll'].includes(next.name)
+    if (!independent) await checked
+    signal.throwIfAborted()
+    if (verdict === 'not_applied') {
+      const revised = await plan({ ...task, stepFeedback: { result: verdict, expectedEffect: effect } }, signal)
+      signal.throwIfAborted()
+      return revised
+    }
+    return actions
+  } finally {
+    verification.abort()
+  }
+}
+
 export async function checkStep(decide, { action, effect, before, current, signal, activity }) {
   const question = decisionQuestion('step_done')
   const answers = await decide({
@@ -174,16 +204,32 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   const candidates = candidateControls(controls, labels)
   const question = decisionQuestion('target', candidates)
   const explicit = voiceLabel(task.goal)
-  const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
-  const questions = [question, {
-    name: 'target_bbox',
-    type: 'bbox',
-    instructions: `Locate only the single next visible control for the user request: ${label}`,
-    image: 0,
-  }]
+  // The practice canvas measures its own controls. Only other scenes need a box from the image.
+  const anchored = controls && candidates.length > 0 && !labels?.length
+  const questions = [question]
+  if (!anchored) {
+    const label = explicit?.label || ((typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)).slice(0, 900))
+    questions.push({
+      name: 'target_bbox',
+      type: 'bbox',
+      instructions: `Locate only the single next visible control for the user request: ${label}`,
+      image: 0,
+    })
+  }
   const answers = await decide({
-    input: { request: task.goal, current: { controls: candidates }, candidates, point: null },
-    image: frame,
+    input: {
+      request: task.goal,
+      current: {
+        controls: candidates,
+        ...(controls?.selected && { selected: controls.selected }),
+        ...(controls?.currentTitle != null && { title: controls.currentTitle }),
+        ...(controls?.favorite != null && { favorite: controls.favorite }),
+        ...(controls?.focusedTarget && { focused_target: controls.focusedTarget }),
+      },
+      ...(task.history?.length && { completed_actions: task.history.slice(-4).map(actionEvidence) }),
+      candidates, point: null,
+    },
+    image: anchored ? undefined : frame,
     questions,
     signal,
     activity: task.activity,
@@ -193,6 +239,7 @@ export async function locateTarget(decide, { task, frame, controls, labels, sign
   if (found === 'ambiguous' && candidates.length > 1) return { blocked: true }
   const candidate = candidates.find((c) => c.id === found)
   if (candidate) return { point: candidate }
+  if (anchored) return null
   const explicitName = explicit?.label.toLowerCase()
   if (explicitName && candidates.filter((c) => c.name?.toLowerCase() === explicitName).length > 1)
     return { blocked: true }
