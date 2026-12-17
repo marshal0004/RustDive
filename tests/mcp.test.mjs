@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PassThrough } from 'node:stream'
+import manifest from '../package.json' with { type: 'json' }
 import { startBridge } from '../desktop/bridge.mjs'
 import { captureNative, createBridgeClient, createMcpServer, TOOLS } from '../desktop/mcp.mjs'
 import { askValen, decisionsUrl, locateWithValen } from '../desktop/valen-decision.mjs'
@@ -79,6 +80,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
 
   const init = await server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
   assert.equal(init.result.serverInfo.name, 'open-skydive')
+  assert.equal(init.result.serverInfo.version, manifest.version)
   assert.equal(await server.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null)
 
   const listed = await server.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' })

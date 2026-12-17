@@ -8,6 +8,7 @@ import { extname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import manifest from '../package.json' with { type: 'json' }
 import { action, describe } from '../src/actions.mjs'
 import { planLocal } from '../src/local.mjs'
 import { overlayActions } from './bridge.mjs'
@@ -16,7 +17,6 @@ import { askValen, locateWithValen } from './valen-decision.mjs'
 
 const exec = promisify(execFile)
 const PROTOCOL = '2024-11-05'
-const VERSION = '0.4.0'
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 const MIME_BY_EXT = {
@@ -528,7 +528,7 @@ export function createMcpServer({
           result: {
             protocolVersion: PROTOCOL,
             capabilities: { tools: {} },
-            serverInfo: { name: 'open-skydive', version: VERSION },
+            serverInfo: { name: 'open-skydive', version: manifest.version },
           },
         }
       }

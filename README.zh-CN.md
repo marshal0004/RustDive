@@ -27,21 +27,21 @@
 
 ## 下载安装
 
-**Open Skydive 0.4.1 预览版**已包含桌面运行环境。安装后打开应用，点 **进入练习画布**，无需密钥或授权即可离线完成第一项任务。
+**Open Skydive 0.5.0**已包含桌面运行环境。安装后打开应用，点 **进入练习画布**，无需密钥或授权即可离线完成第一项任务。
 
 | 平台 | 安装包 | 首次打开 |
 | --- | --- | --- |
-| macOS · Apple 芯片 | [下载 DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-mac-arm64.dmg) | 打开磁盘映像，把 **Open Skydive** 拖入「应用程序」。本版未经 Apple 公证。如果系统拦截，按 [macOS 首次打开步骤](docs/packaging.md#macos-first-launch)操作。 |
-| Windows · x64 | [下载 EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-windows-x64.exe) | 运行安装程序，再从「开始」菜单打开 **Open Skydive**。安装程序未签名，系统可能显示 SmartScreen 提示。 |
-| Debian / Ubuntu · x64 | [下载 DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive_0.4.1_amd64.deb) | 安装后从应用菜单打开 **Open Skydive**。控制桌面需要 X11。 |
+| macOS · Apple 芯片 | [下载 DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.5.0/Open-Skydive-0.5.0-mac-arm64.dmg) | 打开磁盘映像，把 **Open Skydive** 拖入「应用程序」。本版未经 Apple 公证。如果系统拦截，按 [macOS 首次打开步骤](docs/packaging.md#macos-first-launch)操作。 |
+| Windows · x64 | [下载 EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.5.0/Open-Skydive-0.5.0-windows-x64.exe) | 运行安装程序，再从「开始」菜单打开 **Open Skydive**。安装程序未签名，系统可能显示 SmartScreen 提示。 |
+| Debian / Ubuntu · x64 | [下载 DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.5.0/open-skydive_0.5.0_amd64.deb) | 安装后从应用菜单打开 **Open Skydive**。控制桌面需要 X11。 |
 
-[0.4.1 全部下载](https://github.com/Valen-Team/open-skydive/releases/tag/v0.4.1) · [SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/SHA256SUMS.txt) · [安装和排障](docs/packaging.md) · [稳定版](https://github.com/Valen-Team/open-skydive/releases/latest)
+[0.5.0 全部下载](https://github.com/Valen-Team/open-skydive/releases/tag/v0.5.0) · [SHA-256 校验和](https://github.com/Valen-Team/open-skydive/releases/download/v0.5.0/SHA256SUMS.txt) · [安装和排障](docs/packaging.md) · [历史版本](https://github.com/Valen-Team/open-skydive/releases)
 
 <a id="first-run"></a>
 
 ## 一分钟上手
 
-在桌面应用的练习画布中打开 **♫ 夜航现场**，也可以[直接打开在线画布](https://valen-team.github.io/open-skydive/demo/)或[下载单文件 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive.html)离线体验。
+在桌面应用的练习画布中打开 **♫ 夜航现场**，也可以[直接打开在线画布](https://valen-team.github.io/open-skydive/demo/)或[下载单文件 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.5.0/open-skydive.html)离线体验。
 
 1. **改海报。** 点 **♫ 夜航现场 → 海报**，粘贴指令后按 **Enter**。
 
@@ -113,7 +113,7 @@ npm start
 
 **复现 PPT 和 JupyterLab**　从练习画布进入 **控制电脑**，选 **本地指令** 并启用 **本地文字定位**。准备好语音包、英文菜单和 Tesseract 英文数据即可，无需 API 密钥。[分步操作](docs/getting-started.zh-CN.md#demos)
 
-**在 0.4.1 安装版或源码版中使用视觉模型**
+**在 0.5.0 安装版或源码版中使用视觉模型**
 
 1. **选模式**　先选 **单脑**，填写 DeepSeek API 密钥。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
 2. **选范围**　先关闭敏感窗口。点 **允许截图并开启桌面控制** 会共享整个主屏。只想分享某个区域，请改从 **更多设置 → 模型连接** 填写密钥，再框选工作区。
