@@ -164,7 +164,7 @@ export class SpeechTurns {
       text = turn.prefix + gap + text
     }
     if (!final) return this.partial(text, turn)
-    if (turn.draft && unfinished(text)) {
+    if (turn.draft && (unfinished(text) || turn.flow?.awaitingReplacement?.(text))) {
       turn.prefix = text.replace(/[。.!！]$/, '')
       // The endpoint can revise the last partial. Retire its verdict and
       // debounce before waiting for the rest of the same utterance.
