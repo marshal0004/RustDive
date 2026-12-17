@@ -4,7 +4,7 @@
 
 ## 1. Edit a poster offline
 
-**No account, key, speech pack or desktop permissions needed.** Launch 0.4.1 and choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
+**No account, key, speech pack or desktop permissions needed.** Launch 0.5.0 and choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -25,13 +25,15 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 ## 3. Let a model see your screen
 
-In 0.4.1, click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
+In 0.5.0, click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
 
 **Dual** also sends workspace screenshots and speech transcripts to Valen 4B by default. It checks intent, targets, risk and visible results. A disagreement blocks the click. Desktop clicks still require your approval. Extra requests can add latency and cost.
 
 For Jev, set `SKYDIVE_DUAL_DECIDER=jev` and your own `TYPESAFE_API_KEY` in the launch environment. Restart and check that the displayed recipient is `https://api.typesafe.ai`. Installers contain neither an API key nor the internal decision proxy adapter. See [decision providers](performance.md#decision-providers) for custom models. The text planner has its own `SKYDIVE_GOAL_DECIDER` setting.
 
 During a task, say “Revise: keep the title but use the evening slot.” A recognized revision invalidates pending approvals and starts a new plan from the current screen. To use the original planner for the second click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
+
+**Upgrading from 0.4.0?** Speech recognition now runs locally. Install the speech pack to use the microphone. Direct audio connections to Gemini Live and OpenAI Realtime have been removed. If you saved a Gemini connection, choose a supported provider in **More settings → Model connection** and test the new connection.
 
 **Choose what to share**
 
