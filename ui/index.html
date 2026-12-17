@@ -38,6 +38,10 @@
         <h1 id="launchTitle">Open Skydive</h1>
         <p>边说边操作，随时接管桌面。</p>
       </div>
+      <div class="launchPractice">
+        <button id="launchPractice" class="outline" aria-describedby="launchPracticeHint">进入练习画布</button>
+        <p id="launchPracticeHint">无需 API 密钥或桌面权限。</p>
+      </div>
       <div id="launchCredentials">
         <label for="launchKey">DeepSeek API 密钥</label>
         <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
@@ -62,7 +66,6 @@
       <p id="launchDisclosure"></p>
       <p id="launchError" role="alert" hidden></p>
       <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i>允许截图并开启桌面控制</button>
-      <button id="launchPractice">进入练习画布</button>
     </div>
   </section>
   <section class="studio practice">

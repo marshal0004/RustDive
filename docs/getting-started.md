@@ -4,7 +4,7 @@
 
 ## 1. Edit a poster offline
 
-**No account, key, speech pack or desktop permissions needed.** v0.4.0 opens on the practice canvas. On `main`, choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
+**No account, key, speech pack or desktop permissions needed.** Launch 0.4.1 and choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -12,7 +12,7 @@ Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 Make the poster butter yellow, move the date to August 24, and put the sticker on the record
 ```
 
-Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return. This exercise uses local rules. [Watch the recording](moon-beat/one-sentence.mp4?raw=true)
+Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return. This exercise uses local rules. [Watch the first-run recording](media/first-run-en.mp4?raw=true)
 
 ## 2. Find a departure time without an API key
 
@@ -21,13 +21,11 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar. Press Enter.
 4. Check the target window. **Approve** the Find shortcut and text separately. Look for “Sunset Ridge” highlighted beside **17:40**.
 
-**The selection limits screenshots and pointer targets. Keystrokes go to the focused window.** Choose **Cancel** for a wrong target. Move the mouse to pause, then click **Resume**. Press **Esc twice within one second** to exit. On `main`, one **Esc** stops the task and mutes the mic. Completed actions stay in effect.
+**The selection limits screenshots and pointer targets. Keystrokes go to the focused window.** Choose **Cancel** for a wrong target. Move the mouse to pause, then click **Resume**. Press **Esc twice within one second** to exit. One **Esc** stops the task and mutes the mic. Completed actions stay in effect.
 
 ## 3. Let a model see your screen
 
-**v0.4.0** — From the canvas, choose **Connect model**, select a provider, enter your key and choose **Test connection → Use connection**. Try **Practice canvas → Allow canvas screenshots**, enter `Circle Favorite` and check the circle.
-
-**[Current source build](../README.md#build)** — Click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
+In 0.4.1, click **Home** on the canvas. Start with **Single** to let one vision model plan the next step.
 
 **Dual** also sends workspace screenshots and speech transcripts to Valen 4B by default. It checks intent, targets, risk and visible results. A disagreement blocks the click. Desktop clicks still require your approval. Extra requests can add latency and cost.
 
@@ -55,7 +53,7 @@ When goal checks are enabled, the app can verify favorite, unfavorite and reset 
 
 ## 4. Optional English and Mandarin speech
 
-Choose **Set up speech → Download speech pack** on the canvas or **Download · 134 MB** on the new launch screen. Click the mic, allow access and speak. Click the waveform to stop. Audio stays local. On `main`, scrolling can start as you finish saying “Scroll down, then circle the start time.”
+Choose **Set up speech → Download speech pack** on the canvas or **Download · 134 MB** on the launch screen. Click the mic, allow access and speak. Click the waveform to stop. Audio stays local. Scrolling can start as you finish saying “Scroll down, then circle the start time.”
 
 <a id="demos"></a>
 

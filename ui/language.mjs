@@ -43,6 +43,7 @@ const translations = {
   '当前连接使用明文 HTTP。': ' This connection uses unencrypted HTTP.',
   允许截图并开启桌面控制: 'Allow screenshots and desktop control',
   进入练习画布: 'Open practice canvas',
+  '无需 API 密钥或桌面权限。': 'No API key or desktop permissions needed.',
   切换执行模式: 'Change execution mode',
   暂停执行: 'Pause',
   边说边规划: 'Plan as you speak',

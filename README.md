@@ -14,7 +14,48 @@
 
 <p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#download">Download</a> · <a href="#first-run">Try it</a> · <a href="#workflows">Demos</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
+
+<a id="download"></a>
+
+## Download
+
+**Open Skydive 0.4.1 preview** includes the desktop runtime. After installing, launch **Open Skydive → Open practice canvas** to try a task offline, with no API key or permissions prompt.
+
+| Platform | Installer | First launch |
+| --- | --- | --- |
+| macOS · Apple silicon | [Download DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-mac-arm64.dmg) | Open the disk image and drag **Open Skydive** to **Applications**. This build is not notarized. See the [macOS first-launch steps](docs/packaging.md#macos-first-launch) if Gatekeeper blocks it. |
+| Windows · x64 | [Download EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/Open-Skydive-0.4.1-windows-x64.exe) | Run the installer and open **Open Skydive** from Start. Windows may show a SmartScreen prompt for the unsigned installer. |
+| Debian / Ubuntu · x64 | [Download DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive_0.4.1_amd64.deb) | Install the package and open **Open Skydive** from the applications menu. Desktop control requires X11. |
+
+[All 0.4.1 downloads](https://github.com/Valen-Team/open-skydive/releases/tag/v0.4.1) · [SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/SHA256SUMS.txt) · [Installation and troubleshooting](docs/packaging.md) · [Stable releases](https://github.com/Valen-Team/open-skydive/releases/latest)
+
+<a id="first-run"></a>
+
+## Try it in a minute
+
+Open **♫ Moon Beat** from the installed practice canvas or [try the online canvas](https://valen-team.github.io/open-skydive/demo/). A [standalone HTML download](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.1/open-skydive.html) works offline.
+
+1. **Poster.** Paste the following into **♫ Moon Beat → Poster** and press **Enter**.
+
+   ```text
+   Make the poster butter yellow, change the date to August 24 and put the sticker on the record
+   ```
+
+   Check for the yellow background, **08.24** and the sticker on the record. **Export** saves an editable poster.
+2. **Seats.** Open **Seats** and enter `Two seats near the front`. Then enter `Three seats in row C` and check that the selection moves from **A4–A5** to **C4–C6**.
+
+[![First launch, a poster edit and a change to three seats](docs/media/first-run-en.jpg)](docs/media/first-run-en.mp4?raw=true)
+
+[Watch the first-run demo](docs/media/first-run-en.mp4?raw=true) · Scripted typed commands in the packaged app.
+
+<a id="local"></a>
+
+### After installation, control your browser without a key
+
+1. Download the [field guide](docs/field-guide.html?raw=true) and open it in a browser. On the desktop canvas choose **Control desktop → Select area** and drag around the page.
+2. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
+3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar, press Enter and approve each step. Look for the departure time **17:40**.
 
 <a id="workflows"></a>
 <p align="center">
@@ -49,46 +90,9 @@ Both demos run at original speed on Linux X11. Open Skydive transcribes syntheti
 
 [All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce both demos](docs/getting-started.md#demos)
 
-<a id="first-run"></a>
-
-## First task · edit a poster
-
-1. Open the [online canvas](https://valen-team.github.io/open-skydive/demo/) or [download the offline HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive.html). No account, API key, speech pack or desktop permissions needed.
-2. Choose **♫ Moon Beat → Poster**, paste this request and press **Enter**.
-
-   ```text
-   Make the poster butter yellow, move the date to August 24, and put the sticker on the record
-   ```
-
-3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy.
-
-The canvas stays inside the page. To work in other windows, install the desktop app or run the current source.
-
-<a id="download"></a>
-
-## Download
-
-**The v0.4.0 installers** open on the practice canvas. To reproduce the two voice demos or use Single and Dual modes, [run the current source](#build).
-
-| Platform | Get v0.4.0 | What to expect |
-| --- | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and x64 binaries checked. Installation and control have not been tested on Windows. |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
-
-[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [Installation, signatures and test coverage](docs/packaging.md) · [Other releases](https://github.com/Valen-Team/open-skydive/releases)
-
-<a id="local"></a>
-
-### After installation, control your browser without a key
-
-1. Download the [field guide](docs/field-guide.html?raw=true) and open it in a browser. On the desktop canvas choose **Control desktop → Select area** and drag around the page.
-2. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
-3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar, press Enter and approve each step. Look for the departure time **17:40**.
-
 <a id="build"></a>
 
-## Run the version in the videos
+## Run from source
 
 Use a graphical desktop, Node.js 22.12+ and npm. Desktop control on macOS and Windows is experimental.
 
@@ -102,13 +106,13 @@ npm start
 
 **To reproduce the Impress and JupyterLab demos**, open the practice canvas and choose **Control desktop → Local commands**. Enable **Find labels with local OCR**. Use the speech pack, English menus and Tesseract with English data. No API key is needed. [Follow the steps](docs/getting-started.md#demos)
 
-**To use a vision model**
+**Use a vision model in 0.4.1 or from source**
 
 1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
 2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **More settings** first, then select an area.
 3. **Give a command.** Type directly, or download the 134 MB speech pack and click the microphone. Focus the target window. Try `Circle the search box` first.
 
-**Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. On the current build, press **Esc** once to interrupt or twice within a second to exit desktop control.
+**Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. Press **Esc** once to interrupt or twice within a second to exit desktop control.
 
 <a id="privacy"></a>
 

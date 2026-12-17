@@ -248,8 +248,10 @@ async function buildLinux(dir) {
   const app = extractElectron(payload)
   const binary = join(payload, 'open-skydive')
   renameSync(join(payload, 'electron'), binary)
-  for (const f of [binary, join(payload, 'chrome-sandbox'), join(payload, 'chrome_crashpad_handler')])
-    chmodSync(f, 0o755)
+  for (const f of [binary, join(payload, 'chrome_crashpad_handler')]) chmodSync(f, 0o755)
+  // dpkg installs this pinned Chromium helper as root on hosts that restrict
+  // unprivileged namespaces. The user-owned portable archive stays unprivileged.
+  chmodSync(join(payload, 'chrome-sandbox'), 0o4755)
   smoke(binary, app)
   write(
     join(payload, 'install-voice'),
