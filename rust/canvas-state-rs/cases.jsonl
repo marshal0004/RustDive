@@ -1,0 +1,213 @@
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,"x"],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,{"a":{"b":"c"}}],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",["a",1]],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[null,null],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",0],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[null,["a",1]],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,true],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,[]],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",{"a":{"b":"c"}}],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,0],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],{}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{},["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x","x"],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[0,true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",{}],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[[],true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],{"a":{"b":"c"}}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],"x"],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],["a",1]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",null],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},true],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[["a",1],0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x",{"a":"b"}],"ok":null,"post":true}
+{"fn":"canvasGoal","args":["x",true],"ok":null,"post":true}
+{"fn":"canvasGoal","args":["x",[]],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},null],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,{}],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[0,{"a":"b"}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[true,[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":"b"},0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[],[]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[null,{"a":"b"}],"error":"Cannot read properties of null (reading 'trim')","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["x","X"],"ok":null,"post":true}
+{"fn":"canvasGoal","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[[3,1,2],0],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":[{"a":{"b":"c"}},[3,1,2]],"error":"request.trim is not a function","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,[]],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x","x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,{"a":"b"}],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,["a",1]],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,null],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,{"a":{"b":"c"}}],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,{}],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},null],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,true],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],"x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[],["a",1]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,0],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{},{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",true],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":{"b":"c"}},[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[true,{"a":"b"}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[null,"x"],"error":"Cannot destructure property 'expected' of 'object null' as it is null.","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x",{}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"a":"b"},{"a":{"b":"c"}}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["X","x"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[0,[]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":["x","X"],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[[3,1,2],0],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoalMet","args":[["a",1],[3,1,2]],"error":"Cannot convert undefined or null to object","error_type":"TypeError","post":true}
+{"fn":"canvasGoal","args":["mark the poster as a favorite",{"selected":"sea","currentTitle":"Above it all","favorite":false}],"ok":{"expected":{"favorite":true}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":1}}
+{"fn":"canvasGoal","args":["add the poster to my favourites. keep the title and palette",{"selected":"dusk","currentTitle":"Nightfall","favorite":false}],"ok":{"expected":{"favorite":true,"selected":"dusk","currentTitle":"Nightfall"}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":2}}
+{"fn":"canvasGoal","args":["Please favourite this poster. 保留当前标题和配色",{"selected":"forest","currentTitle":"Solstice","favorite":false}],"ok":{"expected":{"favorite":true,"selected":"forest","currentTitle":"Solstice"}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":3}}
+{"fn":"canvasGoal","args":["unstar this poster",{"selected":"sea","currentTitle":"Above it all","favorite":true}],"ok":{"expected":{"favorite":false}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":4}}
+{"fn":"canvasGoal","args":["取消收藏这张海报",{"selected":"sea","currentTitle":"Above it all","favorite":true}],"ok":{"expected":{"favorite":false}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":5}}
+{"fn":"canvasGoal","args":["取消此海报的收藏",{"selected":"dusk","currentTitle":"Dusk","favorite":true}],"ok":{"expected":{"favorite":false}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":6}}
+{"fn":"canvasGoal","args":["Remove the poster from favorites",{"selected":"sea","currentTitle":"Above it all","favorite":true}],"ok":{"expected":{"favorite":false}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":7}}
+{"fn":"canvasGoal","args":["star this poster",{"selected":"sea","currentTitle":"Above it all","favorite":false}],"ok":{"expected":{"favorite":true}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":8}}
+{"fn":"canvasGoal","args":["还原海报",{"selected":"dusk","currentTitle":"Dusk","favorite":true,"resetVersion":7}],"ok":{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":7},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":9}}
+{"fn":"canvasGoal","args":["重置此海报到默认状态",{"selected":"dusk","currentTitle":"Dusk","favorite":true,"resetVersion":7}],"ok":{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":7},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":10}}
+{"fn":"canvasGoal","args":["恢复这张海报",{"selected":"sea","currentTitle":"Above it all","favorite":true,"resetVersion":3}],"ok":{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":3},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":11}}
+{"fn":"canvasGoal","args":["reset this poster to its default using the reset button",{"selected":"sea","currentTitle":"Above it all","favorite":false,"resetVersion":0}],"ok":{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":0},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":12}}
+{"fn":"canvasGoal","args":["keep the palette and title",{"selected":"sea","currentTitle":"Above it all","favorite":false}],"ok":null,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":13}}
+{"fn":"canvasGoal","args":["favorite the poster. 保留配色和标题",{"selected":"dusk","currentTitle":"Nightfall","favorite":false}],"ok":{"expected":{"favorite":true,"selected":"dusk","currentTitle":"Nightfall"}},"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":14}}
+{"fn":"canvasGoal","args":["Make the poster butter yellow",{"selected":"sea","currentTitle":"Above it all","favorite":false}],"ok":null,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":15}}
+{"fn":"canvasGoal","args":["Make it yellow。保留当前配色和标题",{"selected":"sea","currentTitle":"Above it all","favorite":false}],"ok":null,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":16}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":true}},{"favorite":true,"selected":"sea"}],"ok":true,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":17}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":true}},{"favorite":false}],"ok":false,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":18}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":5}],"ok":true,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":19}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":2}],"ok":false,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":20}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":1}],"ok":false,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":21}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":true,"selected":"dusk","currentTitle":"Nightfall"}},{"favorite":true,"selected":"dusk","currentTitle":"Nightfall","extra":1}],"ok":true,"post":true,"from":{"source":"inputs","file":"/home/z/my-project/scripts/canvas-inputs.jsonl","line":22}}
+{"fn":"canvasGoal","args":["Remove this poster from favorites. Keep the current title and palette.",{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":{"expected":{"favorite":false,"selected":"forest","currentTitle":"Solstice"}},"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":171}}
+{"fn":"canvasGoal","args":["请收藏这张海报。",{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":{"expected":{"favorite":true}},"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":177}}
+{"fn":"canvasGoal","args":["Reset the poster and then star it",{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":null,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":183}}
+{"fn":"canvasGoal","args":["Remove this poster from favorites if its title is Solstice",{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":null,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":183}}
+{"fn":"canvasGoal","args":["Rename the poster to “收藏这张海报”",{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":null,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":183}}
+{"fn":"canvasGoal","args":["Reset the poster to its default state using the Reset button.",{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":2}],"ok":{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":187}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":false,"selected":"forest","currentTitle":"Solstice"}},{"selected":"forest","currentTitle":"Solstice","favorite":true,"hasAnnotations":false}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":173}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":false,"selected":"forest","currentTitle":"Solstice"}},{"selected":"forest","currentTitle":"Another title","favorite":false,"hasAnnotations":false}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":174}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":false,"selected":"forest","currentTitle":"Solstice"}},{"selected":"sea","currentTitle":"Solstice","favorite":false,"hasAnnotations":false}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":175}}
+{"fn":"canvasGoalMet","args":[{"expected":{"favorite":false,"selected":"forest","currentTitle":"Solstice"}},{"selected":"forest","currentTitle":"Solstice","favorite":false,"hasAnnotations":false}],"ok":true,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":176}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":2}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":191}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":"3"}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":192}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":true,"resetVersion":3}],"ok":false,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":193}}
+{"fn":"canvasGoalMet","args":[{"expected":{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false},"resetAfter":2},{"selected":"sea","currentTitle":"Above it all","favorite":false,"hasAnnotations":false,"resetVersion":3}],"ok":true,"post":true,"from":{"source":"tests","file":"tests/goal-check.test.mjs","line":194}}

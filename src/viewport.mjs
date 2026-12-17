@@ -1,3 +1,9 @@
+// >>> rust-anything: viewport-rs-napi is on. `rust-anything disable ../rust/viewport-rs-napi` removes this block.
+// @ts-ignore
+const __rustAnything_viewport_rs_napi = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_VIEWPORT_RS_NAPI !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const at = p.getBuiltinModule('node:path').join(import.meta.dirname, "../rust/viewport-rs-napi/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
+// @ts-ignore
+if (__rustAnything_viewport_rs_napi) { viewport = __rustAnything_viewport_rs_napi.viewport; frameLayout = __rustAnything_viewport_rs_napi.frameLayout }
+// <<< rust-anything: viewport-rs-napi
 // Display coordinates use Electron DIPs. Screenshots may have a different pixel density.
 export function viewport(bounds, selection) {
   if (selection == null) return { ...bounds }

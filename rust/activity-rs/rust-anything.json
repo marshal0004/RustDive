@@ -1,0 +1,39 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/activity.mjs",
+  "language": "ts",
+  "kind": "wasm",
+  "crate_name": "activity-rs",
+  "exports": [
+    {
+      "name": "tokenCounts",
+      "file": "src/activity.mjs",
+      "line": 3,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Activity",
+      "file": "src/activity.mjs",
+      "line": 10,
+      "reason": "class: public field `clock`"
+    }
+  ],
+  "messages": true,
+  "end_state": "replace"
+}

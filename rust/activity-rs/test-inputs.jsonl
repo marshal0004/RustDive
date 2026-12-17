@@ -1,0 +1,7 @@
+{"fn":"tokenCounts","args":[{"input_tokens":420,"output_tokens":15}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":12}}
+{"fn":"tokenCounts","args":[{"prompt_tokens":317,"completion_tokens":28}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":22}}
+{"fn":"tokenCounts","args":[{"prompt_tokens":0,"completion_tokens":0}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":42}}
+{"fn":"tokenCounts","args":[{"input_tokens":-2,"output_tokens":3}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":47}}
+{"fn":"tokenCounts","args":[{"input_tokens":1.5,"output_tokens":3}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":47}}
+{"fn":"tokenCounts","args":[{"input_tokens":"16","output_tokens":3}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":47}}
+{"fn":"tokenCounts","args":[{"input_tokens":9007199254740991,"output_tokens":3}],"from":{"source":"tests","file":"tests/activity.test.mjs","line":47}}

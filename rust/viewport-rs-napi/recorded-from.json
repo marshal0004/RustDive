@@ -1,0 +1,73 @@
+{
+  "unit": "src/viewport.mjs",
+  "files": 1,
+  "fingerprint": "da65e6423bf64bd1",
+  "file_sha256": {
+    "src/viewport.mjs": "434bc024e0582dd44bb91d4bc8875bfa31a11a0e523d5bff539ac6840dd6ea2d"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 332,
+  "cases_hash": "ef4f5ea8cfe53f0f",
+  "coverage": {
+    "lines": 46,
+    "reached": 46,
+    "files": [
+      {
+        "file": "src/viewport.mjs",
+        "lines": 46,
+        "reached": 46,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 332,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/viewport.mjs"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.23.0",
+    "v8": "13.6.233.17-node.66",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026e",
+    "cldr": "48.0",
+    "intl_locale": "en-US"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/viewport-rs-napi",
+      "--messages",
+      "--from-tests",
+      "--inputs",
+      "/home/z/my-project/scripts/viewport-inputs.jsonl",
+      "--",
+      "node",
+      "--test",
+      "tests/workspace.test.mjs",
+      "tests/capture.test.mjs"
+    ],
+    "cwd": "../.."
+  }
+}

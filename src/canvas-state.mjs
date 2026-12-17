@@ -1,3 +1,9 @@
+// >>> rust-anything: canvas-state-rs is on. `rust-anything disable ../rust/canvas-state-rs` removes this block.
+// @ts-ignore
+const __rustAnything_canvas_state_rs = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_CANVAS_STATE !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const at = p.getBuiltinModule('node:path').join(import.meta.dirname, "../rust/canvas-state-rs/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
+// @ts-ignore
+if (__rustAnything_canvas_state_rs) { canvasGoal = __rustAnything_canvas_state_rs.canvasGoal; canvasGoalMet = __rustAnything_canvas_state_rs.canvasGoalMet }
+// <<< rust-anything: canvas-state-rs
 export const defaultPoster = Object.freeze({
   selected: 'sea',
   currentTitle: 'Above it all',

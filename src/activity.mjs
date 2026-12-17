@@ -1,3 +1,9 @@
+// >>> rust-anything: activity-rs is on. `rust-anything disable ../rust/activity-rs` removes this block.
+// @ts-ignore
+const __rustAnything_activity_rs = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_ACTIVITY !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const at = p.getBuiltinModule('node:path').join(import.meta.dirname, "../rust/activity-rs/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
+// @ts-ignore
+if (__rustAnything_activity_rs) { tokenCounts = __rustAnything_activity_rs.tokenCounts }
+// <<< rust-anything: activity-rs
 // A single run, held in memory. Only timings, action kinds and token counts.
 // Never retain a model response, prompt, screen, keyboard content or coordinates.
 export function tokenCounts(usage) {

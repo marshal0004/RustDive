@@ -94,6 +94,14 @@ const sources = {
   assets: ['icon.png'],
 }
 
+// The Rust backend units enabled in src/*.mjs; each loads its crate's loader and
+// binary from here at runtime (napi: .node; wasm: pkg/ loader + .wasm).
+const rustUnits = {
+  'viewport-rs-napi': ['index.cjs', 'viewport_rs_napi.node'],
+  'activity-rs': ['index.cjs', 'pkg/package.json', 'pkg/activity_rs.js', 'pkg/activity_rs_bg.wasm'],
+  'canvas-state-rs': ['index.cjs', 'pkg/package.json', 'pkg/canvas_state_rs.js', 'pkg/canvas_state_rs_bg.wasm'],
+}
+
 export async function sha256(file) {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(file)) hash.update(chunk)
@@ -131,6 +139,8 @@ export function stageApp(target, app) {
   }
   for (const [dir, files] of Object.entries(sources))
     for (const file of files) add(join(root, dir, file), join(dir, file))
+  for (const [crate, files] of Object.entries(rustUnits))
+    for (const file of files) add(join(root, 'rust', crate, file), join('rust', crate, file))
   for (const pkg of ['koffi', 'sherpa-onnx-node', koffi, sherpa]) {
     const from = join([koffi, sherpa].includes(pkg) ? native : modules, pkg)
     const dest = join('node_modules', pkg)

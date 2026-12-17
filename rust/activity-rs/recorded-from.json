@@ -1,0 +1,70 @@
+{
+  "unit": "src/activity.mjs",
+  "files": 1,
+  "fingerprint": "d9b7a2f421b9255c",
+  "file_sha256": {
+    "src/activity.mjs": "543e0c8b158707e5b7513977a18cd954c8fbd6d5c5f07c0eeb978c405e4f93cd"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 19,
+  "cases_hash": "07150cd78e86406f",
+  "coverage": {
+    "lines": 63,
+    "reached": 10,
+    "files": [
+      {
+        "file": "src/activity.mjs",
+        "lines": 63,
+        "reached": 10,
+        "missed": "11-63"
+      }
+    ]
+  },
+  "generated": 19,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/activity.mjs"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.23.0",
+    "v8": "13.6.233.17-node.66",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026e",
+    "cldr": "48.0",
+    "intl_locale": "en-US"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/activity-rs",
+      "--messages",
+      "--from-tests",
+      "--",
+      "node",
+      "--test",
+      "tests/activity.test.mjs"
+    ],
+    "cwd": "../.."
+  }
+}

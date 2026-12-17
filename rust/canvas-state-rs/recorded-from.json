@@ -1,0 +1,129 @@
+{
+  "unit": "src/canvas-state.mjs",
+  "files": 1,
+  "fingerprint": "f69c99ca706e7505",
+  "file_sha256": {
+    "src/canvas-state.mjs": "b6bf174be5642fd6578efd1fa54cd40ffd6f0a8ba2d703eecbd19bba45b6a356"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 213,
+  "cases_hash": "8f40ebc1614ba627",
+  "coverage": {
+    "lines": 42,
+    "reached": 42,
+    "files": [
+      {
+        "file": "src/canvas-state.mjs",
+        "lines": 42,
+        "reached": 42,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 213,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/canvas-state.mjs"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.23.0",
+    "v8": "13.6.233.17-node.66",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026e",
+    "cldr": "48.0",
+    "intl_locale": "en-US"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/canvas-state-rs",
+      "--messages",
+      "--from-tests",
+      "--inputs",
+      "/home/z/my-project/scripts/canvas-inputs.jsonl",
+      "--",
+      "node",
+      "--test",
+      "tests/action-feedback.test.mjs",
+      "tests/action-stream.test.mjs",
+      "tests/actions.test.mjs",
+      "tests/activity.test.mjs",
+      "tests/benchmark-browser.test.mjs",
+      "tests/capture.test.mjs",
+      "tests/control-index.test.mjs",
+      "tests/control.test.mjs",
+      "tests/countdown.test.mjs",
+      "tests/decision-answer.test.mjs",
+      "tests/decision-provider.test.mjs",
+      "tests/deepseek-vision.test.mjs",
+      "tests/doctor.test.mjs",
+      "tests/dual-brain.test.mjs",
+      "tests/duplex-execution.test.mjs",
+      "tests/duplex-preview.test.mjs",
+      "tests/duplex.test.mjs",
+      "tests/fast.test.mjs",
+      "tests/goal-check.test.mjs",
+      "tests/incremental.test.mjs",
+      "tests/jev-decision.test.mjs",
+      "tests/jev-routing.test.mjs",
+      "tests/landmarks.test.mjs",
+      "tests/macos.test.mjs",
+      "tests/mcp.test.mjs",
+      "tests/native-outcome.test.mjs",
+      "tests/native-route.test.mjs",
+      "tests/ocr-cache.test.mjs",
+      "tests/ocr-comparison.test.mjs",
+      "tests/ocr.test.mjs",
+      "tests/planning-watch.test.mjs",
+      "tests/probe.test.mjs",
+      "tests/providers.test.mjs",
+      "tests/revalidate.test.mjs",
+      "tests/rolling-flow.test.mjs",
+      "tests/session.test.mjs",
+      "tests/setup.test.mjs",
+      "tests/single-instance.test.mjs",
+      "tests/speech-lookahead.test.mjs",
+      "tests/speech-pool.test.mjs",
+      "tests/speech.test.mjs",
+      "tests/stage-app.test.mjs",
+      "tests/streaming-session.test.mjs",
+      "tests/studio.test.mjs",
+      "tests/valen-decision.test.mjs",
+      "tests/vision.test.mjs",
+      "tests/visual-evidence.test.mjs",
+      "tests/visual-stream.test.mjs",
+      "tests/voice-assessment.test.mjs",
+      "tests/voice-download.test.mjs",
+      "tests/voice-flow.test.mjs",
+      "tests/voice-install.test.mjs",
+      "tests/voice-intent.test.mjs",
+      "tests/voice-trial.test.mjs",
+      "tests/windows.test.mjs",
+      "tests/workspace.test.mjs",
+      "tests/x11-driver.test.mjs",
+      "tests/x11.test.mjs"
+    ],
+    "cwd": "../.."
+  }
+}
