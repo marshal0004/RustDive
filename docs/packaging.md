@@ -54,7 +54,13 @@ Keep the extracted files together. If your distribution blocks the user-namespac
 
 ## Optional speech pack
 
-Leave desktop control, then choose **Settings → Download speech pack**. The installer uses the bundled Electron runtime, `curl` and `tar` with bzip2 support. It fetches the English and Mandarin model (about 134 MB) and verifies its pinned SHA-256 before extraction. On Linux, install `curl`, `tar` and `bzip2` if missing. On Windows, check that `curl.exe` and `tar.exe` are on PATH.
+Leave desktop control, then choose **Settings → Download speech pack**. The installer downloads the English and Mandarin model (about 134 MB) directly from GitHub by default. It checks the pinned SHA-256 before extracting the archive. Linux requires `tar` and `bzip2`. On Windows the installer prefers the system `tar.exe`.
+
+If GitHub is slow, set one of these environment variables before launching the app. Source builds also read them from the project’s `.env` file.
+
+- `SKYDIVE_GITHUB_MIRRORS=auto` probes GitHub and the [built-in third-party mirrors](../tools/voice-download.mjs) in parallel when you start the download. The mirrors receive your IP address and the public model URL. GitHub is preferred at 1 MiB/s or faster. Otherwise the installer tries the fastest responding mirror first. A failed download or checksum mismatch moves to the next available source.
+- `SKYDIVE_GITHUB_MIRRORS` also accepts a comma-separated list of trusted HTTPS prefixes instead of the built-in list.
+- `SKYDIVE_VOICE_URL` sets a single HTTPS archive URL and takes precedence over mirror selection.
 
 You can also use a launcher under the same account that runs Open Skydive. Restart the app after installing from a launcher.
 

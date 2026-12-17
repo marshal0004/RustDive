@@ -81,4 +81,4 @@ Choose **Set up speech → Download speech pack** on the canvas or **Download ·
 - **Window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs X11, libX11 and libXtst. Use the canvas on Wayland.
 - **Connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.
 - **Wrong target.** Narrow the selection while keeping nearby labels visible.
-- **Speech download fails.** Check GitHub access or [install offline](packaging.md#optional-speech-pack).
+- **Speech download fails.** Downloads use GitHub directly. If it is slow, [enable mirror selection or install offline](packaging.md#optional-speech-pack).

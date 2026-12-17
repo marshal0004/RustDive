@@ -45,17 +45,38 @@ async function readImageFile(filePath) {
   return `data:${mime};base64,${buf.toString('base64')}`
 }
 
-export async function captureNative(signal) {
-  const file = join(tmpdir(), `open-skydive-mcp-${randomUUID()}.jpg`)
+const WIN_DPI_TYPE = [
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  'public static class SkyDpi {',
+  '  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);',
+  '  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();',
+  '  public static void Enable() {',
+  '    try { if (SetProcessDpiAwarenessContext((IntPtr)(-4))) return; } catch {}',
+  '    try { SetProcessDPIAware(); } catch {}',
+  '  }',
+  '}',
+].join(' ')
+
+export async function captureNative(
+  signal,
+  {
+    platform = process.platform,
+    exec: run = exec,
+    read = readFile,
+    remove = unlink,
+    file = join(tmpdir(), `open-skydive-mcp-${randomUUID()}.jpg`),
+  } = {},
+) {
   try {
-    if (process.platform === 'darwin') {
-      await exec('screencapture', ['-x', '-t', 'jpg', file], { signal, timeout: 10000 })
-      const buf = await readFile(file)
+    if (platform === 'darwin') {
+      await run('screencapture', ['-x', '-t', 'jpg', file], { signal, timeout: 10000 })
+      const buf = await read(file, { signal })
       return `data:image/jpeg;base64,${buf.toString('base64')}`
     }
-    if (process.platform === 'linux') {
+    if (platform === 'linux') {
       try {
-        const { stdout } = await exec('import', ['-window', 'root', 'jpg:-'], {
+        const { stdout } = await run('import', ['-window', 'root', 'jpg:-'], {
           signal,
           timeout: 10000,
           encoding: 'buffer',
@@ -63,14 +84,16 @@ export async function captureNative(signal) {
         })
         return `data:image/jpeg;base64,${stdout.toString('base64')}`
       } catch {
-        await exec('scrot', ['-o', file], { signal, timeout: 10000 })
-        const buf = await readFile(file)
+        await run('scrot', ['-o', file], { signal, timeout: 10000 })
+        const buf = await read(file, { signal })
         return `data:image/jpeg;base64,${buf.toString('base64')}`
       }
     }
-    if (process.platform === 'win32') {
+    if (platform === 'win32') {
       const escaped = file.replace(/'/g, "''")
       const ps = [
+        `Add-Type -TypeDefinition '${WIN_DPI_TYPE}';`,
+        '[SkyDpi]::Enable();',
         'Add-Type -AssemblyName System.Windows.Forms,System.Drawing;',
         '$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;',
         '$bmp=New-Object System.Drawing.Bitmap($b.Width,$b.Height);',
@@ -79,16 +102,17 @@ export async function captureNative(signal) {
         `$bmp.Save('${escaped}',[System.Drawing.Imaging.ImageFormat]::Jpeg);`,
         '$g.Dispose();$bmp.Dispose();',
       ].join(' ')
-      await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
         signal,
         timeout: 10000,
+        windowsHide: true,
       })
-      const buf = await readFile(file)
+      const buf = await read(file, { signal })
       return `data:image/jpeg;base64,${buf.toString('base64')}`
     }
-    throw Error(`Unsupported platform for native capture: ${process.platform}`)
+    throw Error(`Unsupported platform for native capture: ${platform}`)
   } finally {
-    await unlink(file).catch(() => {})
+    await remove(file).catch(() => {})
   }
 }
 
