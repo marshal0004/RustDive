@@ -166,6 +166,13 @@ export class SpeechTurns {
     if (!final) return this.partial(text, turn)
     if (turn.draft && unfinished(text)) {
       turn.prefix = text.replace(/[。.!！]$/, '')
+      // The endpoint can revise the last partial. Retire its verdict and
+      // debounce before waiting for the rest of the same utterance.
+      turn.decision?.abort()
+      turn.assessmentText = undefined
+      turn.assessmentAccepted = false
+      turn.flow?.freeze({ discardLookup: true })
+      if (turn.flow?.started) turn.flow.hold = true
       turn.wait = setTimeout(() => {
         if (turn !== this.current || turn.committed) return
         this.reset()

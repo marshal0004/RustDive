@@ -363,6 +363,97 @@ test('cancellation and abort release a waiting controller without issuing an act
   await assert.rejects(next.wait(signal()), /更改/)
 })
 
+function segmentedTurn(t, classify) {
+  const { createFlow, tick, log } = setup(t, { ...deepseek, desktop: true, fastDecision: !!classify })
+  const turns = new SpeechTurns({
+    createFlow,
+    classify,
+    prepare: () => ({ partial() {}, cancel() {}, seal() {} }),
+    preview: { cancel() {} },
+    takeover() {},
+    transcript() {},
+    timing() {},
+    stop() {},
+    submit() {},
+  })
+  return { turns, tick, log, turn: turns.begin() }
+}
+
+test('an incomplete endpoint retires a superseded prefix before its debounce fires', (t) => {
+  const { turns, tick, log, turn } = segmentedTurn(t)
+  turns.local(two, false)
+  tick(139)
+  turns.local('Click Forest then', true)
+  tick(200)
+  assert.deepEqual(log.starts, [])
+  turns.local('click Inbox', false)
+  tick(140)
+  assert.deepEqual(log.starts, ['Click Forest'])
+  turns.local('click Inbox', true)
+  assert.equal(turn.flow.finalText, 'Click Forest then click Inbox')
+})
+
+test('a late partial verdict cannot restart the prefix while waiting for another segment', async (t) => {
+  const verdict = Promise.withResolvers()
+  const { turns, tick, log } = segmentedTurn(t, () => () => verdict.promise)
+  turns.local(two, false)
+  turns.local('Click Forest then', true)
+  verdict.resolve('start')
+  await verdict.promise
+  tick(200)
+  assert.deepEqual(log.starts, [])
+  turns.local('click Inbox', false)
+  await verdict.promise
+  tick(140)
+  assert.deepEqual(log.starts, ['Click Forest'])
+  turns.reset()
+})
+
+test('an incomplete endpoint blocks a pending action until the prefix is confirmed', async (t) => {
+  const { turns, tick, turn } = segmentedTurn(t)
+  turns.local(two, false)
+  tick(140)
+  const flow = turn.flow
+  await flow.wait(signal())
+  turns.local('Click Forest then', true)
+  const pending = flow.issueWhenReady(flow.units[0], [click()], signal())
+  await Promise.resolve()
+  assert.ok(!flow.issued)
+  turns.local('click Inbox', true)
+  await assert.rejects(pending, /更改/)
+  assert.ok(!flow.issued)
+})
+
+test('a matching continuation releases the pending action once, with review intact', async (t) => {
+  const { turns, tick, turn } = segmentedTurn(t)
+  turns.local(two, false)
+  tick(140)
+  const flow = turn.flow
+  await flow.wait(signal())
+  turns.local('Click Sunset then', true)
+  const pending = flow.issueWhenReady(flow.units[0], [click()], signal())
+  tick(900)
+  assert.ok(!flow.issued)
+  turns.local('click Inbox', true)
+  const [action] = await pending
+  assert.ok(action.review)
+  assert.equal(flow.finalText, 'Click Sunset then click Inbox')
+  assert.throws(() => flow.issue(flow.units[0], [click()]), /更改/)
+})
+
+test('timing out an incomplete endpoint rejects a pending action', async (t) => {
+  const { turns, tick, turn } = segmentedTurn(t)
+  turns.local(two, false)
+  tick(140)
+  const flow = turn.flow
+  await flow.wait(signal())
+  turns.local('Click Sunset then', true)
+  const pending = flow.issueWhenReady(flow.units[0], [click()], signal())
+  tick(1200)
+  await assert.rejects(pending, /更改/)
+  assert.ok(!flow.issued)
+})
+
 test('speech ownership yields exactly one submission whether the endpoint or timer wins', (t) => {
   const { createFlow, tick, log } = setup(t)
   const submissions = []
