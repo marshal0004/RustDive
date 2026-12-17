@@ -247,6 +247,29 @@ test('Windows allows zero hwndFocus for key and type while still aborting focus 
   assert.equal(e3.batches.length, 1)
 })
 
+for (const [change, expected] of [
+  ['voice takeover', /voice takeover/],
+  ['owner PID change', /无法确认目标窗口，已取消输入/],
+  ['abort', { name: 'AbortError' }],
+]) {
+  test(`Windows stops after the first batch on ${change} with zero hwndFocus`, async () => {
+    const { driver, env } = fixture()
+    env.focused = 0n
+    const controller = new AbortController()
+    let revoked = false
+    const pending = driver.type('123456789012' + 'x'.repeat(40), controller.signal, () => {
+      if (revoked) throw Error('voice takeover')
+    })
+    assert.equal(env.batches.length, 1)
+    assert.equal(env.batches[0].length, 24)
+    if (change === 'voice takeover') revoked = true
+    else if (change === 'owner PID change') env.pid++
+    else controller.abort()
+    await assert.rejects(pending, expected)
+    assert.equal(env.batches.length, 1)
+  })
+}
+
 test('Windows still rejects key and type when GetGUIThreadInfo fails (focus === null)', async () => {
   const { env, driver } = fixture()
   env.focused = null

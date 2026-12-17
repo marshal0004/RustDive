@@ -81,4 +81,4 @@
 - **无法控制窗口**　macOS 在“隐私与安全性”中允许辅助功能和录屏。Windows 先使用普通权限窗口。Linux 需要 X11、libX11 和 libXtst，Wayland 可用练习画布。
 - **连接失败**　检查网络、密钥、额度和模型权限。测试成功只代表模型能回复文字。
 - **定位不准**　缩小选区并保留目标周围的文字。
-- **语音包下载失败**　检查 GitHub 连接，或按[离线安装说明](packaging.md#optional-speech-pack)操作。
+- **语音包下载失败**　默认从 GitHub 直连下载。如果速度慢，可在启动前设置环境变量 `SKYDIVE_GITHUB_MIRRORS=auto`，允许安装时并行测速第三方镜像。也可[指定下载源或离线安装](packaging.md#optional-speech-pack)。

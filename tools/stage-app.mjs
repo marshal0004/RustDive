@@ -52,6 +52,7 @@ const sources = {
     'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
+    'single-instance.mjs',
     'speech-worker.mjs',
     'speech-pool.mjs',
     'speech.mjs',
@@ -89,7 +90,7 @@ const sources = {
     'moon-art.mjs',
     'poster-file.mjs',
   ],
-  tools: ['voice-install.mjs'],
+  tools: ['voice-install.mjs', 'voice-download.mjs'],
   assets: ['icon.png'],
 }
 

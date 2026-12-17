@@ -1,10 +1,12 @@
 // Download only on explicit request. Never extract an unverified model.
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve, win32 } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { defaultModel, modelFiles, modelName, modelSha256, voiceHome } from '../desktop/speech.mjs'
+import { downloadVoiceArchive, voiceArchiveUrl } from './voice-download.mjs'
 
 function readWindowsEnv(env, name) {
   if (!env || typeof env !== 'object') return undefined
@@ -24,8 +26,25 @@ export function resolveTarCommand({ platform = process.platform, env = process.e
   return exists(candidate) ? candidate : 'tar'
 }
 
+// Read only the two download settings. Never copy provider credentials into
+// downloader options or override a value set by the launching process.
+function voiceSettings(env, file) {
+  let dot = {}
+  try {
+    dot = parseEnv(readFileSync(file, 'utf8'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  return {
+    SKYDIVE_VOICE_URL: env.SKYDIVE_VOICE_URL ?? dot.SKYDIVE_VOICE_URL,
+    SKYDIVE_GITHUB_MIRRORS: env.SKYDIVE_GITHUB_MIRRORS ?? dot.SKYDIVE_GITHUB_MIRRORS,
+  }
+}
+
 export async function installVoice({
   archive,
+  envFile = new URL('../.env', import.meta.url),
+  fetchImpl = fetch,
   exec = execFileSync,
   platform = process.platform,
   env = process.env,
@@ -44,27 +63,21 @@ export async function installVoice({
   const temp = mkdtempSync(join(home, 'download-'))
   try {
     const file = archive ? resolve(archive) : join(temp, 'speech.tar.bz2')
-    if (!archive) {
-      exec(
-        'curl',
-        [
-          '-fL',
-          '--retry',
-          '3',
-          '--proto',
-          '=https',
-          '--proto-redir',
-          '=https',
-          'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/' + modelName + '.tar.bz2',
-          '-o',
-          file,
-        ],
-        { stdio: 'inherit', windowsHide: true },
-      )
+    if (archive) {
+      const hash = createHash('sha256')
+      for await (const data of createReadStream(file)) hash.update(data)
+      if (hash.digest('hex') !== expectedSha256) throw Error('语音模型校验失败')
+    } else {
+      // Check each source before accepting it, so a bad mirror can be skipped.
+      await downloadVoiceArchive({
+        url: voiceArchiveUrl(modelName),
+        file,
+        expectedSha256,
+        env: voiceSettings(env, envFile),
+        fetchImpl,
+        log,
+      })
     }
-    const hash = createHash('sha256')
-    for await (const data of createReadStream(file)) hash.update(data)
-    if (hash.digest('hex') !== expectedSha256) throw Error('语音模型校验失败')
     exec(resolveTarCommand({ platform, env, exists }), ['-xjf', file, '-C', temp], { windowsHide: true })
     const dir = join(temp, modelName)
     if (!checkFiles(dir)) throw Error('语音包缺少必要文件')

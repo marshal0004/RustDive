@@ -52,7 +52,7 @@ test('resolveTarCommand selects System32\\tar.exe on Windows when present and fa
   assert.equal(probed, false)
 })
 
-test('installVoice passes windowsHide to curl and tar and uses resolved tar command', async () => {
+test('installVoice verifies the built-in download, selects the system tar and hides its window', async () => {
   const payload = Buffer.from('mock-voice-archive')
   const sha = createHash('sha256').update(payload).digest('hex')
 
@@ -66,11 +66,6 @@ test('installVoice passes windowsHide to curl and tar and uses resolved tar comm
       const calls = []
       const exec = (cmd, args, options) => {
         calls.push({ cmd, args, options })
-        if (cmd === 'curl') {
-          const outFile = args[args.indexOf('-o') + 1]
-          writeFileSync(outFile, payload)
-          return
-        }
         const dest = args[args.indexOf('-C') + 1]
         const extracted = join(dest, modelName)
         mkdirSync(extracted, { recursive: true })
@@ -80,8 +75,16 @@ test('installVoice passes windowsHide to curl and tar and uses resolved tar comm
         writeFileSync(join(extracted, 'joiner.onnx'), '')
       }
 
+      const envFile = join(root, '.env')
+      writeFileSync(envFile, 'SKYDIVE_VOICE_URL=https://downloads.example/pack.tar.bz2\n')
+      const urls = []
       const installed = await installVoice({
         exec,
+        envFile,
+        fetchImpl: async (url) => {
+          urls.push(String(url))
+          return new Response(payload)
+        },
         platform,
         env: { SystemRoot: 'C:\\Windows' },
         exists: (file) => file === 'C:\\Windows\\System32\\tar.exe',
@@ -93,13 +96,45 @@ test('installVoice passes windowsHide to curl and tar and uses resolved tar comm
 
       assert.equal(installed, true)
       assert.equal(existsSync(join(target, 'tokens.txt')), true)
-      assert.equal(calls.length, 2)
-      assert.equal(calls[0].cmd, 'curl')
+      assert.deepEqual(urls, ['https://downloads.example/pack.tar.bz2'])
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].cmd, expectedTar)
       assert.equal(calls[0].options.windowsHide, true)
-      assert.equal(calls[1].cmd, expectedTar)
-      assert.equal(calls[1].options.windowsHide, true)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  }
+})
+
+test('corrupt downloads and offline archives never reach extraction', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'skydive-hash-test-'))
+  try {
+    const envFile = join(home, '.env')
+    const archive = join(home, 'offline.tar.bz2')
+    writeFileSync(envFile, 'SKYDIVE_VOICE_URL=https://ignored.example/file\n')
+    writeFileSync(archive, 'invalid')
+    const urls = []
+    let extracts = 0
+    const options = {
+      home,
+      target: join(home, modelName),
+      envFile,
+      env: { SKYDIVE_VOICE_URL: 'https://explicit.example/file' },
+      fetchImpl: async (url) => {
+        urls.push(String(url))
+        return new Response('invalid')
+      },
+      exec: () => extracts++,
+      log() {},
+    }
+    await assert.rejects(installVoice({ ...options, archive }), /校验失败/)
+    assert.equal(urls.length, 0)
+    await assert.rejects(installVoice(options))
+    assert.ok(urls.length > 0 && urls.every((url) => url === 'https://explicit.example/file'))
+    assert.equal(extracts, 0)
+    assert.equal(existsSync(archive), true)
+    assert.equal(existsSync(options.target), false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
   }
 })
