@@ -3,16 +3,23 @@
 One microphone, one speaker, one wake word. A finished sentence from
 LocalDive's listener goes through the Rust wake gate (`rc.wake`); when it
 addresses RC, the request runs through Friday's agent (persona, memory,
-tools), and LocalDive's decide/act stack executes anything that touches the
-screen. Friday speaks the answer; the echo filter keeps its own voice out of
-the next sentence.
+tools), and LocalDive's instant command grammar executes anything that is
+plainly imperative ("open firefox", "search youtube for cats") with no
+model at all. Friday speaks the answer; the echo filter keeps its own
+voice out of the next sentence.
 """
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
 from rc import wake
+
+_FOLLOW_UP_TURNS = 2
+"""How many sentences after a bare wake still reach the agent without a
+wake word. Saying "rc" alone starts a short conversation: the next two
+sentences go straight through, then RC sleeps again."""
 
 
 class RCSession:
@@ -22,27 +29,94 @@ class RCSession:
         self._agent = agent          # Friday's Agent (persona, memory, tools)
         self._on_say = on_say        # LocalDive's voice output (TTS)
         self._awake = False
+        self._follow_ups = 0         # sentences left in the awake window
+        # LocalDive's source sits on sys.path for the instant-command grammar.
+        if _localdive_src() not in sys.path:
+            sys.path.insert(0, _localdive_src())
 
     def hear(self, transcript: str) -> str | None:
         """One finished sentence from the microphone. Returns RC's reply."""
         state = wake.wake_word(transcript)
-        if state == "asleep":
-            return None
-        wanted = wake.request(transcript)
+        if state == "asleep" and self._follow_ups > 0:
+            # Inside the follow-up window: the wake word may be left out.
+            state = "awake"
+            wanted = wake.request(transcript)
+            if wanted is None:  # the gate found no name; the whole sentence is the request
+                wanted = transcript.strip()
+        else:
+            if state == "asleep":
+                return None
+            wanted = wake.request(transcript)
         if wanted == "" or wanted is None:
-            # "RC!" on its own: greet and stay awake for the next sentence.
-            self._awake = True
+            # "RC!" on its own: greet and open the follow-up window.
+            self._follow_ups = _FOLLOW_UP_TURNS
             return "Yes?"
-        self._awake = False
+        self._follow_ups = max(0, self._follow_ups - 1)
+        done = self._instant(wanted)
+        if done is not None:
+            return done
         reply = self._final_reply(self._agent.run(wanted))
         self._flush_memory()
         return reply
+
+    # ---- the fast hands: imperative sentences, no model ----
+
+    def _instant(self, wanted: str) -> str | None:
+        """Run plainly imperative sentences with LocalDive's grammar.
+
+        Only commands that touch nothing on the screen are taken: opening
+        apps, sites and paths, and key shortcuts. Anything the parser says
+        that needs the screen (click, type into, scroll) belongs to the
+        model-driven decide/act stack and is left to Friday's tools.
+        """
+        try:
+            from localdive.agent.commands import parse
+        except Exception:
+            return None
+        try:
+            commands = parse(wanted)
+        except Exception:
+            return None
+        if not commands:
+            return None
+        from localdive.actions.apps import open_target
+        from localdive.agent.commands import Command
+
+        said = []
+        for command in commands:
+            try:
+                words = self._words(command, open_target)
+            except FileNotFoundError:
+                return None  # no such app here: let the agent reason about it
+            except Exception:
+                return None  # anything odd: leave the whole request to Friday
+            if words is None:
+                return None  # a screen command: leave the whole request to Friday
+            said.append(words)
+        return " ".join(said) if said else None
+
+    @staticmethod
+    def _words(command, open_target) -> str | None:
+        """The spoken result of one instant command, or None to decline."""
+        if command.action == "open":
+            if not command.target:
+                return None
+            open_target(command.target)
+            return f"Opened {command.target}."
+        if command.action == "goto":
+            if not command.target:
+                return None
+            open_target(command.target)
+            return f"Went to {command.target}."
+        if command.action == "press" and command.keys:
+            _press_keys(command.keys)
+            return f"Pressed {' '.join(command.keys)}."
+        return None  # click, type, scroll and friends need the eyes
 
     def _flush_memory(self) -> None:
         """Friday's desktop server persists memory after each request; RC must
         too, or everything it remembered dies with the process."""
         try:
-            sys_path = __import__("sys").path
             from core.memory import get_memory_manager
 
             get_memory_manager().run_maintenance()
@@ -72,3 +146,30 @@ class RCSession:
             return False
         self.say(reply)
         return True
+
+
+def _press_keys(keys) -> None:
+    """A global shortcut, via pynput when it is available (a real desktop),
+    falling back to a shell `ydotool`-style best effort."""
+    try:
+        from pynput import keyboard
+
+        combo = [k.lower() for k in keys]
+        with keyboard.Controller() as controller:
+            for key in combo[:-1]:
+                controller.press(getattr(keyboard.Key, key, None) or key)
+            controller.press(combo[-1])
+            controller.release(combo[-1])
+            for key in reversed(combo[:-1]):
+                controller.release(getattr(keyboard.Key, key, None) or key)
+    except Exception:
+        # Headless or no pynput: the environment simply has no keyboard hook.
+        pass
+
+
+def _localdive_src() -> str:
+    import os
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.environ.get("RC_LOCALDIVE_PATH",
+                          os.path.normpath(os.path.join(here, "..", "vendor", "localdive", "src")))

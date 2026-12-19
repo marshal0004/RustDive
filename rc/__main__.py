@@ -14,6 +14,7 @@ optional extras) and a microphone is present.
 from __future__ import annotations
 
 import sys
+import time
 
 from rc.session import RCSession
 
@@ -58,7 +59,8 @@ def run_voice(language: str = "english") -> None:
     """The microphone loop: LocalDive's listener feeds the session."""
     sys.path.insert(0, _localdive_path())
     try:
-        from localdive.voice.listener import Listener
+        from localdive.config import load_config
+        from localdive.voice.setup import VoiceSetup
     except ImportError as exc:  # the voice extras are not installed
         raise SystemExit(
             "The voice stack is not installed. Run `pip install -e '.[voice]'` "
@@ -66,12 +68,34 @@ def run_voice(language: str = "english") -> None:
         ) from exc
 
     agent = make_agent(language)
-    from localdive.voice.tts import speak
+    voice = VoiceSetup(load_config())
+    heard: list[str] = []
+    listener = voice.listener(lambda kind, value: heard.append(str(value)) if kind == "final" and value else None)
+    speaker = voice.speaker()
+    session = RCSession(agent, on_say=speaker.speak)
 
-    session = RCSession(agent, on_say=speak)
-    print("RC is listening. Say 'rc' to wake it.")
-    for sentence in Listener():
-        session.hear_and_say(sentence)
+    # The audio wake word taps the microphone blocks, like the cat does.
+    from rc.wakeword import Spotter
+
+    spotter = Spotter()
+    microphone = getattr(listener, "_microphone", None)
+    if microphone is not None and spotter.ready:
+        inner_block = microphone.on_block
+
+        def on_block(block, inner=inner_block):
+            spotter.feed(block)
+            inner(block)
+
+        microphone.on_block = on_block
+
+    print("RC is listening. Say 'hey jarvis', 'hey friday' or 'rc' to wake it.")
+    try:
+        while True:
+            while heard:
+                session.hear_and_say(heard.pop(0))
+            time.sleep(0.05)
+    finally:
+        listener.close()
 
 
 def run_cat(language: str = "english") -> None:

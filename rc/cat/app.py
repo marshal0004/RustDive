@@ -23,6 +23,7 @@ from rc.cat.states import CatState
 from rc.cat.visemes import VisemeClassifier
 from rc.cat.window import CatWindow
 from rc.session import RCSession
+from rc.wakeword import Spotter
 
 
 class VoiceBridge(QObject):
@@ -78,8 +79,25 @@ class CatApp:
         self._bridge.final.connect(self._on_final)
         self._window.wants_mute.connect(self._set_mute)
 
+        # The audio wake word ("hey jarvis" / "hey friday" / "hey rc") runs
+        # on the microphone blocks themselves, so it works while the agent
+        # thinks and even while the cat speaks. Tap the mic like the player
+        # is tapped for visemes: LocalDive's Microphone keeps on_block as a
+        # plain attribute.
+        self._spotter = Spotter()
+        microphone = getattr(self._listener, "_microphone", None)
+        if microphone is not None and self._spotter.ready:
+            inner_block = microphone.on_block
+
+            def on_block(block, inner=inner_block):
+                self._spotter.feed(block)
+                inner(block)
+
+            microphone.on_block = on_block
+
         self._busy = threading.Lock()
         self._muted = False
+        self._stop_agent = threading.Event()  # barge-in: set while the agent runs
 
         self._make_tray_icon()
         self._window.show_state(CatState.IDLE)
@@ -95,6 +113,8 @@ class CatApp:
 
     def _on_final(self, text: str) -> None:
         if self._busy.locked():
+            # Barge-in: a wake word or "stop" interrupts what RC is doing.
+            self._barge_in(text)
             return
         if not text:
             if not self._muted:
@@ -102,18 +122,34 @@ class CatApp:
             return
         from rc import wake
 
-        if wake.wake_word(text) == "asleep":
-            return
+        heard_name = self._spotter.take()
+        if wake.wake_word(text) == "asleep" and heard_name is None:
+            return  # neither the transcript nor the audio heard a name
         self._window.show_heard(text)
         # The session re-runs the wake gate; hand it the whole transcript.
         threading.Thread(target=self._run_request, args=(text,), daemon=True).start()
+
+    def _barge_in(self, text: str) -> None:
+        """While RC is thinking or speaking, a wake word stops it."""
+        heard_name = self._spotter.take()
+        if heard_name is None:
+            return  # ordinary speech while busy is ignored, as before
+        try:
+            self._speaker.stop()  # silence the voice mid-sentence
+        except Exception:
+            pass
+        self._stop_agent.set()   # and the agent's reply is dropped
 
     # ---- the request, off the Qt thread ----
 
     def _run_request(self, transcript: str) -> None:
         with self._busy:
+            self._stop_agent.clear()
             self._window.show_state(CatState.THINKING)
             reply = self._session.hear(transcript)
+            if self._stop_agent.is_set():
+                self._window.show_state(CatState.IDLE)
+                return  # barged in: the user spoke again, drop this reply
             if reply is None:  # the second check disagreed; back to idle
                 self._window.show_state(CatState.IDLE)
                 return

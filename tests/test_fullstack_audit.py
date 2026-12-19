@@ -80,7 +80,12 @@ def test_tool_runs_and_memory_persists():
 
     import core.memory as memory_mod
 
+    # Hermetic: forget whatever earlier tests left in the process's memory.
+    memory_mod._long_term._entries.clear()
+    memory_mod._long_term._dirty = False
     long_term_file = memory_mod._long_term._file_path
+    if Path(long_term_file).exists():
+        Path(long_term_file).unlink()
 
     from rc.session import RCSession
     from rc.__main__ import make_agent
