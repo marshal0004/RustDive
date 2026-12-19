@@ -22,8 +22,10 @@ def make_agent(language: str = "english"):
     """Friday's brain, imported lazily: it pulls its whole plugin tree."""
     sys.path.insert(0, _friday_path())
     from agent.core import Agent
+    from core.registry import discover_plugins
 
-    return Agent(language=language)
+    discover_plugins()  # Friday's main.py does this before building an agent;
+    return Agent(language=language)  # without it the agent would have no tools.
 
 
 def _friday_path() -> str:

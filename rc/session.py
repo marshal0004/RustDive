@@ -34,7 +34,20 @@ class RCSession:
             self._awake = True
             return "Yes?"
         self._awake = False
-        return self._final_reply(self._agent.run(wanted))
+        reply = self._final_reply(self._agent.run(wanted))
+        self._flush_memory()
+        return reply
+
+    def _flush_memory(self) -> None:
+        """Friday's desktop server persists memory after each request; RC must
+        too, or everything it remembered dies with the process."""
+        try:
+            sys_path = __import__("sys").path
+            from core.memory import get_memory_manager
+
+            get_memory_manager().run_maintenance()
+        except Exception:
+            pass  # memory is a bonus; it must never break a reply
 
     @staticmethod
     def _final_reply(answer) -> str:
