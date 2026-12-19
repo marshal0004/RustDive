@@ -72,6 +72,18 @@ def run_voice(language: str = "english") -> None:
         session.hear_and_say(sentence)
 
 
+def run_cat(language: str = "english") -> None:
+    """The on-screen cat: the whole assistant, no terminal needed."""
+    sys.path.insert(0, _localdive_path())
+    try:
+        from rc.cat.app import run_cat as _run
+    except ImportError as exc:
+        raise SystemExit(
+            "The cat needs PySide6: pip install PySide6 (or `pip install -e '.[ui]'`)"
+        ) from exc
+    _run(language)
+
+
 def _localdive_path() -> str:
     import os
 
@@ -86,12 +98,14 @@ def _default_localdive() -> str:
 
 
 def main() -> None:
-    mode = sys.argv[1] if len(sys.argv) > 1 else "text"
+    mode = sys.argv[1] if len(sys.argv) > 1 else "cat"
     language = "english"
     if "--hinglish" in sys.argv:
         language = "hinglish"
     if mode == "voice":
         run_voice(language)
+    elif mode == "cat":
+        run_cat(language)
     else:
         run_text(language)
 

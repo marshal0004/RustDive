@@ -39,8 +39,9 @@ tests/               RC's tests
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .                 # RC itself
+pip install -e .                 # RC itself (rc + rc-autostart commands)
 pip install -e ".[voice]"        # microphone + speech stack
+pip install -e ".[cat]"          # the on-screen cat (PySide6)
 pip install -e ".[test]"         # pytest
 ```
 
@@ -88,13 +89,23 @@ Point Friday at it via `vendor/friday/.env` if you change the defaults
 
 ## 6. Run it
 
-Text mode (no microphone needed):
+The cat (the JARVIS mode — this is the one you want):
 
 ```bash
-python -m rc text
+rc            # or: python -m rc cat
 ```
 
-Voice mode (LocalDive's listener; X11 or XWayland session for screen actions):
+A small white cat with sunglasses sits on your screen, above every window,
+and listens the whole time. Say `rc open firefox` — the cat tips its
+sunglasses down, shows what it heard in a bubble, thinks (foot tapping),
+answers in voice, and clicks for you. Say `rc` alone and it says "Yes?".
+
+- Drag the cat anywhere; double-click it to quit; right-click for
+  mute/quit; it also lives in the system tray.
+- It never needs a terminal again once installed (next section).
+- No mic? `python -m rc text` is the same brain on stdin.
+
+Voice-only mode (the same loop without the cat):
 
 ```bash
 python -m rc voice
@@ -103,7 +114,32 @@ python -m rc voice
 Then just talk: `rc what time is it` … `rc open firefox` … `rc stop`.
 Anything you say without the name is ignored.
 
-## 7. Tests
+## 7. Start with your login (no CLI ever again)
+
+One command writes the autostart entry and the app-menu launcher:
+
+```bash
+rc-autostart
+```
+
+From the next login the cat is simply there. To undo:
+
+```bash
+rc-autostart remove
+```
+
+## 8. The cat's moods
+
+| You see | It means |
+| --- | --- |
+| dozing, z's floating | idle for 2+ minutes; any noise wakes it |
+| ears toward you, eyes moving | someone is talking |
+| sunglasses tipped down, head up | it heard "rc" — your command is coming |
+| looking up, foot tapping | thinking (the model is running) |
+| mouth moving, tail flicking | speaking the answer |
+| ears back, mouth round | something broke — it tells you in the bubble |
+
+## 9. Tests
 
 ```bash
 python -m pytest tests/ -q                       # RC (wake gate + session)
@@ -113,8 +149,12 @@ python -m pytest vendor/friday/tests -q          # Friday suite
 
 ## Troubleshooting
 
-- **"The voice stack is not installed"** — `pip install -e ".[voice]"` failed or
-  no microphone: use `python -m rc text`.
+- **"The cat needs PySide6"** — `pip install -e ".[cat]"`, or use
+  `python -m rc voice` (no window needed).
+- **"The voice is not ready"** — run `localdive models pull voice` to
+  download the speech models.
+- **"No microphone"** — check `pactl list sources`; allow the microphone for
+  your desktop session in privacy settings.
 - **Wake word never triggers** — recognizers spell "RC" oddly; `rc/wake.py`
   accepts `rc`, `r c`, `are see`, `arcee`, `arsea`, plus greetings before it
   (`hey rc`, `ok rc`). Check what the STT transcript actually was.
