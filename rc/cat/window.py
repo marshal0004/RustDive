@@ -45,6 +45,7 @@ class CatWindow(QWidget):
         self._size = size
         self._anim = Animations()
         self._drag_from: QPointF | None = None
+        self._drag_moved = False
         self._bubble: tuple[str, str] | None = None   # (title, text)
         self._bubble_until = 0.0
 
@@ -126,6 +127,7 @@ class CatWindow(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_from = event.globalPosition()
+            self._drag_moved = False
         elif event.button() == Qt.MouseButton.RightButton:
             self._open_menu(event.globalPosition().toPoint())
 
@@ -136,8 +138,15 @@ class CatWindow(QWidget):
                 self.pos() + (to - self._drag_from).toPoint()
             )
             self._drag_from = to
+            self._drag_moved = True
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._drag_from is not None
+            and not self._drag_moved
+        ):
+            self._anim.poke()  # a click without a drag pokes the cat
         self._drag_from = None
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802

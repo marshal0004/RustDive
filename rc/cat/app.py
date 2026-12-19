@@ -20,6 +20,7 @@ from PySide6.QtGui import QImage, QMouseEvent, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from rc.cat.states import CatState
+from rc.cat.visemes import VisemeClassifier
 from rc.cat.window import CatWindow
 from rc.session import RCSession
 
@@ -53,6 +54,24 @@ class CatApp:
         self._app = QApplication.instance() or QApplication(sys.argv[:1])
         self._window = CatWindow()
         self._bridge = VoiceBridge()
+        self._visemes = VisemeClassifier()
+
+        # The mouth follows the audio that actually plays: tap the player's
+        # block callback (Dexter drives its mouth from the PCM it plays).
+        player = getattr(speaker, "_player", None)
+        if player is not None:
+            inner = getattr(player, "_on_play", None)
+
+            def on_play(block, rate, inner=inner):
+                try:
+                    self._visemes.feed(block, rate)
+                    self._window._anim.mouth_shape(self._visemes.shape)
+                except Exception:
+                    pass  # the mouth is cosmetic; never break playback
+                if callable(inner):
+                    inner(block, rate)
+
+            player._on_play = on_play
 
         self._bridge.level.connect(self._window.show_level)
         self._bridge.partial.connect(self._on_partial)

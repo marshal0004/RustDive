@@ -189,10 +189,16 @@ def _muzzle(painter: QPainter, pose: Pose) -> None:
     painter.setPen(QPen(OUTLINE, 2.0))
     painter.setBrush(Qt.BrushStyle.NoBrush)
     if pose.mouth > 0.1 or pose.surprised > 0.3:
-        # Talking: a round, open mouth.
-        open_h = 3.0 + pose.mouth * 7.0 + pose.surprised * 5.0
+        # Talking: the mouth's height follows pose.mouth, its width pose.mouth_wide
+        # (grins pull wide, "o" vowels round, everything else an oval).
+        open_h = 3.0 + pose.mouth * 13.0 + pose.surprised * 5.0
+        open_w = max(3.0, 6.0 + pose.mouth_wide * 9.0)
         painter.setBrush(PINK.darker(140))
-        painter.drawEllipse(QPointF(0.0, nose.y() + 8.0), 5.5, open_h)
+        painter.drawEllipse(QPointF(0.0, nose.y() + 9.0), open_w, open_h)
+        # a hint of tongue in a wide-open mouth
+        if open_h > 10.0:
+            painter.setBrush(PINK.darker(170))
+            painter.drawEllipse(QPointF(0.0, nose.y() + 9.0 + open_h * 0.45), open_w * 0.55, open_h * 0.4)
         painter.setBrush(Qt.BrushStyle.NoBrush)
     else:
         painter.drawLine(QPointF(0.0, nose.y() + 4.0), QPointF(0.0, nose.y() + 8.0))

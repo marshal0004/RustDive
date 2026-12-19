@@ -11,7 +11,9 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum
 
+from rc.cat.ambient import AmbientPlayer
 from rc.cat.pose import Pose
+from rc.cat.visemes import BIG, GRIN, REST, ROUND, SMALL_OPEN, WIDE
 
 
 class CatState(Enum):
@@ -62,6 +64,11 @@ class Animations:
     _surprise: _Signal = field(default_factory=lambda: _Signal(speed=9.0))
     _perk_l: _Signal = field(default_factory=lambda: _Signal(speed=12.0))
     _perk_r: _Signal = field(default_factory=lambda: _Signal(speed=12.0))
+    _ambient: AmbientPlayer = field(default_factory=AmbientPlayer)
+    _calm_since: float = 0.0
+    _mouth_shape: int = REST
+    _mouth_shape_until: float = 0.0
+    _poked_at: float = -100.0
 
     # ---- the state machine ----
 
@@ -99,6 +106,22 @@ class Animations:
 
     def mouth_energy(self, speaking: bool) -> None:
         self._mouth_level = 1.0 if speaking else 0.0
+        if not speaking:
+            self._mouth_shape = REST
+
+    def mouth_shape(self, shape: int) -> None:
+        """A viseme from the audio the cat is playing (see visemes.py)."""
+        if self._mouth_level > 0.0:
+            self._mouth_shape = shape
+
+    def poke(self) -> None:
+        """The user poked the cat: a startle reaction (Dexter's poke)."""
+        self._poked_at = self._t
+        self._surprise.value = 1.0
+        self._surprise.target = 0.0
+        if self.state is CatState.SLEEPING:
+            self.set_state(CatState.IDLE)
+        self._ambient = AmbientPlayer()  # a poke interrupts any idle act
 
     # ---- per-frame ----
 
@@ -151,7 +174,21 @@ class Animations:
             self._look_target = (0.0, 0.0)
 
         self._addressed_flash = max(0.0, self._addressed_flash - dt * 1.5)
-        return self._pose()
+
+        # Ambient idle acts: only in calm states, never while busy (Dexter's rule).
+        calm = self.state in (CatState.IDLE, CatState.LISTENING)
+        if calm:
+            self._calm_since += dt
+            if self._ambient.offer(self._t, self._calm_since):
+                pass  # a new act started; apply() bends the pose below
+        else:
+            self._calm_since = 0.0
+            self._ambient = AmbientPlayer()
+
+        pose = self._pose()
+        if calm:
+            self._ambient.apply(pose, self._t)
+        return pose
 
     def _pose(self) -> Pose:
         t = self._t
@@ -186,7 +223,35 @@ class Animations:
         if self._surprise.value > 0.4:
             bounce = (self._surprise.value - 0.4) * 1.5
 
-        mouth = self._mouth_level * (0.35 + 0.65 * abs(math.sin(t * 13.0)))
+        # The mouth: driven by the viseme classifier when audio is playing,
+        # a sine only as a fallback when just told "you are speaking".
+        mouth_wide = 0.0
+        if self._mouth_level > 0.0:
+            if self._mouth_shape != REST:
+                shape_open, shape_wide = {
+                    REST: (0.0, 0.0),
+                    SMALL_OPEN: (0.25, 0.1),
+                    ROUND: (0.45, -0.2),
+                    WIDE: (0.55, 0.3),
+                    GRIN: (0.4, 1.0),
+                    BIG: (0.9, 0.15),
+                }[self._mouth_shape]
+                mouth = shape_open * (0.7 + 0.3 * abs(math.sin(t * 9.0)))
+                mouth_wide = shape_wide
+            else:
+                mouth = self._mouth_level * (0.35 + 0.65 * abs(math.sin(t * 13.0)))
+        else:
+            mouth = 0.0
+
+        # A recent poke adds a startle wobble that dies out in ~0.6s.
+        poked = t - self._poked_at
+        if 0.0 <= poked < 0.6:
+            wobble = math.sin(poked * 30.0) * (1.0 - poked / 0.6)
+            poke_tilt = wobble * 10.0
+            poke_bounce = 0.3 * (1.0 - poked / 0.6)
+        else:
+            poke_tilt = 0.0
+            poke_bounce = 0.0
 
         wave = self._wave.value
         if wave > 0.05:
@@ -205,15 +270,16 @@ class Animations:
             blink=blink,
             glasses=self._glasses.value,
             look=self._look,
-            head_tilt=2.0 * math.sin(t * 0.4) if not asleep else 4.0,
+            head_tilt=(2.0 * math.sin(t * 0.4) if not asleep else 4.0) + poke_tilt,
             head_lift=self._head_lift.value,
-            mouth=mouth if self._mouth_level > 0.0 else 0.0,
+            mouth=mouth,
+            mouth_wide=mouth_wide,
             wave=wave,
             tap=tap,
-            bounce=bounce,
+            bounce=max(bounce, poke_bounce),
             zzz=(t % 3.0) / 3.0 if asleep else 0.0,
             whisker=whisker,
-            surprised=self._surprise.value,
+            surprised=max(self._surprise.value, poke_bounce),
         )
 
 

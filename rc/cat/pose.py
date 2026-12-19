@@ -30,6 +30,8 @@ class Pose:
     """Pixels the head sits higher (attention)."""
     mouth: float = 0.0
     """0 closed .. 1 open."""
+    mouth_wide: float = 0.0
+    """0 oval .. 1 pulled wide: grins, as the viseme classifier picks them."""
     wave: float = 0.0
     """0 arm down .. 1 raised and waving."""
     tap: float = 0.0
