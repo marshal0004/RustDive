@@ -1,0 +1,57 @@
+{
+  "unit": "src/localdive/voice/commands.py",
+  "files": 1,
+  "fingerprint": "ab69bdd8d1b3595d",
+  "file_sha256": {
+    "src/localdive/voice/commands.py": "b73258d190d2d0e05b0e041d800990689045ab4db19fb3dea1d03d9613ed6764"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 923,
+  "cases_hash": "b6c563fef4272dc6",
+  "coverage": {
+    "lines": 90,
+    "reached": 90,
+    "files": [
+      {
+        "file": "src/localdive/voice/commands.py",
+        "lines": 90,
+        "reached": 90,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 923,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "python3",
+    "version": "Python 3.12.16"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "localdive/rust/commands-rs",
+      "--inputs",
+      "localdive/rust/commands-rs/inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

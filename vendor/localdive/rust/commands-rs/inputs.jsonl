@@ -1,0 +1,58 @@
+{"fn": "fixed_request", "args": ["stop"]}
+{"fn": "fixed_request", "args": ["please stop"]}
+{"fn": "fixed_request", "args": ["hey stop it now"]}
+{"fn": "fixed_request", "args": ["ok stop"]}
+{"fn": "fixed_request", "args": ["no wait hold on"]}
+{"fn": "fixed_request", "args": ["cancel that"]}
+{"fn": "fixed_request", "args": ["dur"]}
+{"fn": "fixed_request", "args": ["stopp jetzt"]}
+{"fn": "fixed_request", "args": ["detente"]}
+{"fn": "fixed_request", "args": ["arrête ça suffit"]}
+{"fn": "fixed_request", "args": ["توقف"]}
+{"fn": "fixed_request", "args": ["रुको"]}
+{"fn": "fixed_request", "args": ["止まって"]}
+{"fn": "fixed_request", "args": ["멈춰줘"]}
+{"fn": "fixed_request", "args": ["停下来"]}
+{"fn": "fixed_request", "args": ["simama"]}
+{"fn": "fixed_request", "args": ["clear the screen"]}
+{"fn": "fixed_request", "args": ["clear"]}
+{"fn": "fixed_request", "args": ["ekranı temizle"]}
+{"fn": "fixed_request", "args": ["zeichnungen löschen"]}
+{"fn": "fixed_request", "args": ["limpia la pantalla"]}
+{"fn": "fixed_request", "args": ["efface l'écran"]}
+{"fn": "fixed_request", "args": ["清除屏幕"]}
+{"fn": "fixed_request", "args": ["화면 지워줘"]}
+{"fn": "fixed_request", "args": ["start over"]}
+{"fn": "fixed_request", "args": ["new conversation"]}
+{"fn": "fixed_request", "args": ["baştan başla"]}
+{"fn": "fixed_request", "args": ["von vorn"]}
+{"fn": "fixed_request", "args": ["recommence"]}
+{"fn": "fixed_request", "args": ["最初から"]}
+{"fn": "fixed_request", "args": ["open firefox and stop the music"]}
+{"fn": "fixed_request", "args": ["what time is it"]}
+{"fn": "fixed_request", "args": [""]}
+{"fn": "fixed_request", "args": ["..."]}
+{"fn": "fixed_request", "args": ["ok"]}
+{"fn": "yes_or_no", "args": ["yes"]}
+{"fn": "yes_or_no", "args": ["no"]}
+{"fn": "yes_or_no", "args": ["yes please"]}
+{"fn": "yes_or_no", "args": ["evet"]}
+{"fn": "yes_or_no", "args": ["ja"]}
+{"fn": "yes_or_no", "args": ["sí"]}
+{"fn": "yes_or_no", "args": ["नहीं"]}
+{"fn": "yes_or_no", "args": ["不"]}
+{"fn": "yes_or_no", "args": ["いや"]}
+{"fn": "yes_or_no", "args": ["maybe so"]}
+{"fn": "yes_or_no", "args": ["what time is it"]}
+{"fn": "is_follow_up", "args": ["then open the mail"]}
+{"fn": "is_follow_up", "args": ["open firefox"]}
+{"fn": "is_follow_up", "args": ["sonra müziği aç"]}
+{"fn": "is_follow_up", "args": ["然后打开邮件"]}
+{"fn": "is_follow_up", "args": ["それから開けて"]}
+{"fn": "without_echo", "args": ["clear the screen please", "I cleared the screen for you"]}
+{"fn": "without_echo", "args": ["open my mail", "open your mail"]}
+{"fn": "without_echo", "args": ["stop", "stopping now"]}
+{"fn": "without_echo", "args": ["dur dur", "duruyorum"]}
+{"fn": "without_echo", "args": ["识别准确", "识别准确吗"]}
+{"fn": "without_echo", "args": ["", "anything spoken"]}
+{"fn": "without_echo", "args": ["completely different text here", "unrelated words entirely"]}

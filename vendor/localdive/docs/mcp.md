@@ -1,0 +1,104 @@
+# MCP server
+
+localdive runs a local [Model Context Protocol](https://modelcontextprotocol.io/) server. Other agents can use its screen, input and voice tools on the same machine. Stdio is the default transport.
+
+## Start the server
+
+Run the source package directly:
+
+```sh
+uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
+```
+
+If localdive is already installed, run:
+
+```sh
+localdive mcp
+```
+
+Prepare the models and permissions on the same machine first:
+
+```sh
+localdive setup
+localdive setup --yes
+localdive doctor
+```
+
+## Tools
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `screenshot` | `monitor=None`, `max_side=1280` | PNG image content plus width, height and monitor |
+| `locate` | `target` | Coordinates, found state, optional box and note |
+| `click` | `target=None`, `x=None`, `y=None`, `button="left"`, `double=False` | Click by description or global coordinates |
+| `type_text` | `text`, `target=None`, `enter=False` | Type into focus or a target |
+| `press_keys` | `keys` | Press a list of key names together |
+| `scroll` | `direction`, `amount=5`, `target=None` | Scroll up, down, left or right |
+| `open` | `what` | Open an app, URL or path |
+| `point` | `target`, `note=""` | Draw a pointer without clicking |
+| `say` | `text` | Speak through the attached local voice |
+| `listen` | `seconds=8` | Record and transcribe the microphone |
+| `run_task` | `goal`, `mode="do"`, `max_steps=25` | Run the decision loop; modes are `do`, `show` and `auto` |
+| `status` | None | `ok` (bool), `version` (str), `profile` (str or null), `stopped` (bool), `overlay` (bool), `voice` (bool) |
+
+Give `click` either a target or both coordinates. Use `mode="show"` to remove input actions from the decision options. Use `mode="auto"` to make one routing decision among `act`, `show`, `answer` and `ask` before localdive follows that route.
+
+## Client configuration
+
+Claude Desktop, Cursor, LM Studio and similar clients use this JSON shape:
+
+```json
+{
+  "mcpServers": {
+    "localdive": {
+      "command": "uvx",
+      "args": ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+    }
+  }
+}
+```
+
+OpenCode takes one command array:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "localdive": {
+        "type": "local",
+        "command": ["uvx", "--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+      }
+    }
+  }
+}
+```
+
+Ready-to-paste files and client-specific locations are indexed in [docs/integrations](integrations/README.md). For Hermes there is also a [plugin](hermes.md) that does this.
+
+## Risk confirmation
+
+Risky actions use the overlay when it is attached. Without an overlay, the server asks through MCP elicitation when the client supports it. If neither confirmation path is available, the action is refused.
+
+`--allow-risky` removes this refusal and elicitation boundary for actions accepted by the policy:
+
+```sh
+localdive mcp --allow-risky
+```
+
+Use it only for a client and task you trust. The safety policy still evaluates actions and dry-run behavior still applies.
+
+## Loopback HTTP
+
+Stdio is recommended for local clients. For a client that needs streamable HTTP, bind an explicit loopback address and port:
+
+```sh
+localdive mcp --http 127.0.0.1:8765
+```
+
+The server rejects wildcard and non-loopback addresses. Keep the endpoint on your machine.
+
+## Data boundary
+
+localdive executes tools and runs its configured models locally. The MCP client receives tool arguments and results, including screenshots and transcripts when those tools are called. A hosted client can send that content to its provider. Review the client's data policy before granting screen or microphone access.
+
+localdive itself has no telemetry, hosted relay or account requirement.

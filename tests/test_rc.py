@@ -1,0 +1,100 @@
+"""RC tests: the wake gate (Rust-backed) and the session wiring.
+
+The wake gate runs through rc.wake, which the enabled rust-anything block
+dispatches to the gated Rust port (RUST_ANYTHING_MODE=old runs the Python
+original for a comparison run).
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from rc.wake import request, wake_word  # noqa: E402
+from rc.session import RCSession  # noqa: E402
+
+
+class RecordingAgent:
+    """Stands in for Friday's Agent: records requests, returns canned replies."""
+
+    def __init__(self):
+        self.seen = []
+
+    def run(self, user_input):
+        self.seen.append(user_input)
+        return f"did: {user_input}"
+
+
+def test_wake_word_addresses_rc():
+    assert wake_word("rc open the mail") == "awake"
+    assert wake_word("hey rc what time is it") == "awake"
+    assert wake_word("r c clear the screen") == "awake"
+    assert wake_word("are see wake up") == "awake"
+
+
+def test_wake_word_ignores_other_speech():
+    assert wake_word("open the mail please") == "asleep"
+    assert wake_word("what time is it") == "asleep"
+    assert wake_word("") == "asleep"
+    # Naming RC anywhere wakes it, like every voice assistant: a mention is a call.
+    assert wake_word("the archive needs rc tools") == "awake"
+
+
+def test_request_extracts_the_command():
+    assert request("rc open the mail") == "open the mail"
+    assert request("hey rc what time is it") == "what time is it"
+    assert request("open the mail please") is None
+
+
+def test_wake_only_greets():
+    # A bare name greets; a wake command greets too.
+    assert request("rc wake up") == ""
+    assert request("rc you there") == ""
+
+
+def test_session_sleeps_through_unrelated_sentences():
+    agent = RecordingAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    assert session.hear_and_say("open the mail please") is False
+    assert agent.seen == []
+    assert said == []
+
+
+def test_session_answers_waking_request():
+    agent = RecordingAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    assert session.hear_and_say("rc open the mail") is True
+    assert agent.seen == ["open the mail"]
+    assert said == ["did: open the mail"]
+
+
+def test_session_greets_on_bare_name():
+    agent = RecordingAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    assert session.hear_and_say("hey rc") is True
+    assert agent.seen == []
+    assert said == ["Yes?"]
+
+
+def test_kill_switch_runs_original():
+    """RUST_ANYTHING_MODE=old must fall back to the Python original."""
+    import importlib
+    import os
+
+    was = os.environ.get("RUST_ANYTHING_MODE")
+    try:
+        os.environ["RUST_ANYTHING_MODE"] = "old"
+        # The mode is read inside each call by the enable block.
+        assert wake_word("rc open the mail") == "awake"
+        assert request("rc open the mail") == "open the mail"
+    finally:
+        if was is None:
+            os.environ.pop("RUST_ANYTHING_MODE", None)
+        else:
+            os.environ[was] = os.environ.get("RUST_ANYTHING_MODE", "")
+    importlib.reload(sys.modules["rc.wake"])

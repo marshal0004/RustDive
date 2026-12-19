@@ -1,0 +1,88 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/localdive/voice/echo.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "echo-rs",
+  "exports": [],
+  "classes": [
+    {
+      "name": "EchoFilter",
+      "file": "src/localdive/voice/echo.py",
+      "line": 42,
+      "constructor": [],
+      "methods": [
+        {
+          "name": "played",
+          "file": "src/localdive/voice/echo.py",
+          "line": 57,
+          "params": [
+            {
+              "name": "samples",
+              "ts_type": "np.ndarray",
+              "optional": false,
+              "rest": false
+            },
+            {
+              "name": "rate",
+              "ts_type": "int",
+              "optional": false,
+              "rest": false
+            }
+          ],
+          "returns": "undefined",
+          "is_async": false,
+          "is_generator": false,
+          "type_params": [],
+          "uses_instanceof": false
+        },
+        {
+          "name": "reference",
+          "file": "src/localdive/voice/echo.py",
+          "line": 70,
+          "params": [
+            {
+              "name": "count",
+              "ts_type": "int",
+              "optional": false,
+              "rest": false
+            }
+          ],
+          "returns": "np.ndarray",
+          "is_async": false,
+          "is_generator": false,
+          "type_params": [],
+          "uses_instanceof": false
+        },
+        {
+          "name": "clean",
+          "file": "src/localdive/voice/echo.py",
+          "line": 83,
+          "params": [
+            {
+              "name": "heard",
+              "ts_type": "np.ndarray",
+              "optional": false,
+              "rest": false
+            },
+            {
+              "name": "reference",
+              "ts_type": "np.ndarray",
+              "optional": false,
+              "rest": false
+            }
+          ],
+          "returns": "np.ndarray[]",
+          "is_async": false,
+          "is_generator": false,
+          "type_params": [],
+          "uses_instanceof": false
+        }
+      ],
+      "blocker": null
+    }
+  ],
+  "js_only": [],
+  "end_state": "bindings"
+}

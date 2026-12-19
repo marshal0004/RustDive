@@ -1,0 +1,76 @@
+{
+  "unit": "src/localdive/voice/echo.py",
+  "files": 1,
+  "fingerprint": "57c8698f49e74c30",
+  "file_sha256": {
+    "src/localdive/voice/echo.py": "94148893ec96c83af0af8fd2cdf681281fab8a29306692a69f495a347d33f0f9"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 215,
+  "cases_hash": "48b4b3d6b517ed11",
+  "coverage": {
+    "lines": 125,
+    "reached": 63,
+    "files": [
+      {
+        "file": "src/localdive/voice/echo.py",
+        "lines": 125,
+        "reached": 63,
+        "missed": "61-68, 74-75, 90-91, 93-107, 122-124, 126, 129-133, 135-138, 140-141, 143-146, 148-153, 156-157, 161-166, 170, 174"
+      }
+    ]
+  },
+  "generated": 215,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [
+    {
+      "class": "EchoFilter",
+      "states": 1,
+      "transitions": 15,
+      "scenarios": 15,
+      "deepest": 0,
+      "calls": 15,
+      "checked": 0,
+      "bounds": {
+        "states": 100,
+        "depth": 8
+      }
+    }
+  ],
+  "sources": true,
+  "runtime": {
+    "program": "python3",
+    "version": "Python 3.12.16"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/echo-rs",
+      "--from-tests",
+      "--",
+      "python3",
+      "-m",
+      "pytest",
+      "tests/voice/test_voice_echo.py",
+      "-q"
+    ],
+    "cwd": "../.."
+  }
+}

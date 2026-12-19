@@ -1,0 +1,40 @@
+{"fn": "wake_word", "args": ["rc open the mail"]}
+{"fn": "wake_word", "args": ["hey rc what time is it"]}
+{"fn": "wake_word", "args": ["ok rc stop"]}
+{"fn": "wake_word", "args": ["r c clear the screen"]}
+{"fn": "wake_word", "args": ["are see wake up"]}
+{"fn": "wake_word", "args": ["rc"]}
+{"fn": "wake_word", "args": ["rc, wake up"]}
+{"fn": "wake_word", "args": ["so, ok rc, open firefox"]}
+{"fn": "wake_word", "args": ["open the mail please"]}
+{"fn": "wake_word", "args": ["what time is it"]}
+{"fn": "wake_word", "args": [""]}
+{"fn": "wake_word", "args": ["hey there rc"]}
+{"fn": "wake_word", "args": ["yo arcee status"]}
+{"fn": "wake_word", "args": ["RC!"]}
+{"fn": "wake_word", "args": ["r.c. open the mail"]}
+{"fn": "wake_word", "args": ["are you there rc"]}
+{"fn": "wake_word", "args": ["the archive needs rc tools"]}
+{"fn": "wake_word", "args": ["ok are see what's the weather"]}
+{"fn": "request", "args": ["rc open the mail"]}
+{"fn": "request", "args": ["hey rc what time is it"]}
+{"fn": "request", "args": ["ok rc stop"]}
+{"fn": "request", "args": ["rc, wake up"]}
+{"fn": "request", "args": ["rc you there"]}
+{"fn": "request", "args": ["rc are you awake"]}
+{"fn": "request", "args": ["so, ok rc, open firefox"]}
+{"fn": "request", "args": ["r c clear the screen"]}
+{"fn": "request", "args": ["are see wake up"]}
+{"fn": "request", "args": ["rc"]}
+{"fn": "request", "args": ["open the mail please"]}
+{"fn": "request", "args": [""]}
+{"fn": "request", "args": ["hey rc"]}
+{"fn": "request", "args": ["ok rc"]}
+{"fn": "request", "args": ["rc, are you there"]}
+{"fn": "request", "args": ["rc hey open the mail"]}
+{"fn": "wake_word", "args": ["arcee you there"]}
+{"fn": "wake_word", "args": ["hi arcee status report"]}
+{"fn": "request", "args": ["hi arcee status report"]}
+{"fn": "request", "args": ["hey hey rc open the door"]}
+{"fn": "request", "args": ["ok ok rc what time"]}
+{"fn": "request", "args": ["ok rc stop now"]}
