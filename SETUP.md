@@ -48,6 +48,7 @@ Friday's brain needs its own requirements (in the venv):
 
 ```bash
 pip install -r vendor/friday/requirements.txt
+pip install ollama          # Friday's default model client
 ```
 
 ## 4. The Rust cores (already built)

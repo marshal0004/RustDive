@@ -27,6 +27,28 @@ class RecordingAgent:
         return f"did: {user_input}"
 
 
+class FridayLikeAgent:
+    """Mimics Friday's real Agent.run: a generator of events, final one last."""
+
+    def __init__(self):
+        self.seen = []
+
+    def run(self, user_input):
+        self.seen.append(user_input)
+        yield {"type": "plan", "tasks": []}
+        yield {"type": "task_start", "task": {}}
+        yield {"type": "done", "content": f"friday did: {user_input}", "final": True}
+
+
+def test_session_consumes_fridays_event_stream():
+    agent = FridayLikeAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    assert session.hear_and_say("rc open the mail") is True
+    assert agent.seen == ["open the mail"]
+    assert said == ["friday did: open the mail"]
+
+
 def test_wake_word_addresses_rc():
     assert wake_word("rc open the mail") == "awake"
     assert wake_word("hey rc what time is it") == "awake"

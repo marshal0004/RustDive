@@ -34,7 +34,20 @@ class RCSession:
             self._awake = True
             return "Yes?"
         self._awake = False
-        return self._agent.run(wanted)
+        return self._final_reply(self._agent.run(wanted))
+
+    @staticmethod
+    def _final_reply(answer) -> str:
+        """Friday's Agent.run is a generator of event dicts ending in a
+        'done' event; plain-string answers (tests, other agents) pass
+        through unchanged."""
+        if isinstance(answer, str):
+            return answer
+        final = "Done."
+        for event in answer:
+            if isinstance(event, dict) and event.get("final"):
+                final = event.get("content", "") or final
+        return final
 
     def say(self, text: str) -> None:
         self._on_say(text)
