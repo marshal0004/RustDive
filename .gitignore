@@ -9,3 +9,4 @@ target/
 # .gitignore files.
 !rust/wake-rs/python/wake_rs/_native.abi3.so
 !vendor/localdive/rust/commands-rs/python/commands_rs/_native.abi3.so
+*.whl
