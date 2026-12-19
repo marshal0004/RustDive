@@ -1,0 +1,8 @@
+target/
+*.node
+pkg/
+.rust-anything/
+*.so
+!_native.abi3.so
+*.pyd
+__pycache__/

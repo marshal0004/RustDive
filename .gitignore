@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+target/
+.pytest_cache/
+# Built native modules are committed on purpose: RC must run without a Rust
+# toolchain. The negation below overrides `*.so` rules inherited from vendored
+# .gitignore files.
+!rust/wake-rs/python/wake_rs/_native.abi3.so
+!vendor/localdive/rust/commands-rs/python/commands_rs/_native.abi3.so

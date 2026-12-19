@@ -1,0 +1,100 @@
+"""RC's entry point: run the merged assistant.
+
+Two modes:
+  rc voice   — LocalDive's microphone loop; every finished sentence goes
+               through the Rust wake gate, and waking requests run through
+               Friday's agent. Say "rc <request>" or just "rc" to wake it.
+  rc text    — the same loop on stdin, for machines without a microphone.
+
+Both parts stay importable and testable without audio hardware: the voice
+loop is only entered when the voice stack imports cleanly (LocalDive's
+optional extras) and a microphone is present.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from rc.session import RCSession
+
+
+def make_agent(language: str = "english"):
+    """Friday's brain, imported lazily: it pulls its whole plugin tree."""
+    sys.path.insert(0, _friday_path())
+    from agent.core import Agent
+
+    return Agent(language=language)
+
+
+def _friday_path() -> str:
+    import os
+
+    return os.environ.get("RC_FRIDAY_PATH", _default_friday())
+
+
+def _default_friday() -> str:
+    import os
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.normpath(os.path.join(here, "..", "vendor", "friday"))
+
+
+def run_text(language: str = "english") -> None:
+    """The REPL: every line is one sentence through the session."""
+    agent = make_agent(language)
+    session = RCSession(agent, on_say=print)
+    print("RC is listening (text mode). Say 'rc <request>'; empty line quits.")
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            break
+        if not session.hear_and_say(line):
+            print("(RC stays asleep: the sentence did not address it.)")
+
+
+def run_voice(language: str = "english") -> None:
+    """The microphone loop: LocalDive's listener feeds the session."""
+    sys.path.insert(0, _localdive_path())
+    try:
+        from localdive.voice.listener import Listener
+    except ImportError as exc:  # the voice extras are not installed
+        raise SystemExit(
+            "The voice stack is not installed. Run `pip install -e '.[voice]'` "
+            "in the localdive checkout, or use `rc text`."
+        ) from exc
+
+    agent = make_agent(language)
+    from localdive.voice.tts import speak
+
+    session = RCSession(agent, on_say=speak)
+    print("RC is listening. Say 'rc' to wake it.")
+    for sentence in Listener():
+        session.hear_and_say(sentence)
+
+
+def _localdive_path() -> str:
+    import os
+
+    return os.environ.get("RC_LOCALDIVE_PATH", _default_localdive())
+
+
+def _default_localdive() -> str:
+    import os
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.normpath(os.path.join(here, "..", "vendor", "localdive", "src"))
+
+
+def main() -> None:
+    mode = sys.argv[1] if len(sys.argv) > 1 else "text"
+    language = "english"
+    if "--hinglish" in sys.argv:
+        language = "hinglish"
+    if mode == "voice":
+        run_voice(language)
+    else:
+        run_text(language)
+
+
+if __name__ == "__main__":
+    main()

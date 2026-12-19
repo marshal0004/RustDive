@@ -1,0 +1,462 @@
+{"fn": "wake_word", "args": ["hello world{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.path"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödéünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["  padded  hello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["é"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["src/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀a"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["Hello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [""], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["  padded  "], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["helloΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀cé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["HELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straßetab\tseparated"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["helloHELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["İstanbul"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀ca.b.c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["tab\tseparated"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ab"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀c{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.path  padded  "], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing.line1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abHello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["日本語のテキスト"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leadingtab\tseparated"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣsrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing.Hello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello world"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2line1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mixa😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:cünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣemoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":HELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["  padded  a"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["日本語のテキストΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.path:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bomhello world"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:cstraße"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣhello world"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.patha"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abtrailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀trailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing.a😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["étrailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["é.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödé:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣstraße"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["{name} has {count} items:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödé./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":  padded  "], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀line1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing.a..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bom:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["tab\tseparatedsrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:cemoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bom./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aHELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.pathab"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣHello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a..bhello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.pathé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["HELLOé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bomstraße"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["src/a/b.tssrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["Hello Worldsrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["Hello World.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["İstanbul日本語のテキスト"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.pathsrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bomΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leading日本語のテキスト"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["é日本語のテキスト"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣa:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["absrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.json﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["HELLOabc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.jsoné"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abctrailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aa..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödésrc/a/b.ts"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straßea:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":é"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abcΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣ﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello worldhello world"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bomHELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straßea"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:cabc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aba"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["é  padded  "], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mixemoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀abc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1HELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀a..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.c./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bom{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aba:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["{name} has {count} itemsΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello worlda"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2Hello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ahello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a..b﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["Hello Worldline1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.jsona.b.c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mix😀"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["{name} has {count} items{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:b:chello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["HELLOa..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aba😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.json:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abc  padded  "], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hellokey_name-1"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["{name} has {count} itemsa"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣ:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿bomns:key.path"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mixa.b.c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abcİstanbul"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.path./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1ab"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["./x/**/*.jsonns:key.path"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hellostraße"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödékey_name-1"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing.ΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["İstanbula"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße😀"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.cé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straßeabc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["😀.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["HELLOünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["İstanbulünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["日本語のテキスト.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.pathtab\tseparated"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abc:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["  padded  :"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":😀"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leadinga"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße{name} has {count} items"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["line1\nline2hello world"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leadingΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["src/a/b.tsline1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1emoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ΣΊΣΥΦΟΣünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["tab\tseparateda..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [":trailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["tab\tseparatedkey_name-1"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ab.leading"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["key_name-1ns:key.path"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a日本語のテキスト"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aHello World"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello worlda..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["helloa😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["hello worlda.b.c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.cemoji 👍🏽 mix"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": [".leadingünïcödé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straßetrailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["Hello Worldé"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿boma:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["trailing../x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.path﻿bom"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["﻿boma😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀cΣΊΣΥΦΟΣ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abHELLO"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.chello"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ünïcödéa..b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["emoji 👍🏽 mixab"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ns:key.patha😀b😀c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["straße./x/**/*.json"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a.b.ca:b:c"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abcab"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["İstanbultrailing."], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a:"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["abcline1\nline2"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b😀cabc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["héllo wörld"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["👍🏽 thumbs"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["日本語"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["ılık ırmak"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["👨‍👩‍👧 family"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a😀b"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a²b x½ y①"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["aⅠb Ⅻ"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["a𐐀b 𝐀bc"], "ok": "asleep", "post": true}
+{"fn": "wake_word", "args": ["कि ٣٤"], "ok": "asleep", "post": true}
+{"fn": "request", "args": ["trailing."], "ok": null, "post": true}
+{"fn": "request", "args": [":"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello"], "ok": null, "post": true}
+{"fn": "request", "args": ["abctrailing."], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["abc"], "ok": null, "post": true}
+{"fn": "request", "args": ["a.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["line1\nline2a..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbultab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["ΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["é😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b😀c"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.json"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} items"], "ok": null, "post": true}
+{"fn": "request", "args": ["straße"], "ok": null, "post": true}
+{"fn": "request", "args": ["trailing.Hello World"], "ok": null, "post": true}
+{"fn": "request", "args": ["a"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語のテキスト"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOİstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["abkey_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": [".leading"], "ok": null, "post": true}
+{"fn": "request", "args": ["é﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["Hello World"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.ts.leading"], "ok": null, "post": true}
+{"fn": "request", "args": [""], "ok": null, "post": true}
+{"fn": "request", "args": ["ΣΊΣΥΦΟΣa..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["é"], "ok": null, "post": true}
+{"fn": "request", "args": ["ünïcödé"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..bab"], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b😀cΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:c:"], "ok": null, "post": true}
+{"fn": "request", "args": ["éa.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["tab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello world  padded  "], "ok": null, "post": true}
+{"fn": "request", "args": ["abchello"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsontab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["emoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["  padded  "], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLO😀"], "ok": null, "post": true}
+{"fn": "request", "args": [":  padded  "], "ok": null, "post": true}
+{"fn": "request", "args": ["abctab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello worldsrc/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLO./x/**/*.json"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["ékey_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": ["ab"], "ok": null, "post": true}
+{"fn": "request", "args": ["line1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.ts😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["abcline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOünïcödé"], "ok": null, "post": true}
+{"fn": "request", "args": ["ésrc/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..b{name} has {count} items"], "ok": null, "post": true}
+{"fn": "request", "args": ["ünïcödéHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["straße﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["line1\nline2hello"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbula..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello日本語のテキスト"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀hello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": [":﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": [":a"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} itemsİstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["straße:"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:c.leading"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbul日本語のテキスト"], "ok": null, "post": true}
+{"fn": "request", "args": ["ünïcödéhello"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbulabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["helloa:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tskey_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bomab"], "ok": null, "post": true}
+{"fn": "request", "args": ["ünïcödékey_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsns:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} itemsabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßea😀b😀c"], "ok": null, "post": true}
+{"fn": "request", "args": ["aΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": [".leading.leading"], "ok": null, "post": true}
+{"fn": "request", "args": [".leading  padded  "], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOtab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀日本語のテキスト"], "ok": null, "post": true}
+{"fn": "request", "args": ["aİstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["ab﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.pathemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßestraße"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsab"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語のテキストünïcödé"], "ok": null, "post": true}
+{"fn": "request", "args": [":Hello World"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["ΣΊΣΥΦΟΣ😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["  padded  a😀b😀c"], "ok": null, "post": true}
+{"fn": "request", "args": ["abcstraße"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:cns:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsonabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1ünïcödé"], "ok": null, "post": true}
+{"fn": "request", "args": ["  padded  hello"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßeemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["abca:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀src/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀a.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOhello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b😀cns:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["hellotab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語のテキストstraße"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..b日本語のテキスト"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.patha..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["emoji 👍🏽 mixa.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": [".leadingΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bomtab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsa.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["ΣΊΣΥΦΟΣhello"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsona.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßeHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbul./x/**/*.json"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbulstraße"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsona😀b😀c"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} items😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.json.leading"], "ok": null, "post": true}
+{"fn": "request", "args": ["a.b.cabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bomΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": [":tab\tseparated"], "ok": null, "post": true}
+{"fn": "request", "args": ["  padded  a.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": [".leadinga"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello worldhello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["trailing.a..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.patha"], "ok": null, "post": true}
+{"fn": "request", "args": ["ab{name} has {count} items"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:cemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} itemsline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..babc"], "ok": null, "post": true}
+{"fn": "request", "args": [":hello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1key_name-1"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbulemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:cΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bomHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1src/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["😀😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßea.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tssrc/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsonhello"], "ok": null, "post": true}
+{"fn": "request", "args": ["a.b.c﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["ünïcödéa:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.pathab"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..bline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["éline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["aa:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b😀chello"], "ok": null, "post": true}
+{"fn": "request", "args": ["a{name} has {count} items"], "ok": null, "post": true}
+{"fn": "request", "args": ["emoji 👍🏽 mixemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": [".leadinga:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.path﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["abΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.pathline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsonİstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["éemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["aHello World"], "ok": null, "post": true}
+{"fn": "request", "args": ["asrc/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsontrailing."], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:chello"], "ok": null, "post": true}
+{"fn": "request", "args": ["İstanbul😀"], "ok": null, "post": true}
+{"fn": "request", "args": ["Hello Worlda.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..ba.b.c"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsΣΊΣΥΦΟΣ"], "ok": null, "post": true}
+{"fn": "request", "args": ["﻿bomtrailing."], "ok": null, "post": true}
+{"fn": "request", "args": ["trailing.src/a/b.ts"], "ok": null, "post": true}
+{"fn": "request", "args": ["a.b.ca"], "ok": null, "post": true}
+{"fn": "request", "args": ["HELLOa:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["emoji 👍🏽 mixa😀b😀c"], "ok": null, "post": true}
+{"fn": "request", "args": ["aHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["ΣΊΣΥΦΟΣ:"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1ns:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["straßens:key.path"], "ok": null, "post": true}
+{"fn": "request", "args": ["  padded  line1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello:"], "ok": null, "post": true}
+{"fn": "request", "args": ["abcab"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語のテキストa..b"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:cİstanbul"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsonHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["hello worldHELLO"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語のテキスト:"], "ok": null, "post": true}
+{"fn": "request", "args": ["a:b:c﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["{name} has {count} items﻿bom"], "ok": null, "post": true}
+{"fn": "request", "args": ["trailing.{name} has {count} items"], "ok": null, "post": true}
+{"fn": "request", "args": ["./x/**/*.jsonemoji 👍🏽 mix"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tsline1\nline2"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1:"], "ok": null, "post": true}
+{"fn": "request", "args": ["ns:key.patha:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": [":é"], "ok": null, "post": true}
+{"fn": "request", "args": ["key_name-1a:b:c"], "ok": null, "post": true}
+{"fn": "request", "args": ["a..btrailing."], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b😀cabc"], "ok": null, "post": true}
+{"fn": "request", "args": ["src/a/b.tshello world"], "ok": null, "post": true}
+{"fn": "request", "args": ["héllo wörld"], "ok": null, "post": true}
+{"fn": "request", "args": ["👍🏽 thumbs"], "ok": null, "post": true}
+{"fn": "request", "args": ["日本語"], "ok": null, "post": true}
+{"fn": "request", "args": ["ılık ırmak"], "ok": null, "post": true}
+{"fn": "request", "args": ["👨‍👩‍👧 family"], "ok": null, "post": true}
+{"fn": "request", "args": ["a b"], "ok": null, "post": true}
+{"fn": "request", "args": ["a😀b"], "ok": null, "post": true}
+{"fn": "request", "args": ["a²b x½ y①"], "ok": null, "post": true}
+{"fn": "request", "args": ["aⅠb Ⅻ"], "ok": null, "post": true}
+{"fn": "request", "args": ["a𐐀b 𝐀bc"], "ok": null, "post": true}
+{"fn": "request", "args": ["कि ٣٤"], "ok": null, "post": true}
+{"fn": "wake_word", "args": ["rc open the mail"], "ok": "awake", "post": true,"from":{"source":"inputs","line":1,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["hey rc what time is it"], "ok": "awake", "post": true,"from":{"source":"inputs","line":2,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["ok rc stop"], "ok": "awake", "post": true,"from":{"source":"inputs","line":3,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["r c clear the screen"], "ok": "awake", "post": true,"from":{"source":"inputs","line":4,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["are see wake up"], "ok": "awake", "post": true,"from":{"source":"inputs","line":5,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":6,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["rc, wake up"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":7,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["so, ok rc, open firefox"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":8,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["open the mail please"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":9,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["what time is it"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":10,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": [""], "ok": "asleep", "post": true,"from":{"source":"inputs","line":11,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["hey there rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":12,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["yo arcee status"], "ok": "awake", "post": true,"from":{"source":"inputs","line":13,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["RC!"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":14,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["r.c. open the mail"], "ok": "awake", "post": true,"from":{"source":"inputs","line":15,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["are you there rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":16,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["the archive needs rc tools"], "ok": "awake", "post": true,"from":{"source":"inputs","line":17,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["ok are see what's the weather"], "ok": "awake", "post": true,"from":{"source":"inputs","line":18,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc open the mail"], "ok": "open the mail", "post": true,"from":{"source":"inputs","line":19,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["hey rc what time is it"], "ok": "what time is it", "post": true,"from":{"source":"inputs","line":20,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["ok rc stop"], "ok": "stop", "post": true,"from":{"source":"inputs","line":21,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc, wake up"], "ok": null, "post": true,"from":{"source":"inputs","line":22,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc you there"], "ok": "", "post": true,"from":{"source":"inputs","line":23,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc are you awake"], "ok": "are you awake", "post": true,"from":{"source":"inputs","line":24,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["so, ok rc, open firefox"], "ok": null, "post": true,"from":{"source":"inputs","line":25,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["r c clear the screen"], "ok": "c clear the screen", "post": true,"from":{"source":"inputs","line":26,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["are see wake up"], "ok": "see wake up", "post": true,"from":{"source":"inputs","line":27,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc"], "ok": "", "post": true,"from":{"source":"inputs","line":28,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["open the mail please"], "ok": null, "post": true,"from":{"source":"inputs","line":29,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": [""], "ok": null, "post": true,"from":{"source":"inputs","line":30,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["hey rc"], "ok": "", "post": true,"from":{"source":"inputs","line":31,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["ok rc"], "ok": "", "post": true,"from":{"source":"inputs","line":32,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc, are you there"], "ok": null, "post": true,"from":{"source":"inputs","line":33,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc hey open the mail"], "ok": "hey open the mail", "post": true,"from":{"source":"inputs","line":34,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["arcee you there"], "ok": "awake", "post": true,"from":{"source":"inputs","line":35,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["hi arcee status report"], "ok": "awake", "post": true,"from":{"source":"inputs","line":36,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["hi arcee status report"], "ok": "status report", "post": true,"from":{"source":"inputs","line":37,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["hey hey rc open the door"], "ok": "open the door", "post": true,"from":{"source":"inputs","line":38,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["ok ok rc what time"], "ok": "what time", "post": true,"from":{"source":"inputs","line":39,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["ok rc stop now"], "ok": "stop now", "post": true,"from":{"source":"inputs","line":40,"file":"rust/wake-rs/inputs.jsonl"}}
