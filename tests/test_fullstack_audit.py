@@ -81,11 +81,28 @@ def test_tool_runs_and_memory_persists():
     import core.memory as memory_mod
 
     # Hermetic: forget whatever earlier tests left in the process's memory.
-    memory_mod._long_term._entries.clear()
-    memory_mod._long_term._dirty = False
+    # The memory_recall reflex reads the vector/embedding stores; stale
+    # pickles from a previous run would answer "Relevant memories" and
+    # swallow the request before the planner could store it.
+    import core.memory as memory_mod
+    from core.memory import EmbeddingEngine, LongTermMemory, VectorMemory, WorkingMemory
+
     long_term_file = memory_mod._long_term._file_path
+    Path(long_term_file).parent.mkdir(exist_ok=True)
+    for pkl in Path(long_term_file).parent.glob("*.pkl"):
+        pkl.unlink()
+    memory_mod._long_term = LongTermMemory(long_term_file)
+    memory_mod._vector = VectorMemory()
+    memory_mod._embeddings = EmbeddingEngine()
+    memory_mod._working = WorkingMemory()
+    memory_mod._manager.long_term = memory_mod._long_term
+    memory_mod._manager.vector = memory_mod._vector
+    memory_mod._manager.embeddings = memory_mod._embeddings
+    memory_mod._manager.working = memory_mod._working
     if Path(long_term_file).exists():
         Path(long_term_file).unlink()
+    memory_mod._long_term._entries.clear()
+    memory_mod._long_term._dirty = False
 
     from rc.session import RCSession
     from rc.__main__ import make_agent

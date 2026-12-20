@@ -194,6 +194,16 @@ def _handle_memory_recall(query: str) -> str | None:
     try:
         from core.memory import get_memory_manager
 
+        # "remember that I drink chai" is a STORE request: the planner must
+        # see it (it runs the remember tool). Only retrieval phrasings —
+        # "what do you remember about X", "search memory for X", "do you
+        # remember X" — may be answered from memory here.
+        is_store = re.search(r"(?i)\b(remember|memorize|note down)\b", query) and not re.search(
+            r"(?i)\b(what|which|search|find|look up|look-up|do you|did i|have i|any(dthing|body)?\b.*\bmemory)\b",
+            query,
+        )
+        if is_store:
+            return None
         mm = get_memory_manager()
         search_term = re.sub(
             r"(?i)(remember|recall|what (do you know|did i)|search memory|find memory|look up)", "", query
