@@ -150,6 +150,8 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
         "barge_in": "auto",
         "partial_transcripts": True,
         "partial_interval": 0.6,
+        "language": "auto",
+        "threads": 1,
     }
     assert loaded["reply"]["voice"] is True
 

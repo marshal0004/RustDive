@@ -28,11 +28,17 @@ def _pick(model_dir: Path, pattern: str) -> Path:
     return (quantized or matches)[0]
 
 
-def build_recognizer(info: ModelInfo, model_dir: Path, *, num_threads: int = 1) -> object:
-    """Create the sherpa-onnx recognizer for a registry entry."""
-    if info.engine not in ("moonshine_v2", "moonshine", "sense_voice", "gigaam_v4"):
+def build_recognizer(
+    info: ModelInfo, model_dir: Path, *, num_threads: int = 1, language: str = "auto"
+) -> object:
+    """Create the sherpa-onnx recognizer for a registry entry.
+
+    language is the recognition language of models that support one; "auto" detects it
+    per sentence, a code like "hi" skips the detection and starts decoding sooner.
+    """
+    if info.engine not in ("moonshine_v2", "moonshine", "sense_voice", "whisper", "gigaam_v4"):
         raise STTError(f"{info.key}: unknown STT engine {info.engine!r}")
-    tokens = str(_pick(model_dir, "tokens.txt"))
+    tokens = str(_pick(model_dir, "*tokens.txt"))
     if info.engine == "gigaam_v4":
         return sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(_pick(model_dir, "encoder.int8.onnx")),
@@ -63,6 +69,16 @@ def build_recognizer(info: ModelInfo, model_dir: Path, *, num_threads: int = 1) 
             uncached_decoder=str(_pick(model_dir, "uncached_decode*.onnx")),
             cached_decoder=str(_pick(model_dir, "cached_decode*.onnx")),
             tokens=tokens,
+            num_threads=num_threads,
+        )
+    if info.engine == "whisper":
+        # Whisper has no "auto" code; sherpa-onnx detects the language when it is empty.
+        return sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=str(_pick(model_dir, "*encoder*.onnx")),
+            decoder=str(_pick(model_dir, "*decoder*.onnx")),
+            tokens=tokens,
+            language=language if language and language != "auto" else "",
+            task="transcribe",
             num_threads=num_threads,
         )
     return sherpa_onnx.OfflineRecognizer.from_sense_voice(
@@ -154,6 +170,7 @@ def load_stt(
     cache: Path | None = None,
     num_threads: int = 1,
     partial_interval: float = PARTIAL_INTERVAL,
+    language: str = "auto",
     progress: Progress | None = None,
     client: httpx.Client | None = None,
 ) -> SherpaSTT:
@@ -162,5 +179,7 @@ def load_stt(
     if info.kind != "stt":
         raise STTError(f"{key} is a {info.kind} model, expected stt")
     model_dir = ensure_model(key, cache=cache, progress=progress, client=client)
-    recognizer = build_recognizer(info, model_dir, num_threads=num_threads)
+    recognizer = build_recognizer(
+        info, model_dir, num_threads=num_threads, language=language
+    )
     return SherpaSTT(recognizer, partial_interval=partial_interval)

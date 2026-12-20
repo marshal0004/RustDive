@@ -41,6 +41,11 @@ _DEFAULTS: dict[str, Any] = {
         "barge_in": "auto",
         "partial_transcripts": True,
         "partial_interval": 0.6,
+        # Recognition language of the listener. "auto" detects it per sentence; a code
+        # like "hi" skips the detection, which makes the first word arrive sooner.
+        "language": "auto",
+        # CPU threads of the recognizer. More threads decode a whisper model faster.
+        "threads": 1,
     },
     "reply": {"voice": True},
     "hotkeys": {

@@ -207,6 +207,8 @@ class VoiceSetup:
             load_stt(
                 self._models(["listen"])[0],
                 partial_interval=float(self._listen.get("partial_interval", 0.6)),
+                language=str(self._listen.get("language") or "auto"),
+                num_threads=int(self._listen.get("threads") or 1),
             ),
             SpeechDetector(models.ensure_model(models.DEFAULT_VAD)),
         )

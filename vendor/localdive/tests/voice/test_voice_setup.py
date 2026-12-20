@@ -187,3 +187,31 @@ def test_hear_returns_the_first_sentence(
     monkeypatch.setattr(voice, "listener", listener)
     assert voice.hear(0.3) == text
     assert made[0].closed
+
+
+def test_the_listen_settings_reach_the_recognizer(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update(ALL)
+    made: list[dict[str, Any]] = []
+
+    def load_stt(key: str, **options: Any) -> object:
+        made.append({"key": key, **options})
+        return object()
+
+    monkeypatch.setitem(sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=load_stt))
+    monkeypatch.setitem(
+        sys.modules, "localdive.voice.vad", SimpleNamespace(SpeechDetector=lambda path: object())
+    )
+    voice = VoiceSetup({"listen": {"language": "hi", "threads": 4, "partial_interval": 0.3}})
+
+    voice._part("listen", voice._load_recognizer, lambda event: None)
+
+    assert made == [
+        {
+            "key": "stt-moonshine-tiny-en",
+            "partial_interval": 0.3,
+            "language": "hi",
+            "num_threads": 4,
+        }
+    ]

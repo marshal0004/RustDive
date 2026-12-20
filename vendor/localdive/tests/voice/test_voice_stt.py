@@ -62,6 +62,10 @@ class FakeOfflineRecognizer:
     def from_sense_voice(cls, **kwargs: object) -> "FakeOfflineRecognizer":
         return cls._record("sense_voice", kwargs)
 
+    @classmethod
+    def from_whisper(cls, **kwargs: object) -> "FakeOfflineRecognizer":
+        return cls._record("whisper", kwargs)
+
 
 @pytest.fixture
 def fake_sherpa(monkeypatch: pytest.MonkeyPatch) -> type[FakeOfflineRecognizer]:
@@ -151,9 +155,38 @@ def test_sense_voice_prefers_int8_and_auto_language(
     assert call["use_itn"] is True
 
 
+def test_whisper_prefers_int8_and_passes_the_language(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path
+) -> None:
+    write(
+        tmp_path,
+        [
+            "small-encoder.onnx",
+            "small-encoder.int8.onnx",
+            "small-decoder.onnx",
+            "small-decoder.int8.onnx",
+            "small-tokens.txt",
+        ],
+    )
+
+    build_recognizer(info("whisper"), tmp_path, num_threads=2, language="hi")
+
+    call = fake_sherpa.calls["whisper"]
+    assert call["encoder"] == str(tmp_path / "small-encoder.int8.onnx")
+    assert call["decoder"] == str(tmp_path / "small-decoder.int8.onnx")
+    assert call["tokens"] == str(tmp_path / "small-tokens.txt")
+    assert call["language"] == "hi"
+    assert call["task"] == "transcribe"
+    assert call["num_threads"] == 2
+
+    build_recognizer(info("whisper"), tmp_path, language="auto")
+    # Whisper has no "auto" code; sherpa-onnx detects the language when it is empty.
+    assert fake_sherpa.calls["whisper"]["language"] == ""
+
+
 def test_unknown_engine_is_rejected(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:
     with pytest.raises(STTError, match="unknown STT engine"):
-        build_recognizer(info("whisper"), tmp_path)
+        build_recognizer(info("wav2vec"), tmp_path)
 
 
 def test_missing_model_file_is_reported(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:

@@ -94,6 +94,17 @@ _MODELS = (
         engine="sense_voice",
     ),
     ModelInfo(
+        key="stt-whisper-small",
+        kind="stt",
+        name="Whisper small, multilingual incl. Hindi, int8",
+        url=f"{RELEASE}/asr-models/sherpa-onnx-whisper-small.tar.bz2",
+        size=639_387_718,
+        sha256="486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
+        license="MIT",
+        languages="hi en and 90+ more",
+        engine="whisper",
+    ),
+    ModelInfo(
         key="tts-kokoro-en",
         kind="tts",
         name="Kokoro v0.19, English, int8, 11 voices",

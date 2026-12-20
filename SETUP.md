@@ -136,6 +136,41 @@ python -m rc voice
 Then just talk: `rc what time is it` … `rc open firefox` … `rc stop`.
 Anything you say without the name is ignored.
 
+## 6b. Commands in Hindi (or any other language)
+
+The default ears (Moonshine) are English-only, but the brain (qwen) understands
+Hindi transcripts natively, and the mouth (Kokoro) keeps replying in English.
+Swap only the listener to Whisper, which covers Hindi and 90+ more languages:
+
+```bash
+# 1. One-time download of the whisper model (~610 MB):
+localdive config edit
+```
+
+In the file that opens, add these three keys to the `[listen]` section —
+create `[listen]` at the end if the file has none, or put them in the one
+that is already there (a TOML file must not name the same section twice):
+
+```toml
+[listen]
+model = "stt-whisper-small"
+language = "hi"     # skip per-sentence language detection; "auto" if you mix freely
+threads = 4         # CPU threads; more decode a whisper command faster
+```
+
+Then get the model and restart the cat:
+
+```bash
+localdive models pull voice
+rc
+```
+
+`"hey jarvis"` still wakes it in English; what you say after can be pure Hindi
+or Hinglish — Whisper transcribes it, the brain answers in English voice.
+If you already downloaded `sherpa-onnx-whisper-small.tar.bz2` by hand, move it
+to `~/.cache/localdive/models/downloads/` first and the pull verifies it
+instead of downloading again.
+
 ## 7. Start with your login (no CLI ever again)
 
 One command writes the autostart entry and the app-menu launcher:
