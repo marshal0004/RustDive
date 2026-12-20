@@ -6,6 +6,13 @@ base_url = "http://localhost:11434"
 model = "qwen2.5:1.5b"
 temperature = 0.7
 max_tokens = 2048
+# Thinking models (qwen3, ...): false = never think (voice latency),
+# true = let it think. Unset = old servers with no `think` flag
+# (the /no_think suffix still covers those).
+# think = false
+# How long Ollama keeps the model loaded between requests (voice wants
+# it warm; Ollama's own default unloads after ~5m idle).
+# keep_alive = "30m"
 
 [openai]
 api_key = ""

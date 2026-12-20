@@ -26,17 +26,40 @@ class OllamaProvider(BaseProvider):
         model = self.config.get("model", "qwen2.5:3b")
         temperature = self.config.get("temperature", 0.7)
         max_tokens = self.config.get("max_tokens", 2048)
+        # Thinking models (qwen3 & co.) burn 30-60s of hidden "thinking"
+        # tokens before the first word; a voice assistant can't wait for
+        # that. `think=False` is Ollama's server-side switch (0.9+); the
+        # /no_think suffix on the last user message covers old installs
+        # and models that ignore the API flag. Both are harmless on
+        # non-thinking models.
+        think = self.config.get("think", False)
+        if think is not True:  # /no_think even when think=None (old servers)
+            messages = [dict(m) for m in messages]
+            for m in reversed(messages):
+                if m.get("role") == "user":
+                    content = m.get("content", "")
+                    if not str(content).rstrip().endswith("/no_think"):
+                        m["content"] = f"{content} /no_think"
+                    break
 
-        stream = self._client.chat(
-            model=model,
-            messages=messages,
-            tools=tools,
-            stream=True,
-            options={
+        request: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "tools": tools,
+            "stream": True,
+            "options": {
                 "temperature": temperature,
                 "num_predict": max_tokens,
             },
-        )
+        }
+        if think is not None:
+            request["think"] = think
+        # Keep the model warm between voice requests: without this the
+        # default ~5m idle unload makes the first sentence after a pause
+        # pay the full model-load latency again.
+        request["keep_alive"] = self.config.get("keep_alive", "30m")
+
+        stream = self._client.chat(**request)
 
         buffer = []
         last_flush = time.monotonic()
