@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Literal
@@ -171,6 +171,24 @@ def resolve_device(
         return pick(partial)
 
     return device
+
+
+def preferred_input(patterns: Sequence[str]) -> int | None:
+    """The input device the first of ``patterns`` matches, or None for the default.
+
+    The patterns are tried in order and matched like resolve_device matches one name
+    (a case-insensitive substring; the best host API wins when several devices match).
+    An empty pattern — and the end of the list — means the system default, so
+    ``["WH-1000XM5", ""]`` is "the headphones when they are connected, otherwise
+    whatever the computer records from by default".
+    """
+    for pattern in patterns:
+        if not str(pattern).strip():
+            return None
+        resolved = resolve_device(str(pattern), kind="input")
+        if isinstance(resolved, int):  # resolve_device passes a pattern that matches nothing
+            return resolved
+    return None
 
 
 def measure_latency(device: int | str | None = None) -> float:

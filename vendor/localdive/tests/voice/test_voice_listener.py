@@ -181,13 +181,15 @@ def microphone(monkeypatch: pytest.MonkeyPatch) -> type[FakeMicrophone]:
     return FakeMicrophone
 
 
-def make_listener(events: queue.SimpleQueue, echo: EchoFilter | None = None) -> Listener:
+def make_listener(
+    events: queue.SimpleQueue, echo: EchoFilter | None = None, device: object = 2
+) -> Listener:
     def on_event(kind: str, value: object) -> None:
         if kind != "level":
             events.put((kind, value))
 
     sentences = Sentences(FakeRecognizer(), FakeDetector(), on_event)
-    return Listener(sentences, on_event, echo or EchoFilter(), device=2)
+    return Listener(sentences, on_event, echo or EchoFilter(), device=device)
 
 
 def test_listener_does_not_hear_what_the_speaker_plays(microphone: type[FakeMicrophone]) -> None:
@@ -265,5 +267,84 @@ def test_a_microphone_without_sound_is_reported(microphone: type[FakeMicrophone]
     try:
         assert events.get(timeout=1) == ("microphone", "it delivers no sound")
         assert microphone.made[0].opens >= 2
+    finally:
+        listener.close()
+
+
+@pytest.fixture
+def preference(
+    microphone: type[FakeMicrophone], monkeypatch: pytest.MonkeyPatch
+) -> "dict[str, object]":
+    """A priority list of one headset, with plugged_in to say if it is there."""
+    state = {"plugged_in": False}
+    monkeypatch.setattr(
+        listener_module,
+        "preferred_input",
+        lambda patterns: 7 if state["plugged_in"] else None,
+    )
+    monkeypatch.setattr(listener_module, "_SCAN_INTERVAL", 0.05)
+    return state
+
+
+def test_a_preferred_microphone_takes_over_when_it_appears(
+    microphone: type[FakeMicrophone], preference: dict[str, object]
+) -> None:
+    events: queue.SimpleQueue = queue.SimpleQueue()
+    listener = make_listener(events, device=["Headset", ""])
+    try:
+        device = microphone.made[0]
+        assert device.device is None  # the headset is away: the system default
+        device.on_block(np.zeros(BLOCK, dtype=np.float32))
+        time.sleep(0.2)
+        assert device.device is None  # a scan found nothing new
+
+        preference["plugged_in"] = True
+        deadline = time.monotonic() + 1
+        while device.device != 7 and time.monotonic() < deadline:
+            device.on_block(np.zeros(BLOCK, dtype=np.float32))
+            time.sleep(0.01)
+        assert device.device == 7 and device.is_open
+    finally:
+        listener.close()
+
+
+def test_a_preferred_microphone_waits_for_quiet(
+    microphone: type[FakeMicrophone], preference: dict[str, object]
+) -> None:
+    events: queue.SimpleQueue = queue.SimpleQueue()
+    listener = make_listener(events, device=["Headset", ""])
+    try:
+        preference["plugged_in"] = True
+        device = microphone.made[0]
+        deadline = time.monotonic() + 0.4
+        while time.monotonic() < deadline:  # the user speaks the whole time
+            device.on_block(np.full(BLOCK, 0.1, dtype=np.float32))
+            time.sleep(0.01)
+        assert device.device is None  # no switch in the middle of a sentence
+
+        deadline = time.monotonic() + 1
+        while device.device != 7 and time.monotonic() < deadline:
+            device.on_block(np.zeros(BLOCK, dtype=np.float32))  # quiet again
+            time.sleep(0.01)
+        assert device.device == 7
+    finally:
+        listener.close()
+
+
+def test_a_vanished_preferred_microphone_falls_back(
+    microphone: type[FakeMicrophone], preference: dict[str, object]
+) -> None:
+    preference["plugged_in"] = True
+    events: queue.SimpleQueue = queue.SimpleQueue()
+    listener = make_listener(events, device=["Headset", ""])
+    try:
+        assert microphone.made[0].device == 7
+        preference["plugged_in"] = False  # the headset is switched off
+        assert events.get(timeout=1) == ("microphone", "it delivers no sound")
+        deadline = time.monotonic() + 1
+        while microphone.made[0].device is not None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert microphone.made[0].device is None  # back on the laptop microphone
+        assert microphone.made[0].is_open
     finally:
         listener.close()

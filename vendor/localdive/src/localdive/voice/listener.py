@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 import numpy as np
 
-from localdive.voice.audio import SAMPLE_RATE, AudioError, Microphone, refresh_devices
+from localdive.voice.audio import (
+    SAMPLE_RATE,
+    AudioError,
+    Microphone,
+    preferred_input,
+    refresh_devices,
+)
 from localdive.voice.echo import EchoFilter
 from localdive.voice.stt import Utterance
 
@@ -27,6 +34,12 @@ LONG_PAUSE = 0.8
 LONGEST = 30.0
 """A longer sentence is cut."""
 _DEVICE_TIMEOUT = 2.0
+_SCAN_INTERVAL = 10.0
+"""Seconds between looks for a preferred microphone that was plugged in later."""
+_SPEAKING = 0.01
+"""Loudness above which a block counts as speech: a microphone switch waits for quiet."""
+_LOUD_TAIL = 1.0
+"""Seconds after loud audio during which the microphone is left alone."""
 
 OnEvent = Callable[[str, Any], None]
 
@@ -154,11 +167,17 @@ class Listener:
         on_event: OnEvent,
         echo: EchoFilter,
         *,
-        device: int | str | None = None,
+        device: int | str | Sequence[str] | None = None,
     ) -> None:
         self._sentences = sentences
         self._on_event = on_event
         self._echo = echo
+        self._preference: list[str] | None = None
+        if isinstance(device, (list, tuple)):
+            # Names by priority ("headset" before ""): the first that is
+            # plugged in wins, so a headset takes over from the laptop mic.
+            self._preference = [str(name) for name in device]
+            device = preferred_input(self._preference)
         self._inbox: queue.SimpleQueue[
             Callable[[], None] | tuple[np.ndarray, np.ndarray] | None
         ] = queue.SimpleQueue()
@@ -166,6 +185,8 @@ class Listener:
         self._muted = False
         self._waited = False
         self._lost = False
+        self._loud_until = 0.0
+        self._next_scan = time.monotonic() + _SCAN_INTERVAL
         self._microphone.open()
         self._thread = threading.Thread(target=self._run, name="localdive-listener", daemon=True)
         self._thread.start()
@@ -210,8 +231,12 @@ class Listener:
                 if self._lost:
                     self._lost = False
                     self._on_event("microphone", "")
+                if _rms(item[0]) > _SPEAKING:
+                    self._loud_until = time.monotonic() + _LOUD_TAIL
                 for block in self._echo.clean(*item):
                     self._sentences.feed(block)
+                if self._preference is not None:
+                    self._scan_for_preferred()
 
     def _revive(self) -> None:
         """No sound arrives: the device was unplugged or the computer slept. Open it again."""
@@ -220,12 +245,36 @@ class Listener:
         self._microphone.close()
         try:
             refresh_devices()
+            if self._preference is not None:
+                # The preferred microphone may have gone, or arrived: pick again.
+                self._microphone.device = preferred_input(self._preference)
             self._microphone.open()
         except AudioError as error:
             reason = str(error)
         if reason and not self._lost:
             self._lost = True
             self._on_event("microphone", reason)
+
+    def _scan_for_preferred(self) -> None:
+        """Switch to a preferred microphone that was plugged in after the start.
+
+        PortAudio lists new devices only after a restart, which closes the
+        microphone for a blink: a switch therefore only happens while the user
+        is quiet, and at most every _SCAN_INTERVAL seconds, so no word is lost.
+        The same Microphone object is reused, so taps on on_block (the wake
+        word, the cat's mouth) survive the switch.
+        """
+        now = time.monotonic()
+        if now < self._next_scan or now < self._loud_until:
+            return
+        self._next_scan = now + _SCAN_INTERVAL
+        self._microphone.close()
+        try:
+            refresh_devices()
+            self._microphone.device = preferred_input(self._preference)
+            self._microphone.open()
+        except AudioError:
+            pass  # sound stops arriving and _revive opens the microphone again
 
 
 def _rms(block: np.ndarray) -> float:

@@ -120,9 +120,10 @@ class VoiceSetup:
             complete=lambda text: fixed_request(text) is not None,
         )
         try:
-            return Listener(
-                sentences, on_event, self._echo, device=self._listen.get("input_device")
-            )
+            # A list of names (["headset", ""]) switches to the first that is
+            # plugged in, so a Bluetooth headset takes over from the laptop mic.
+            device = self._listen.get("input_devices") or self._listen.get("input_device")
+            return Listener(sentences, on_event, self._echo, device=device)
         except AudioError as error:
             raise microphone_unavailable(describe_error(error)) from error
 

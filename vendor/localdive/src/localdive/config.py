@@ -46,6 +46,10 @@ _DEFAULTS: dict[str, Any] = {
         "language": "auto",
         # CPU threads of the recognizer. More threads decode a whisper model faster.
         "threads": 1,
+        # Microphones to prefer, best first; the first that is plugged in is
+        # used. A headset that connects later takes over, and when it is gone
+        # the next entry, or the system default, is used. "" is the default.
+        "input_devices": [],
     },
     "reply": {"voice": True},
     "hotkeys": {

@@ -180,6 +180,40 @@ stream, so Hindi sentences arrive whole. Whisper small on CPU is heavier than
 Moonshine: expect a little over a second per command on four threads, and the
 live partial texts will update less often on a busy machine.
 
+## 6c. Two microphones: the laptop and a Bluetooth headset
+
+By default RC records from whatever the system default microphone is, and it
+keeps that choice until it dies. A headset that connects later is invisible:
+PortAudio lists devices once, at startup. A priority list fixes that — RC
+switches to the first listed microphone that is plugged in:
+
+```toml
+[listen]
+input_devices = ["WH-1000XM5", ""]   # the headset when it is there, "" the laptop default
+```
+
+Names match case-insensitively as substrings, so `"Sony"` finds
+`"Sony WH-1000XM5, PipeWire Media Server"`. List the inputs with:
+
+```bash
+pactl list short sources            # Linux: the name column, without the .monitor ones
+```
+
+The headset takes over within about ten seconds of quiet (a switch closes the
+microphone for a blink, so it waits for a pause in the conversation), and when
+the headset disconnects RC falls back to the next entry — the laptop
+microphone — by itself. Restarting RC works too; the list is re-read at start.
+
+One Bluetooth fact to know: while the headset's microphone records, Linux
+switches the headset to the hands-free profile, so replies played through the
+headset sound like a phone call instead of the full Kokoro voice. Either
+accept that, or keep the replies on the laptop speakers:
+
+```toml
+[reply]
+output_device = "Speakers"   # the laptop's output; find names with: pactl list short sinks
+```
+
 ## 7. Start with your login (no CLI ever again)
 
 One command writes the autostart entry and the app-menu launcher:

@@ -215,3 +215,34 @@ def test_the_listen_settings_reach_the_recognizer(
             "num_threads": 4,
         }
     ]
+
+
+def test_the_microphone_preference_reaches_the_listener(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update(ALL)
+    made: list[dict[str, Any]] = []
+
+    class FakeListener:
+        def __init__(self, sentences: Any, on_event: Any, echo: Any, *, device: Any = None) -> None:
+            made.append({"device": device})
+
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.voice.listener",
+        SimpleNamespace(Listener=FakeListener, Sentences=lambda *a, **k: None),
+    )
+    monkeypatch.setitem(
+        sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=lambda *a, **k: object())
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.voice.vad",
+        SimpleNamespace(SpeechDetector=lambda path: SimpleNamespace(reset=lambda: None)),
+    )
+
+    # The priority list is handed over as it is; so is the single old name.
+    VoiceSetup({"listen": {"input_devices": ["Headset", ""]}}).listener(lambda event: None)
+    VoiceSetup({"listen": {"input_device": "Laptop Mic"}}).listener(lambda event: None)
+
+    assert [call["device"] for call in made] == [["Headset", ""], "Laptop Mic"]

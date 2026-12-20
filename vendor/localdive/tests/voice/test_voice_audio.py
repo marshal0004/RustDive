@@ -416,3 +416,32 @@ def test_resolve_device_does_not_guess_between_different_devices(pa: FakePortAud
     assert audio.resolve_device(7, kind="input") == 7
     assert audio.resolve_device(None, kind="input") is None
     assert audio.resolve_device("   ", kind="input") is None
+
+
+def test_preferred_input_takes_the_first_pattern_that_is_plugged_in(
+    pa: FakePortAudio,
+) -> None:
+    pa.devices = [
+        {
+            "name": "Laptop Mic",
+            "hostapi": 0,
+            "max_input_channels": 2,
+            "max_output_channels": 0,
+            "default_samplerate": 48_000.0,
+        },
+        {
+            "name": "WH-1000XM5",
+            "hostapi": 0,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 16_000.0,
+        },
+    ]
+
+    # The headset comes first and is connected: it wins.
+    assert audio.preferred_input(["WH-1000XM5", ""]) == 1
+    # The headset is absent, so the empty pattern means the system default.
+    assert audio.preferred_input(["Sony", ""]) is None
+    assert audio.preferred_input(["Sony"]) is None  # the default also ends the list
+    # A pattern that matches nothing is skipped, not fatal.
+    assert audio.preferred_input(["Sony", "laptop"]) == 0
