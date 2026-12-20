@@ -76,16 +76,38 @@ rust-anything disable rust/wake-rs   # remove the enable block for good
 
 ## 5. A model for the brain
 
-Friday's planner defaults to Ollama. On a 16 GB / RTX 2050 laptop:
+Friday's planner defaults to Ollama. On a 16 GB / RTX 2050 laptop the
+4 GB of VRAM fit a 4B model but not an 8B one (measured: qwen3:4b runs
+at ~22 tok/s on the GPU; qwen3:8b offloads to CPU and crawls at ~6):
 
 ```bash
-sudo pacman -S ollama
+sudo pacman -S ollama        # or the official install script
 systemctl start ollama
-ollama pull qwen2.5:3b        # or qwen2.5:1.5b for more headroom
+ollama pull qwen3:4b          # the RC brain; qwen2.5:3b also works
 ```
 
-Point Friday at it via `vendor/friday/.env` if you change the defaults
-(`OLLAMA_BASE_URL=http://localhost:11434`, `MODEL=qwen2.5:3b`).
+Point Friday at it with `vendor/friday/config/providers.toml` (the
+provider reads this file, not the `.env`):
+
+```bash
+cp vendor/friday/config/providers.toml.example vendor/friday/config/providers.toml
+```
+
+Then edit two lines in your copy — the example ships with
+`provider = "openrouter"`, which dies without an API key:
+
+```toml
+[default]
+provider = "ollama"          # was "openrouter"
+
+[ollama]
+model = "qwen3:4b"            # was "qwen2.5:1.5b"
+```
+
+Thinking models are handled for you: the provider sends `think=false`
+plus a `/no_think` suffix so qwen3 answers instantly instead of
+thinking for half a minute first. Set `think = true` in `[ollama]` if
+you ever want the deep reasoning (much slower replies).
 
 ## 6. Run it
 
