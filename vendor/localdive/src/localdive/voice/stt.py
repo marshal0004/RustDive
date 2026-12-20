@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +15,15 @@ from localdive.voice.models import DEFAULT_STT, ModelInfo, Progress, ensure_mode
 
 SAMPLE_RATE = 16_000
 PARTIAL_INTERVAL = 0.6
+
+WHISPER_STREAM_OPTIONS = {"max_tokens_per_second": "32", "max_context_tokens": "440"}
+"""Decoding limits handed to every whisper stream.
+
+sherpa-onnx stops a whisper decode at 6 tokens per second of audio by default,
+which suits English but not languages like Hindi, where each syllable is its own
+token and a spoken sentence needs several times more. With the default a Hindi
+command is cut off mid-word (sherpa-onnx logs "the decode stopped at the token
+limit"), so the brain never sees the whole request."""
 
 
 class STTError(RuntimeError):
@@ -113,10 +123,12 @@ class SherpaSTT:
         recognizer: object,
         sample_rate: int = SAMPLE_RATE,
         partial_interval: float = PARTIAL_INTERVAL,
+        stream_options: Mapping[str, str] | None = None,
     ) -> None:
         self._recognizer = recognizer
         self.sample_rate = sample_rate
         self.partial_interval = partial_interval
+        self._stream_options = dict(stream_options or {})
 
     def begin(self) -> Utterance:
         return _WholeUtterance(self)
@@ -127,6 +139,10 @@ class SherpaSTT:
             return ""
         try:
             stream = self._recognizer.create_stream()  # type: ignore[attr-defined]
+            set_option = getattr(stream, "set_option", None)
+            for key, value in self._stream_options.items():
+                if set_option is not None:  # a sherpa-onnx without per-stream options
+                    set_option(key, value)
             stream.accept_waveform(sample_rate, samples)
             self._recognizer.decode_stream(stream)  # type: ignore[attr-defined]
             return str(getattr(stream.result, "text", "") or "").strip()
@@ -182,4 +198,6 @@ def load_stt(
     recognizer = build_recognizer(
         info, model_dir, num_threads=num_threads, language=language
     )
-    return SherpaSTT(recognizer, partial_interval=partial_interval)
+    # Whisper's default token limits truncate non-English languages mid-word.
+    options = WHISPER_STREAM_OPTIONS if info.engine == "whisper" else None
+    return SherpaSTT(recognizer, partial_interval=partial_interval, stream_options=options)

@@ -171,6 +171,15 @@ If you already downloaded `sherpa-onnx-whisper-small.tar.bz2` by hand, move it
 to `~/.cache/localdive/models/downloads/` first and the pull verifies it
 instead of downloading again.
 
+One decoder detail is handled for you: sherpa-onnx caps a whisper decode at
+6 tokens per second of audio, which suits English but cuts Hindi (and other
+syllable-per-token languages) off mid-word — sherpa-onnx logs `the decode
+stopped at the token limit` and the brain never sees the whole command.
+`load_stt` raises that limit to 32 tokens per second for every whisper
+stream, so Hindi sentences arrive whole. Whisper small on CPU is heavier than
+Moonshine: expect a little over a second per command on four threads, and the
+live partial texts will update less often on a busy machine.
+
 ## 7. Start with your login (no CLI ever again)
 
 One command writes the autostart entry and the app-menu launcher:

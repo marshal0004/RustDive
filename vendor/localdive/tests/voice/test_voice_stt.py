@@ -12,7 +12,11 @@ class FakeStream:
     def __init__(self, text: str = "  hello there  ") -> None:
         self.accepted: tuple[int, np.ndarray] | None = None
         self.decoded = False
+        self.options: dict[str, str] = {}
         self.result = SimpleNamespace(text=text)
+
+    def set_option(self, key: str, value: str) -> None:
+        self.options[key] = value
 
     def accept_waveform(self, sample_rate: int, samples: np.ndarray) -> None:
         self.accepted = (sample_rate, samples)
@@ -38,6 +42,15 @@ class FakeOfflineRecognizer:
 
     def __init__(self, **kwargs: object) -> None:
         self.kwargs = kwargs
+        self.streams: list[FakeStream] = []
+
+    def create_stream(self) -> FakeStream:
+        stream = FakeStream()
+        self.streams.append(stream)
+        return stream
+
+    def decode_stream(self, stream: FakeStream) -> None:
+        stream.decoded = True
 
     @classmethod
     def _record(cls, name: str, kwargs: dict) -> "FakeOfflineRecognizer":
@@ -218,6 +231,60 @@ def test_transcribe_feeds_audio_and_returns_stripped_text() -> None:
     assert stream.accepted[0] == 16_000
     assert stream.accepted[1].dtype == np.float32
     assert stream.accepted[1].shape == (16_000,)
+
+
+def test_transcribe_sets_stream_options_on_every_stream() -> None:
+    recognizer = FakeRecognizer()
+    wrapper = SherpaSTT(recognizer, stream_options={"max_tokens_per_second": "32"})
+
+    wrapper.transcribe(np.zeros(16_000, dtype=np.float32), 16_000)
+    wrapper.transcribe(np.zeros(16_000, dtype=np.float32), 16_000)
+
+    assert [s.options for s in recognizer.streams] == [
+        {"max_tokens_per_second": "32"},
+        {"max_tokens_per_second": "32"},
+    ]
+
+
+def test_streams_without_set_option_still_transcribe() -> None:
+    """A sherpa-onnx older than the per-stream options must not crash."""
+
+    class OldStream:
+        def __init__(self) -> None:
+            self.accepted = None
+            self.result = SimpleNamespace(text="old sherpa")
+
+        def accept_waveform(self, sample_rate: int, samples: np.ndarray) -> None:
+            self.accepted = (sample_rate, samples)
+
+    class OldRecognizer:
+        def create_stream(self) -> OldStream:
+            return OldStream()
+
+        def decode_stream(self, stream: OldStream) -> None:
+            pass
+
+    wrapper = SherpaSTT(OldRecognizer(), stream_options={"max_tokens_per_second": "32"})
+
+    assert wrapper.transcribe(np.zeros(16_000, dtype=np.float32), 16_000) == "old sherpa"
+
+
+def test_whisper_loads_with_raised_token_limits(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path, monkeypatch
+) -> None:
+    """load_stt hands every whisper stream limits that keep Hindi whole."""
+    write(
+        tmp_path,
+        ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"],
+    )
+    monkeypatch.setattr(stt, "ensure_model", lambda *a, **k: tmp_path)
+
+    wrapper = stt.load_stt("stt-whisper-small", language="hi")
+
+    wrapper.transcribe(np.zeros(16_000, dtype=np.float32), 16_000)
+    streams = wrapper._recognizer.streams  # the fake recognizer under the wrapper
+    assert streams and streams[0].options == stt.WHISPER_STREAM_OPTIONS
+    assert int(stt.WHISPER_STREAM_OPTIONS["max_tokens_per_second"]) > 6
 
 
 def test_transcribe_uses_the_sample_rate_it_is_given() -> None:
