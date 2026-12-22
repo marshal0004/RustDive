@@ -9,10 +9,15 @@ Two modes:
 Both parts stay importable and testable without audio hardware: the voice
 loop is only entered when the voice stack imports cleanly (LocalDive's
 optional extras) and a microphone is present.
+
+`rc voice --debug` (or RC_DEBUG=1) prints every sentence the recognizer
+hears and the wake decision, so a wake word that does not wake RC shows
+what it was misspelled as instead of failing silently.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 
@@ -88,11 +93,22 @@ def run_voice(language: str = "english") -> None:
 
         microphone.on_block = on_block
 
+    debug = "--debug" in sys.argv[1:] or bool(os.environ.get("RC_DEBUG"))
     print("RC is listening. Say 'hey jarvis', 'hey friday' or 'rc' to wake it.")
+    if not debug:
+        print("Run with --debug to see every sentence it hears.")
     try:
         while True:
             while heard:
-                session.hear_and_say(heard.pop(0))
+                text = heard.pop(0)
+                # A name the spotter heard on raw audio wakes RC even when
+                # the recognizer misspelled it in the transcript.
+                heard_name = spotter.take()
+                if debug:
+                    label = f" (the spotter heard '{heard_name}')" if heard_name else ""
+                    print(f"[rc] heard: {text!r}{label}", flush=True)
+                if not session.hear_and_say(text, heard_name=heard_name) and debug:
+                    print("[rc] stays asleep: no wake word in that sentence.", flush=True)
             time.sleep(0.05)
     finally:
         listener.close()

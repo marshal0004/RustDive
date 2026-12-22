@@ -22,6 +22,10 @@ _SPELLINGS = ("rc", "arcee", "arsea", "आरसी", "आर्सी", "अर
 to Hindi writes the spoken name in Devanagari, never as "rc"."""
 _PAIRS = (("r", "c"), ("are", "see"), ("आर", "सी"))
 """Or the name spelled as two words."""
+_IRON_MAN = ("jarvis", "jervis", "friday", "जार्विस", "जारविस", "फ्राइडे", "फ्रायडे")
+"""The Iron Man names, "hey jarvis" / "hey friday" — the phrases the audio
+spotter listens for. In text they wake RC only after a greeting: a bare
+"friday" in a sentence is a weekday, not a call."""
 _COMMANDS = ("wake up", "you there", "you awake", "are you there")
 """The name plus one of these wakes RC with no request attached."""
 
@@ -56,11 +60,17 @@ def _normalize(text: str) -> list[str]:
     return words
 
 
-def _is_name(word: str, words: list[str], index: int) -> bool:
-    """Is `words[index]` (with its neighbor) the name?"""
+def _is_name(word: str, words: list[str], index: int, greeted: bool = False) -> bool:
+    """Is `words[index]` (with its neighbor) the name?
+
+    greeted: the word follows a greeting, which is what the Iron Man names
+    need ("hey jarvis") — they never wake RC on their own.
+    """
     if index + 1 < len(words) and (word, words[index + 1]) in _PAIRS:
         return True
-    return word in _SPELLINGS
+    if word in _SPELLINGS:
+        return True
+    return greeted and word in _IRON_MAN
 
 
 def _named_after(words: list[str], index: int) -> bool:
@@ -68,9 +78,9 @@ def _named_after(words: list[str], index: int) -> bool:
     rest = words[index + 1 :]
     if not rest:
         return False
-    if _is_name(rest[0], rest, 0):
+    if _is_name(rest[0], rest, 0, greeted=True):
         return True
-    return len(rest) > 1 and rest[0] in _GREETINGS_SET and _is_name(rest[1], rest, 1)
+    return len(rest) > 1 and rest[0] in _GREETINGS_SET and _is_name(rest[1], rest, 1, greeted=True)
 
 
 _GREETINGS_SET = frozenset(_GREETINGS.split("|"))
@@ -104,7 +114,7 @@ def request(text: str) -> str | None:
         if word in _GREETINGS_SET and _named_after(words, index):
             # Skip greeting and name: the name starts at index + 2 at the
             # latest (greeting, optional filler, name).
-            if _is_name(words[index + 1], words, index + 1):
+            if _is_name(words[index + 1], words, index + 1, greeted=True):
                 return _tail(words, index + 2)
             return _tail(words, index + 3)
     return None

@@ -18,6 +18,7 @@ const GREETINGS: &str = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अ�
 const COMMANDS: &[&str] = &["wake up", "you there", "you awake", "are you there"];
 const SPELLINGS: &[&str] = &["rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी"];
 const PAIRS: &[(&str, &str)] = &[("r", "c"), ("are", "see"), ("आर", "सी")];
+const IRON_MAN: &[&str] = &["jarvis", "jervis", "friday", "जार्विस", "जारविस", "फ्राइडे", "फ्रायडे"];
 
 fn greetings_set() -> &'static HashSet<&'static str> {
     static S: OnceLock<HashSet<&'static str>> = OnceLock::new();
@@ -71,11 +72,15 @@ fn is_mark(c: char) -> bool {
 }
 
 /// Port of `_is_name` (`rc/wake.py`): is `words[index]` (with its neighbor) the name?
-fn is_name(word: &str, words: &[String], index: usize) -> bool {
+/// greeted: the word follows a greeting, which the Iron Man names need.
+fn is_name(word: &str, words: &[String], index: usize, greeted: bool) -> bool {
     if index + 1 < words.len() && PAIRS.contains(&(word, words[index + 1].as_str())) {
         return true;
     }
-    SPELLINGS.contains(&word)
+    if SPELLINGS.contains(&word) {
+        return true;
+    }
+    greeted && IRON_MAN.contains(&word)
 }
 
 /// Port of `_named_after` (`rc/wake.py:40`): greeting at `index` then the name
@@ -85,10 +90,10 @@ fn named_after(words: &[String], index: usize) -> bool {
         return false;
     }
     let rest = &words[index + 1..];
-    if is_name(&rest[0], rest, 0) {
+    if is_name(&rest[0], rest, 0, true) {
         return true;
     }
-    rest.len() > 1 && greetings_set().contains(rest[0].as_str()) && is_name(&rest[1], rest, 1)
+    rest.len() > 1 && greetings_set().contains(rest[0].as_str()) && is_name(&rest[1], rest, 1, true)
 }
 
 /// Port of `_tail` (`rc/wake.py:88`): the request after the name.
@@ -108,7 +113,7 @@ fn tail(words: &[String], start: usize) -> Option<String> {
 pub fn wake_word(text: String) -> Result<serde_json::Value, String> {
     let words = normalize(&text);
     for (index, word) in words.iter().enumerate() {
-        if is_name(word, &words, index) {
+        if is_name(word, &words, index, false) {
             return Ok(serde_json::Value::String("awake".into()));
         }
         if greetings_set().contains(word.as_str()) && named_after(&words, index) {
@@ -122,12 +127,12 @@ pub fn wake_word(text: String) -> Result<serde_json::Value, String> {
 pub fn request(text: String) -> Result<Option<String>, String> {
     let words = normalize(&text);
     for (index, word) in words.iter().enumerate() {
-        if is_name(word, &words, index) {
+        if is_name(word, &words, index, false) {
             return Ok(tail(&words, index + 1));
         }
         if greetings_set().contains(word.as_str()) && named_after(&words, index) {
             // The name starts at index+1 (directly) or index+2 (one filler between).
-            if is_name(&words[index + 1], &words, index + 1) {
+            if is_name(&words[index + 1], &words, index + 1, true) {
                 return Ok(tail(&words, index + 2));
             }
             return Ok(tail(&words, index + 3));
@@ -168,6 +173,23 @@ mod tests {
         assert_eq!(wake_word("ब्राउज़र खोलो".into()).unwrap(), "asleep");
         assert_eq!(
             request("आरसी ब्राउज़र खोलो".into()).unwrap(),
+            Some("ब्राउज़र खोलो".into())
+        );
+    }
+
+    #[test]
+    fn wake_detection_iron_man() {
+        // "hey jarvis" / "hey friday" wake RC; a bare weekday does not.
+        assert_eq!(wake_word("hey jarvis open the mail".into()).unwrap(), "awake");
+        assert_eq!(wake_word("hey friday what time is it".into()).unwrap(), "awake");
+        assert_eq!(wake_word("हे जार्विस ब्राउज़र खोलो".into()).unwrap(), "awake");
+        assert_eq!(wake_word("see you on friday".into()).unwrap(), "asleep");
+        assert_eq!(
+            request("hey jarvis open the mail".into()).unwrap(),
+            Some("open the mail".into())
+        );
+        assert_eq!(
+            request("हे जार्विस ब्राउज़र खोलो".into()).unwrap(),
             Some("ब्राउज़र खोलो".into())
         );
     }

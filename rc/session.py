@@ -34,19 +34,22 @@ class RCSession:
         if _localdive_src() not in sys.path:
             sys.path.insert(0, _localdive_src())
 
-    def hear(self, transcript: str) -> str | None:
-        """One finished sentence from the microphone. Returns RC's reply."""
+    def hear(self, transcript: str, heard_name: str | None = None) -> str | None:
+        """One finished sentence from the microphone. Returns RC's reply.
+
+        heard_name is the audio spotter's verdict ("jarvis", "friday",
+        "rc"): a name it heard wakes RC even when the recognizer misspelled
+        it in the transcript.
+        """
         state = wake.wake_word(transcript)
-        if state == "asleep" and self._follow_ups > 0:
-            # Inside the follow-up window: the wake word may be left out.
-            state = "awake"
-            wanted = wake.request(transcript)
-            if wanted is None:  # the gate found no name; the whole sentence is the request
-                wanted = transcript.strip()
-        else:
-            if state == "asleep":
-                return None
-            wanted = wake.request(transcript)
+        if state == "asleep" and self._follow_ups == 0 and heard_name is None:
+            return None
+        wanted = wake.request(transcript)
+        if wanted is None:
+            # No name in the text — the follow-up window is open, or the
+            # spotter heard the name the recognizer misspelled: the whole
+            # sentence is the request.
+            wanted = transcript.strip()
         if wanted == "" or wanted is None:
             # "RC!" on its own: greet and open the follow-up window.
             self._follow_ups = _FOLLOW_UP_TURNS
@@ -139,9 +142,9 @@ class RCSession:
     def say(self, text: str) -> None:
         self._on_say(text)
 
-    def hear_and_say(self, transcript: str) -> bool:
+    def hear_and_say(self, transcript: str, heard_name: str | None = None) -> bool:
         """Convenience: hear, run, speak. Returns whether RC answered."""
-        reply = self.hear(transcript)
+        reply = self.hear(transcript, heard_name=heard_name)
         if reply is None:
             return False
         self.say(reply)

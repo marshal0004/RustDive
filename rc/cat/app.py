@@ -127,7 +127,7 @@ class CatApp:
             return  # neither the transcript nor the audio heard a name
         self._window.show_heard(text)
         # The session re-runs the wake gate; hand it the whole transcript.
-        threading.Thread(target=self._run_request, args=(text,), daemon=True).start()
+        threading.Thread(target=self._run_request, args=(text, heard_name), daemon=True).start()
 
     def _barge_in(self, text: str) -> None:
         """While RC is thinking or speaking, a wake word stops it."""
@@ -142,11 +142,11 @@ class CatApp:
 
     # ---- the request, off the Qt thread ----
 
-    def _run_request(self, transcript: str) -> None:
+    def _run_request(self, transcript: str, heard_name: str | None = None) -> None:
         with self._busy:
             self._stop_agent.clear()
             self._window.show_state(CatState.THINKING)
-            reply = self._session.hear(transcript)
+            reply = self._session.hear(transcript, heard_name=heard_name)
             if self._stop_agent.is_set():
                 self._window.show_state(CatState.IDLE)
                 return  # barged in: the user spoke again, drop this reply

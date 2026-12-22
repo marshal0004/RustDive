@@ -78,6 +78,35 @@ def test_wake_word_ignores_other_speech():
     assert wake_word("the archive needs rc tools") == "awake"
 
 
+def test_wake_word_addresses_rc_as_iron_man():
+    # "hey jarvis" / "hey friday" wake RC in the transcript too — the
+    # banner promises them, and a recognizer set to Hindi writes them in
+    # Devanagari (हे जार्विस), which the audio spotter cannot hear.
+    assert wake_word("hey jarvis open the mail") == "awake"
+    assert wake_word("hey friday what time is it") == "awake"
+    assert wake_word("ok jarvis stop") == "awake"
+    assert wake_word("हे जार्विस ब्राउज़र खोलो") == "awake"
+    assert wake_word("हे फ्राइडे क्या समय हुआ") == "awake"
+    # The Iron Man names need the greeting: a bare "friday" is a weekday.
+    assert wake_word("see you on friday") == "asleep"
+    assert request("hey jarvis open the mail") == "open the mail"
+    assert request("हे जार्विस ब्राउज़र खोलो") == "ब्राउज़र खोलो"
+
+
+def test_spotter_name_wakes_despite_misspelling():
+    agent = RecordingAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    # The recognizer misspelled the name so badly the gate missed it, but
+    # the audio spotter heard "hey jarvis": RC still wakes, and the whole
+    # sentence is the request.
+    assert session.hear_and_say("what time is it", heard_name="jarvis") is True
+    assert agent.seen == ["what time is it"]
+    assert said == ["did: what time is it"]
+    # Without the spotter the same sentence keeps RC asleep.
+    assert session.hear_and_say("what time is it") is False
+
+
 def test_request_extracts_the_command():
     assert request("rc open the mail") == "open the mail"
     assert request("hey rc what time is it") == "what time is it"
