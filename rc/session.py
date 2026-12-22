@@ -32,10 +32,12 @@ class RCSession:
 
     def __init__(self, agent, *, on_say: Callable[[str], None],
                  on_think: Callable[[], None] | None = None,
+                 on_awake: Callable[[str], None] | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._agent = agent          # Friday's Agent (persona, memory, tools)
         self._on_say = on_say        # LocalDive's voice output (TTS)
         self._on_think = on_think or (lambda: None)  # "working on it" signal
+        self._on_awake = on_awake or (lambda request: None)  # "the gate opened" signal
         self._clock = clock          # injectable for tests; monotonic in prod
         self._awake_until = 0.0      # monotonic deadline of the awake window
         # LocalDive's source sits on sys.path for the instant-command grammar.
@@ -62,6 +64,9 @@ class RCSession:
             # spotter heard the name the recognizer misspelled: the whole
             # sentence is the request.
             wanted = transcript.strip()
+        # The gate opened: every caller can now say so — silence after a
+        # wake reads exactly like a dead one until the thinking sign fires.
+        self._on_awake(wanted if wanted else "")
         if wanted == "" or wanted is None:
             # "RC!" on its own: greet and open the awake window.
             self._awake_until = self._clock() + AWAKE_WINDOW

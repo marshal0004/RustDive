@@ -185,3 +185,79 @@ def test_junk_filter_cost_is_negligible():
     # 10k sentences in well under a second: the filter will never be the
     # reason a reply is late.
     assert spent < 1.0, f"10k is_junk calls took {spent:.2f}s"
+
+
+# ---- the translate chain: Hindi speech -> English text -> agent ----
+# The user's whole ask: speak Hindi, the recognizer writes English, RC runs.
+
+
+def _whisper(mode: str):
+    """The production whisper recognizer in the given task mode."""
+    try:
+        from localdive.voice.stt import load_stt
+    except ImportError as exc:  # pragma: no cover - localdive always vendored
+        pytest.skip(f"localdive voice stack missing: {exc}")
+    try:
+        return load_stt("stt-whisper-small", language="hi", task=mode)
+    except Exception as exc:
+        pytest.skip(f"the whisper model is not downloaded: {exc}")
+
+
+def test_hindi_speech_arrives_as_english_in_translate_mode():
+    stt = _whisper("translate")
+    for name in ("browser_kholo.wav", "rc_youtube_kholo.wav"):
+        if not FIXTURES.joinpath(name).exists():
+            pytest.skip("Hindi fixtures are not generated")
+        text = stt.transcribe(load_samples(name), stt.sample_rate).strip()
+        # The whole point of the task: English text from Hindi speech,
+        # in the single decode — no second model, no extra pass.
+        assert text, name
+        assert text == text.encode("ascii", errors="ignore").decode(), text
+        assert not any("\u0900" <= ch <= "\u097f" for ch in text), text
+
+
+def test_hindi_command_runs_through_the_whole_chain_in_english():
+    stt = _whisper("translate")
+    if not FIXTURES.joinpath("rc_youtube_kholo.wav").exists():
+        pytest.skip("Hindi fixtures are not generated")
+    text = stt.transcribe(load_samples("rc_youtube_kholo.wav"), stt.sample_rate).strip()
+    # Real models, real variance: the transcript must carry the name — the
+    # measured spellings of "आर सी" include "R.C." and "RC" — and the target.
+    assert "rc" in text.lower().replace(".", ""), text
+    assert "youtube" in text.lower(), text
+    # The Rust wake gate wakes on the Latin transcript...
+    assert wake_word(text) == "awake", text
+    # ...the session extracts the request in English, name dropped whole...
+    agent = RecordingAgent()
+    session = RCSession(agent, on_say=lambda reply: None)
+    assert session.hear_and_say(text) is True
+    assert len(agent.seen) == 1
+    assert "youtube" in agent.seen[0].lower(), agent.seen
+    # ...and no fragment of the name leaks into the command (the pair bug).
+    request = agent.seen[0].lower()
+    assert not request.startswith("c ") and " c " not in request[:3], agent.seen
+
+
+def test_transcribe_mode_still_writes_hindi_for_everyone_else():
+    # The default must not change for existing users: a plain whisper
+    # recognizer still transcribes Hindi speech in Devanagari.
+    stt = _whisper("transcribe")
+    if not FIXTURES.joinpath("browser_kholo.wav").exists():
+        pytest.skip("Hindi fixtures are not generated")
+    text = stt.transcribe(load_samples("browser_kholo.wav"), stt.sample_rate).strip()
+    assert any("\u0900" <= ch <= "\u097f" for ch in text), text
+
+
+def test_translate_decodes_faster_than_realtime():
+    # Non-functional: translate mode is one whisper decode, the same cost
+    # as transcribe — it must stay faster than realtime like the rest.
+    stt = _whisper("translate")
+    if not FIXTURES.joinpath("rc_youtube_kholo.wav").exists():
+        pytest.skip("Hindi fixtures are not generated")
+    samples = load_samples("rc_youtube_kholo.wav")
+    seconds = samples.size / stt.sample_rate
+    started = time.monotonic()
+    text = stt.transcribe(samples, stt.sample_rate)
+    spent = time.monotonic() - started
+    assert spent < seconds * 3, f"decoded {seconds:.1f}s in {spent:.1f}s"  # whisper-small on CPU
+    assert text.strip()

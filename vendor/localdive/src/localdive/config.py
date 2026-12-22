@@ -44,6 +44,10 @@ _DEFAULTS: dict[str, Any] = {
         # Recognition language of the listener. "auto" detects it per sentence; a code
         # like "hi" skips the detection, which makes the first word arrive sooner.
         "language": "auto",
+        # Whisper's job: "transcribe" writes the speech in its own language;
+        # "translate" writes English whatever was spoken, so Hindi commands
+        # reach an English agent without any second model or pass.
+        "task": "transcribe",
         # CPU threads of the recognizer. More threads decode a whisper model faster.
         "threads": 1,
         # Microphones to prefer, best first; the first that is plugged in is

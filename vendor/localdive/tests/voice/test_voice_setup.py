@@ -212,9 +212,52 @@ def test_the_listen_settings_reach_the_recognizer(
             "key": "stt-moonshine-tiny-en",
             "partial_interval": 0.3,
             "language": "hi",
+            "task": "transcribe",
             "num_threads": 4,
         }
     ]
+
+
+def test_the_task_setting_reaches_the_recognizer(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update(ALL)
+    made: list[dict[str, Any]] = []
+
+    def load_stt(key: str, **options: Any) -> object:
+        made.append({"key": key, **options})
+        return object()
+
+    monkeypatch.setitem(sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=load_stt))
+    monkeypatch.setitem(
+        sys.modules, "localdive.voice.vad", SimpleNamespace(SpeechDetector=lambda path: object())
+    )
+    voice = VoiceSetup({"listen": {"task": "translate", "language": "hi"}})
+
+    voice._part("listen", voice._load_recognizer, lambda event: None)
+
+    assert made[0]["task"] == "translate"
+
+
+def test_the_recognizer_task_defaults_to_transcribe(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update(ALL)
+    made: list[dict[str, Any]] = []
+
+    def load_stt(key: str, **options: Any) -> object:
+        made.append({"key": key, **options})
+        return object()
+
+    monkeypatch.setitem(sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=load_stt))
+    monkeypatch.setitem(
+        sys.modules, "localdive.voice.vad", SimpleNamespace(SpeechDetector=lambda path: object())
+    )
+    voice = VoiceSetup({"listen": {}})
+
+    voice._part("listen", voice._load_recognizer, lambda event: None)
+
+    assert made[0]["task"] == "transcribe"
 
 
 def test_the_microphone_preference_reaches_the_listener(

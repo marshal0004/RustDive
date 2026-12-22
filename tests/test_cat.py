@@ -213,3 +213,61 @@ def test_app_ignores_unaddressed_and_greets_on_bare_name(qapp):
         qapp.processEvents()
         time.sleep(0.01)
     assert app._speaker.said == ["Yes?"]
+
+
+@qt
+def test_app_shows_the_live_partial_then_the_final(qapp):
+    """The jiwa lifecycle in the bubble: partials appear while speaking, the
+    final replaces them, and unrelated speech clears what the partial held."""
+    from rc.cat.app import CatApp
+    from rc.session import RCSession
+
+    class FakeListener:
+        def mute(self, muted): ...
+
+        def close(self): ...
+
+    class FakeSpeaker:
+        def __init__(self):
+            self.said = []
+
+        def speak(self, text):
+            self.said.append(text)
+
+    class FridayLikeAgent:
+        def run(self, user_input):
+            yield {"type": "done", "content": f"did: {user_input}", "final": True}
+
+    session = RCSession(FridayLikeAgent(), on_say=lambda t: None)
+    app = CatApp(session, FakeListener(), FakeSpeaker())
+    app._window.show()
+
+    # Partials grow: each replaces the last, all under the live title.
+    app.on_event("partial", "open")
+    assert app._window._bubble == ("hearing…", "open")
+    app.on_event("partial", "open the browser")
+    assert app._window._bubble == ("hearing…", "open the browser")
+    # A live partial never times out on its own.
+    assert app._window._bubble_until == float("inf")
+
+    # The final replaces it under the finished title, and runs the request.
+    app.on_event("final", "rc open the browser")
+    assert app._window._bubble == ("you said", "rc open the browser")
+    import time
+
+    deadline = time.monotonic() + 5.0
+    while not app._speaker.said and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert app._speaker.said == ["did: open the browser"]
+
+    # Unrelated speech after a live partial clears the bubble, not lingers it.
+    app.on_event("partial", "some chatter")
+    assert app._window._bubble == ("hearing…", "some chatter")
+    app.on_event("final", "some chatter")  # asleep: no wake word
+    assert app._window._bubble is None
+
+    # Noise-only finals (the recognizer decided the sound was nothing) clear too.
+    app.on_event("partial", "maybe noise")
+    app.on_event("final", "")
+    assert app._window._bubble is None

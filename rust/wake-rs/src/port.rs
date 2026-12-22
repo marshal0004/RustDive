@@ -141,19 +141,31 @@ pub fn wake_word(text: String) -> Result<serde_json::Value, String> {
     Ok(serde_json::Value::String("asleep".into()))
 }
 
+/// Port of `_pair_len` (`rc/wake.py`): extra words past index the name
+/// occupies — 1 for a two-word spelling ("R.C.", "r c"), else 0.
+fn pair_len(words: &[String], index: usize) -> usize {
+    if index + 1 < words.len() && PAIRS.contains(&(words[index].as_str(), words[index + 1].as_str())) {
+        1
+    } else {
+        0
+    }
+}
+
 /// Port of `request` (`rc/wake.py:68`).
 pub fn request(text: String) -> Result<Option<String>, String> {
     let words = normalize(&text);
     for (index, word) in words.iter().enumerate() {
         if is_name(word, &words, index, false) {
-            return Ok(tail(&words, index + 1));
+            // The whole name is dropped, or its second word leaks into
+            // every command ("c open the browser").
+            return Ok(tail(&words, index + 1 + pair_len(&words, index)));
         }
         if greetings_set().contains(word.as_str()) && named_after(&words, index) {
             // The name starts at index+1 (directly) or index+2 (one filler between).
             if is_name(&words[index + 1], &words, index + 1, true) {
-                return Ok(tail(&words, index + 2));
+                return Ok(tail(&words, index + 2 + pair_len(&words, index + 1)));
             }
-            return Ok(tail(&words, index + 3));
+            return Ok(tail(&words, index + 3 + pair_len(&words, index + 2)));
         }
     }
     Ok(None)
@@ -170,6 +182,21 @@ mod tests {
         assert_eq!(wake_word("open the mail please".into()).unwrap(), "asleep");
         assert_eq!(
             request("rc open the mail".into()).unwrap(),
+            Some("open the mail".into())
+        );
+        // A two-word spelling drops the whole name, or its second word leaks
+        // into the request ("c open the browser") — what a translate-mode
+        // transcript of "R.C." would produce.
+        assert_eq!(
+            request("R.C. open the browser".into()).unwrap(),
+            Some("open the browser".into())
+        );
+        assert_eq!(
+            request("r c open the mail".into()).unwrap(),
+            Some("open the mail".into())
+        );
+        assert_eq!(
+            request("are see open the mail".into()).unwrap(),
             Some("open the mail".into())
         );
         // Punctuation on the name ("rc," — how recognizers transcribe it) is

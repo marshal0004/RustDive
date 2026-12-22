@@ -151,6 +151,7 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
         "partial_transcripts": True,
         "partial_interval": 0.6,
         "language": "auto",
+        "task": "transcribe",
         "threads": 1,
         "input_devices": [],
     }

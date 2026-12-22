@@ -197,6 +197,46 @@ def test_whisper_prefers_int8_and_passes_the_language(
     assert fake_sherpa.calls["whisper"]["language"] == ""
 
 
+def test_whisper_translate_passes_task_and_leaves_language_alone(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path
+) -> None:
+    write(
+        tmp_path,
+        [
+            "small-encoder.onnx",
+            "small-encoder.int8.onnx",
+            "small-decoder.onnx",
+            "small-decoder.int8.onnx",
+            "small-tokens.txt",
+        ],
+    )
+
+    build_recognizer(info("whisper"), tmp_path, language="hi", task="translate")
+
+    call = fake_sherpa.calls["whisper"]
+    assert call["task"] == "translate"
+    # The task itself says where the text goes; pinning the spoken language would
+    # only make sherpa-onnx skip the detection it needs to find the source words.
+    assert call["language"] == ""
+
+
+def test_whisper_task_defaults_to_transcribe(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path
+) -> None:
+    write(tmp_path, ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"])
+
+    build_recognizer(info("whisper"), tmp_path, language="en")
+
+    assert fake_sherpa.calls["whisper"]["task"] == "transcribe"
+
+
+def test_unknown_task_is_rejected(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:
+    write(tmp_path, ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"])
+
+    with pytest.raises(STTError, match="not a whisper task"):
+        build_recognizer(info("whisper"), tmp_path, task="transliterate")
+
+
 def test_unknown_engine_is_rejected(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:
     with pytest.raises(STTError, match="unknown STT engine"):
         build_recognizer(info("wav2vec"), tmp_path)

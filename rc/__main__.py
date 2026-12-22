@@ -127,10 +127,18 @@ def run_voice(language: str = "english") -> None:
     recognition = _listen_language(config, language)
     voice = VoiceSetup(config)
     heard: list[str] = []
-    listener = voice.listener(lambda kind, value: heard.append(str(value)) if kind == "final" and value else None)
+    live = _LiveLine()  # the partial transcript while it is still spoken
+    listener = voice.listener(
+        lambda kind, value: (
+            heard.append(str(value)) if kind == "final" and value
+            else live.update(str(value)) if kind == "partial" else None
+        )
+    )
     speaker = voice.speaker()
     session = RCSession(agent, on_say=speaker.speak,
-                        on_think=lambda: print("[rc] thinking…", flush=True))
+                        on_think=lambda: print("[rc] thinking…", flush=True),
+                        on_awake=lambda request: print(
+                            f"[rc] awake: {request or 'yes?'}", flush=True))
 
     # The audio wake word taps the microphone blocks, like the cat does.
     from rc.wakeword import Spotter
@@ -152,7 +160,7 @@ def run_voice(language: str = "english") -> None:
         spot = "on" if spotter.ready else "off (no KWS models or sherpa-onnx)"
         print(f"[rc] recognizer language: {recognition}; audio spotter: {spot}")
     else:
-        print("Run with --debug to see every sentence it hears.")
+        print("Every sentence is logged; --debug also shows why it stays asleep.")
     # Warm the model in the background: the microphone must start
     # listening immediately, and the first wake must not pay the load.
     print("[rc] warming the brain…", flush=True)
@@ -164,7 +172,7 @@ def run_voice(language: str = "english") -> None:
                 # A bug anywhere in this block must not end the session:
                 # print the traceback and keep the microphone alive.
                 try:
-                    _answer(session, text, spotter, debug)
+                    _answer(session, text, spotter, debug, live)
                 except Exception:
                     traceback.print_exc()
             time.sleep(0.05)
@@ -172,19 +180,50 @@ def run_voice(language: str = "english") -> None:
         listener.close()
 
 
-def _answer(session: RCSession, text: str, spotter, debug: bool) -> None:
-    """One finished sentence through the session, with debug reporting."""
+def _answer(session: RCSession, text: str, spotter, debug: bool, live: _LiveLine) -> None:
+    """One finished sentence through the session, with the always-on stages.
+
+    Every sentence is logged, not only with --debug: in a voice loop, silence
+    after a wake reads exactly like a dead wake word. The stages the user can
+    see are the live partials (printed as they arrive), the finished sentence,
+    and — through the session — "thinking" the moment the brain starts.
+    """
+    live.done()
     # A name the spotter heard on raw audio wakes RC even when
     # the recognizer misspelled it in the transcript.
     heard_name = spotter.take()
-    if debug:
-        label = f" (the spotter heard '{heard_name}')" if heard_name else ""
-        print(f"[rc] heard: {text!r}{label}", flush=True)
-    if not session.hear_and_say(text, heard_name=heard_name) and debug:
-        if heard_name is None and hearing.is_junk(text):
-            print(f"[rc] stays asleep: recognizer junk ({text!r}).", flush=True)
-        else:
-            print("[rc] stays asleep: no wake word in that sentence.", flush=True)
+    print(f"[rc] heard: {text!r}", flush=True)
+    if not session.hear_and_say(text, heard_name=heard_name):
+        if debug:
+            if heard_name is None and hearing.is_junk(text):
+                print(f"[rc] stays asleep: recognizer junk ({text!r}).", flush=True)
+            else:
+                print("[rc] stays asleep: no wake word in that sentence.", flush=True)
+
+
+class _LiveLine:
+    """The live transcript, one line that rewrites itself in place.
+
+    The listener emits a partial every few hundred milliseconds while the
+    user is still speaking; printing each on its own line buries the answer
+    under screens of repeats. One carriage-returned line shows exactly what
+    the recognizer has so far — the jiwa island's live text, in a terminal.
+    """
+
+    def __init__(self) -> None:
+        self._last = ""
+
+    def update(self, text: str) -> None:
+        if not text or text == self._last:
+            return
+        self._last = text
+        print(f"\r[rc] live: {text[:78]}", end="", flush=True)
+
+    def done(self) -> None:
+        """Finish the line, so the next print starts on a fresh one."""
+        if self._last:
+            print()
+            self._last = ""
 
 
 def run_cat(language: str = "english") -> None:

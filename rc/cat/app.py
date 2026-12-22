@@ -109,6 +109,9 @@ class CatApp:
         if self._busy.locked():
             return
         if text:
+            # The bubble shows what the recognizer has so far, the way jiwa's
+            # island does: the user sees their words appear as they speak.
+            self._window.show_heard(text, live=True)
             self._window.show_state(CatState.LISTENING)
 
     def _on_final(self, text: str) -> None:
@@ -117,6 +120,7 @@ class CatApp:
             self._barge_in(text)
             return
         if not text:
+            self._window.clear_bubble()  # the live partial ends here, not later
             if not self._muted:
                 self._window.show_state(CatState.IDLE)
             return
@@ -124,6 +128,7 @@ class CatApp:
 
         heard_name = self._spotter.take()
         if wake.wake_word(text) == "asleep" and heard_name is None:
+            self._window.clear_bubble()  # unrelated speech: the partial is over
             return  # neither the transcript nor the audio heard a name
         self._window.show_heard(text)
         # The session re-runs the wake gate; hand it the whole transcript.

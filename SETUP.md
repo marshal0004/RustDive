@@ -170,26 +170,31 @@ python -m rc voice
 Then just talk: `rc what time is it` … `rc open firefox` … `rc stop`.
 Anything you say without the name is ignored.
 
-## 6b. Commands in Hindi (or any other language)
+## 6b. Commands in Hindi: speak Hindi, RC works in English
 
-The default ears (Moonshine) are English-only, but the brain (qwen) understands
-Hindi transcripts natively, and the mouth (Kokoro) keeps replying in English.
-Swap only the listener to Whisper, which covers Hindi and 90+ more languages:
+The default ears (Moonshine) are English-only. Swap the listener to Whisper
+and set its task to `translate`: Whisper then writes **English text whatever
+you speak** — Hindi, Hinglish or any of its 90+ languages — in the single
+decode, no second model, no extra pass. Your Hindi command "ब्राउज़र खोलो"
+arrives at the wake gate as "Open the browser", the name you speak as "R.C.",
+and the whole pipeline (wake gate, instant command grammar, Friday's agent)
+works on English as if you had spoken it:
 
 ```bash
 # 1. One-time download of the whisper model (~610 MB):
 localdive config edit
 ```
 
-In the file that opens, add these three keys to the `[listen]` section —
-create `[listen]` at the end if the file has none, or put them in the one
-that is already there (a TOML file must not name the same section twice):
+In the file that opens, add these keys to the `[listen]` section — create
+`[listen]` at the end if the file has none, or put them in the one that is
+already there (a TOML file must not name the same section twice):
 
 ```toml
 [listen]
 model = "stt-whisper-small"
-language = "hi"     # skip per-sentence language detection; "auto" if you mix freely
-threads = 4         # CPU threads; more decode a whisper command faster
+task = "translate"   # Hindi speech in, English text out — one decode
+language = "hi"      # what you speak; "auto" if you mix freely
+threads = 4          # CPU threads; more decode a whisper command faster
 ```
 
 Then get the model and restart the cat:
@@ -199,23 +204,30 @@ localdive models pull voice
 rc
 ```
 
-`"hey jarvis"` still wakes it in English; what you say after can be pure Hindi
-or Hinglish — Whisper transcribes it, the brain answers in English voice.
-The name itself works in Hindi too: a listener set to Hindi writes the spoken
-"rc" in Devanagari (आरसी, अर्जी or आर सी), and the wake gate knows those
-spellings as well as the Latin ones — say "आरसी, ब्राउज़र खोलो" and RC answers.
-If you already downloaded `sherpa-onnx-whisper-small.tar.bz2` by hand, move it
-to `~/.cache/localdive/models/downloads/` first and the pull verifies it
+While you speak, the terminal shows the English text growing (`[rc] live: …`),
+the cat's bubble shows it too, and after the sentence: `[rc] heard: …`, the
+answer, `[rc] awake: …`, `[rc] thinking…` — every stage is always visible, a
+silent wake can no longer look like a dead one. Say "आर सी, यूट्यूब खोलो" and
+RC wakes on the Latin "R.C.", extracts "open the YouTube", and answers in
+English voice.
+
+Leave `task` out (or set `transcribe`) and behavior is unchanged: Whisper
+writes what you said in its own script, Hindi arrives as Devanagari, and the
+wake gate knows those spellings too (आरसी, अर्जी, आर सी) — but the translate
+path is the reliable one: the name comes out Latin every time, and the whole
+command is English by construction. If you already downloaded
+`sherpa-onnx-whisper-small.tar.bz2` by hand, move it to
+`~/.cache/localdive/models/downloads/` first and the pull verifies it
 instead of downloading again.
 
-One decoder detail is handled for you: sherpa-onnx caps a whisper decode at
-6 tokens per second of audio, which suits English but cuts Hindi (and other
-syllable-per-token languages) off mid-word — sherpa-onnx logs `the decode
-stopped at the token limit` and the brain never sees the whole command.
-`load_stt` raises that limit to 32 tokens per second for every whisper
-stream, so Hindi sentences arrive whole. Whisper small on CPU is heavier than
-Moonshine: expect a little over a second per command on four threads, and the
-live partial texts will update less often on a busy machine.
+Two decoder details are handled for you: sherpa-onnx caps a whisper decode
+at 6 tokens per second of audio, which suits English but cuts Hindi (and
+other syllable-per-token languages) off mid-word — sherpa-onnx logs `the
+decode stopped at the token limit` and the brain never sees the whole
+command. `load_stt` raises that limit to 32 tokens per second for every
+whisper stream, so Hindi sentences arrive whole. Whisper small on CPU is
+heavier than Moonshine: expect a little over a second per command on four
+threads, and the live partial texts will update less often on a busy machine.
 
 ## 6c. Two microphones: the laptop and a Bluetooth headset
 
@@ -294,13 +306,17 @@ python -m pytest vendor/friday/tests -q          # Friday suite
   your desktop session in privacy settings.
 - **Wake word never triggers** — recognizers spell "RC" oddly; `rc/wake.py`
   accepts `rc`, `r c`, `are see`, `arcee`, `arsea`, plus greetings before it
-  (`hey rc`, `ok rc`). Check what the STT transcript actually was.
+  (`hey rc`, `ok rc`). Check what the STT transcript actually was — every
+  sentence is logged (`[rc] heard: …`), and while you speak you see the live
+  text growing (`[rc] live: …`). In Hindi, prefer `task = "translate"`
+  (§6b): the name then arrives in Latin every time.
 - **Ollama timeouts** — the first reply downloads/parses; keep `qwen2.5:1.5b`
   on CPU-only or 4 GB VRAM machines.
-- **Long silence after a wake** — the terminal now shows `[rc] thinking…`
-  the moment the brain starts; if you see nothing at all, the sentence
-  never carried the wake word (run `--debug`). If startup printed
-  `[rc] brain problem: …`, fix what it says before blaming the wake.
+- **Long silence after a wake** — every sentence is logged and `[rc] awake`
+  prints the moment the gate opens; `[rc] thinking…` prints the moment the
+  brain starts. If you see nothing at all, the sentence never carried the
+  wake word (run `--debug` for the reason it stayed asleep). If startup
+  printed `[rc] brain problem: …`, fix what it says before blaming the wake.
 - **"Error: Ollama is not running"** — the provider reached for the model
   server and nothing answered. `systemctl --user start ollama` (or
   `ollama serve` in another terminal), then check it with

@@ -78,6 +78,46 @@ def test_on_think_signals_only_a_real_brain_call():
     assert thoughts == ["thinking"]
 
 
+def test_on_awake_signals_when_the_gate_opens():
+    # The wake itself must be visible: until "thinking" fires, silence after
+    # a successful wake reads exactly like a dead one.
+    agent = RecordingAgent()
+    awakes = []
+    session = RCSession(agent, on_say=lambda text: None,
+                        on_awake=awakes.append)
+    # Asleep and junk sentences never open the gate: no signal.
+    assert session.hear_and_say("open the mail please") is False
+    assert session.hear_and_say("thank you") is False
+    assert awakes == []
+    # A waking request opens it, with the request as the payload.
+    assert session.hear_and_say("rc open the mail") is True
+    assert awakes == ["open the mail"]
+    # The bare name greets: the signal carries the empty request.
+    assert session.hear_and_say("hey rc") is True
+    assert awakes == ["open the mail", ""]
+
+
+def test_the_live_line_rewrites_itself(capsys):
+    # The live transcript: one carriage-returned line per sentence, never a
+    # screen of repeats — the jiwa island's live text, in a terminal.
+    from rc.__main__ import _LiveLine
+
+    live = _LiveLine()
+    live.update("open the")
+    live.update("open the")     # unchanged text prints nothing
+    live.update("open the browser")
+    live.done()                  # a finished sentence ends the line
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1  # exactly one newline: the done()
+    assert out.count("\r") == 2  # two updates, each rewriting the same line
+    assert "open the browser" in out
+    # After done(), the next sentence starts a fresh line.
+    live.update("rc open youtube")
+    live.done()
+    out2 = capsys.readouterr().out
+    assert out2.startswith("\r[rc] live: rc open youtube")
+
+
 def test_brain_failure_becomes_a_spoken_error_not_a_crash():
     # The crash rc voice actually hit: the agent raised mid-reply and the
     # whole microphone loop died. A dead brain must become a spoken

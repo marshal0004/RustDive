@@ -39,13 +39,20 @@ def _pick(model_dir: Path, pattern: str) -> Path:
 
 
 def build_recognizer(
-    info: ModelInfo, model_dir: Path, *, num_threads: int = 1, language: str = "auto"
+    info: ModelInfo, model_dir: Path, *, num_threads: int = 1, language: str = "auto",
+    task: str = "transcribe",
 ) -> object:
     """Create the sherpa-onnx recognizer for a registry entry.
 
     language is the recognition language of models that support one; "auto" detects it
     per sentence, a code like "hi" skips the detection and starts decoding sooner.
+    task is the whisper job: "transcribe" writes the speech in its own language,
+    "translate" writes it in English whatever was spoken — Hindi commands arrive
+    as English text in one decode, with no second model or pass. The task of any
+    other engine is fixed by the engine itself, so it is read here but not used.
     """
+    if task not in ("transcribe", "translate"):
+        raise STTError(f"{task!r} is not a whisper task; use 'transcribe' or 'translate'")
     if info.engine not in ("moonshine_v2", "moonshine", "sense_voice", "whisper", "gigaam_v4"):
         raise STTError(f"{info.key}: unknown STT engine {info.engine!r}")
     tokens = str(_pick(model_dir, "*tokens.txt"))
@@ -83,12 +90,18 @@ def build_recognizer(
         )
     if info.engine == "whisper":
         # Whisper has no "auto" code; sherpa-onnx detects the language when it is empty.
+        # A translate task writes English whatever the spoken language, so there is
+        # nothing for the language detection to decide — leave it to sherpa-onnx.
+        translating = task == "translate"
         return sherpa_onnx.OfflineRecognizer.from_whisper(
             encoder=str(_pick(model_dir, "*encoder*.onnx")),
             decoder=str(_pick(model_dir, "*decoder*.onnx")),
             tokens=tokens,
-            language=language if language and language != "auto" else "",
-            task="transcribe",
+            language=(
+                "" if translating or not language or language == "auto"
+                else language
+            ),
+            task=task,
             num_threads=num_threads,
         )
     return sherpa_onnx.OfflineRecognizer.from_sense_voice(
@@ -187,16 +200,21 @@ def load_stt(
     num_threads: int = 1,
     partial_interval: float = PARTIAL_INTERVAL,
     language: str = "auto",
+    task: str = "transcribe",
     progress: Progress | None = None,
     client: httpx.Client | None = None,
 ) -> SherpaSTT:
-    """Download (when needed), load and return a recognizer from the registry."""
+    """Download (when needed), load and return a recognizer from the registry.
+
+    task = "translate" makes a whisper recognizer write English whatever was
+    spoken: Hindi commands reach the agent in English, in the single decode.
+    """
     info = get(key)
     if info.kind != "stt":
         raise STTError(f"{key} is a {info.kind} model, expected stt")
     model_dir = ensure_model(key, cache=cache, progress=progress, client=client)
     recognizer = build_recognizer(
-        info, model_dir, num_threads=num_threads, language=language
+        info, model_dir, num_threads=num_threads, language=language, task=task
     )
     # Whisper's default token limits truncate non-English languages mid-word.
     options = WHISPER_STREAM_OPTIONS if info.engine == "whisper" else None

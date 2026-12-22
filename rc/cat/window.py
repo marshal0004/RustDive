@@ -106,10 +106,22 @@ class CatWindow(QWidget):
     def show_state(self, state: CatState) -> None:
         self._anim.set_state(state)
 
-    def show_heard(self, text: str) -> None:
-        self._bubble = ("you said", text[:BUBBLE_MAX_CHARS])
-        self._bubble_until = self._t + 5.0
-        self._anim.set_state(CatState.ADDRESSED)
+    def show_heard(self, text: str, live: bool = False) -> None:
+        """Show a transcript in the bubble.
+
+        live: the text is still growing (a partial); it says "hearing…" instead
+        of "you said", never times out on its own — the next partial, the final
+        or the idle state replaces it — and it does not claim the addressed
+        animation, which belongs to the finished sentence.
+        """
+        self._bubble = ("hearing…" if live else "you said", text[:BUBBLE_MAX_CHARS])
+        self._bubble_until = float("inf") if live else self._t + 5.0
+        if not live:
+            self._anim.set_state(CatState.ADDRESSED)
+
+    def clear_bubble(self) -> None:
+        """Drop what the bubble holds; a live partial ends when speech does."""
+        self._bubble = None
 
     def show_reply(self, text: str) -> None:
         self._bubble = ("rc", text[:BUBBLE_MAX_CHARS])

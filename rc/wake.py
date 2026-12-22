@@ -116,20 +116,28 @@ def wake_word(text: str) -> Wake:
 def request(text: str) -> str | None:
     """The part of a waking sentence that is the actual request, or None.
 
-    Everything up to and including the name is dropped; wake-only commands
-    ("rc, wake up") return the empty string, meaning RC should greet back.
+    Everything up to and including the name is dropped — the whole name: a
+    two-word spelling ("R.C.", "are see", "आर सी") drops both words, or its
+    second word leaks into every command ("c open the browser"). wake-only
+    commands ("rc, wake up") return the empty string, meaning RC should
+    greet back.
     """
     words = _normalize(text)
     for index, word in enumerate(words):
         if _is_name(word, words, index):
-            return _tail(words, index + 1)
+            return _tail(words, index + 1 + _pair_len(words, index))
         if word in _GREETINGS_SET and _named_after(words, index):
             # Skip greeting and name: the name starts at index + 2 at the
             # latest (greeting, optional filler, name).
             if _is_name(words[index + 1], words, index + 1, greeted=True):
-                return _tail(words, index + 2)
-            return _tail(words, index + 3)
+                return _tail(words, index + 2 + _pair_len(words, index + 1))
+            return _tail(words, index + 3 + _pair_len(words, index + 2))
     return None
+
+
+def _pair_len(words: list[str], index: int) -> int:
+    """Extra words past index the name occupies: 1 for a pair ("r c"), else 0."""
+    return 1 if index + 1 < len(words) and (words[index], words[index + 1]) in _PAIRS else 0
 
 
 def _tail(words: list[str], start: int) -> str | None:
