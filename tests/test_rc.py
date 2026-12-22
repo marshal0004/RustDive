@@ -57,6 +57,27 @@ class FlakyAgent:
         return f"recovered: {user_input}"
 
 
+def test_on_think_signals_only_a_real_brain_call():
+    # The brain can take seconds; without a "working on it" signal the
+    # silence after a successful wake reads exactly like a dead one.
+    agent = RecordingAgent()
+    said = []
+    thoughts = []
+    session = RCSession(agent, on_say=said.append,
+                        on_think=lambda: thoughts.append("thinking"))
+    # Asleep and junk sentences never reach the brain: no signal.
+    assert session.hear_and_say("open the mail please") is False
+    assert session.hear_and_say("thank you") is False
+    assert thoughts == []
+    # A waking request does: the signal fires before the agent runs.
+    assert session.hear_and_say("rc open the mail") is True
+    assert thoughts == ["thinking"]
+    assert agent.seen == ["open the mail"]
+    # The bare-name greeting needs no brain either.
+    assert session.hear_and_say("hey rc") is True
+    assert thoughts == ["thinking"]
+
+
 def test_brain_failure_becomes_a_spoken_error_not_a_crash():
     # The crash rc voice actually hit: the agent raised mid-reply and the
     # whole microphone loop died. A dead brain must become a spoken

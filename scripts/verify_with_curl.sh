@@ -48,16 +48,29 @@ echo "$TAGS" | grep -q 'qwen2.5:3b' \
     || fail "curl /api-tags returned: $TAGS"
 
 echo
+
 echo "== 2. the provider's exact request, replayed with curl =="
 write_toml
 printf 'rc say a short poem about the sea\n\n' | timeout 120 python -m rc text > /tmp/rc_text_ok.out 2>/dev/null
 grep -q "the pipeline works" /tmp/rc_text_ok.out \
     && pass "rc text answered over the wire: $(grep 'pipeline works' /tmp/rc_text_ok.out)" \
     || fail "rc text output was: $(cat /tmp/rc_text_ok.out)"
-# The first request body the provider actually sent, replayed byte for byte.
-REQ=$(head -n 1 /tmp/ollama_sim_requests.log)
-echo "provider sent: $REQ"
-echo "$REQ" | grep -q '/no_think' && pass "request carries the /no_think suffix" || fail "no /no_think suffix"
+grep -q "brain warm" /tmp/rc_text_ok.out \
+    && pass "startup warms the brain: $(grep 'brain warm' /tmp/rc_text_ok.out)" \
+    || fail "no brain warm line: $(head -5 /tmp/rc_text_ok.out)"
+# Request order on the wire: warm-up (planner shape), warm-up (chat shape),
+# planner, executor. The warm-ups prefill with a single generated token.
+WARM1=$(sed -n '1p' /tmp/ollama_sim_requests.log)
+WARM2=$(sed -n '2p' /tmp/ollama_sim_requests.log)
+REQ=$(sed -n '3p' /tmp/ollama_sim_requests.log)
+echo "$WARM1" | grep -q '"num_predict": *1' && pass "warm-up prefills with num_predict=1" || fail "warm-up not a prefill: $WARM1"
+echo "$WARM1" | grep -q '"tools": *null' && pass "warm-up planner shape carries no tools JSON" || fail "warm-up planner sent tools"
+echo "$WARM2" | grep -q '"tools": *\[' && pass "warm-up chat shape carries the tool schemas" || fail "warm-up chat shape has no tools"
+echo "$WARM1" | grep -q '"stream": *false' && pass "warm-up is not a stream" || fail "warm-up streamed"
+echo "provider sent (planner): $REQ" | head -c 300; echo
+echo "$REQ" | grep -q '/no_think' && pass "planner request carries the /no_think suffix" || fail "no /no_think suffix"
+echo "$REQ" | grep -q '"tools": *null' && pass "planner request carries no tools JSON (prose only)" || fail "planner sent the tools JSON"
+echo "$REQ" | grep -q '"num_ctx": *8192' && pass "request sizes the context window (num_ctx=8192)" || fail "no num_ctx"
 echo "$REQ" | grep -q '"think": *false' && pass "request carries think=false" || fail "no think=false"
 echo "$REQ" | grep -q '"keep_alive": *"30m"' && pass "request carries keep_alive=30m" || fail "no keep_alive"
 NDJSON=$(curl -s -N --max-time 5 -X POST "http://127.0.0.1:$PORT/api/chat" \
@@ -74,6 +87,7 @@ curl -s --max-time 3 "http://127.0.0.1:$PORT/api/tags" >/dev/null 2>&1
 [ $? -eq 7 ] && pass "curl on the dead port fails with exit 7 (connection refused)" \
     || fail "curl on the dead port did not refuse"
 printf 'rc say a short poem about the sea\n\n' | timeout 60 python -m rc text > /tmp/rc_text_dead.out 2>/dev/null
+grep -q "brain problem" /tmp/rc_text_dead.out && pass "startup reports the dead brain: $(grep 'brain problem' /tmp/rc_text_dead.out | head -c 120)" || fail "no brain problem line"
 grep -q "not running" /tmp/rc_text_dead.out && pass "RC speaks the not-running error" || fail "no spoken error: $(cat /tmp/rc_text_dead.out)"
 grep -q "ollama serve" /tmp/rc_text_dead.out && pass "RC says how to start it" || fail "no start hint"
 grep -q "Traceback" /tmp/rc_text_dead.out && fail "RC crashed with a traceback" || pass "no traceback: the loop survived"

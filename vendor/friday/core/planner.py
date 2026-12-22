@@ -109,7 +109,13 @@ class Planner:
 
         content = ""
         tool_calls = None
-        for event in self._llm(messages, tools=self._tool_defs or None):
+        # The tool list rides in the system prompt (prose, one line per
+        # tool); sending the full JSON schemas as `tools` too would double
+        # a ~2k-token prompt to ~10k — past Ollama's default context, which
+        # silently truncates and wrecks planning. The few-shot examples
+        # teach the JSON-array format; _toolcalls_to_tasks still handles a
+        # model that emits native tool calls anyway.
+        for event in self._llm(messages, tools=None):
             if event["type"] == "tokens":
                 content += event["content"]
             elif event["type"] == "done":

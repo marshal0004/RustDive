@@ -74,6 +74,53 @@ class Agent:
     def resolve_approval(self, request_id: str, allowed: bool) -> bool:
         return get_approval_registry().resolve(request_id, allowed)
 
+    def warm_up(self) -> tuple[bool, str | None]:
+        """Pre-load the model and prefill both prompt shapes RC uses.
+
+        A voice assistant's first wake otherwise pays the model load plus
+        the prefill of a several-thousand-token prompt — tens of seconds
+        of silence that feel exactly like a dead wake word. Ollama caches
+        the KV state of a processed prompt while the model stays loaded,
+        so prefilling the planner's and the executor's prompt shapes once
+        at startup makes the first real request start generating almost
+        immediately.
+
+        Returns (ok, error): a failure comes back as data — the same
+        actionable message chat() would speak (server down, model not
+        pulled) — so the caller can surface it at startup instead of at
+        the first wake. Providers without warm-up support (openai & co.)
+        are a no-op success.
+        """
+        try:
+            from agent.llm import _ensure_provider
+
+            warm = getattr(_ensure_provider(), "warm_up", None)
+            if warm is None:
+                return True, None
+
+            from core.planner import PLANNER_SYSTEM_PROMPT, _format_tool_list
+
+            tool_list = _format_tool_list(self._tool_defs) if self._tool_defs else "(no tools available)"
+            planner_messages = [
+                {"role": "system", "content": PLANNER_SYSTEM_PROMPT.format(tools=tool_list)},
+                {"role": "user", "content": "warm up"},
+            ]
+            result = warm(planner_messages, tools=None)  # the planner sends no tools JSON
+            if not result.get("ok"):
+                return False, result.get("error")
+
+            # The executor's shape: the persona system prompt plus the
+            # tool schemas it calls with.
+            if self.messages:
+                chat_messages = [dict(self.messages[0]),
+                                 {"role": "user", "content": "warm up"}]
+                result = warm(chat_messages, tools=self._tool_defs or None)
+                if not result.get("ok"):
+                    return False, result.get("error")
+            return True, None
+        except Exception as e:  # noqa: BLE001 — warm-up must never crash startup
+            return False, f"warming up the model failed: {e}"
+
     def _build_messages(self):
         base = get_system_prompt(self.language)
         if self.persona:

@@ -31,9 +31,11 @@ class RCSession:
     """Wires the three parts together; the caller drives it per sentence."""
 
     def __init__(self, agent, *, on_say: Callable[[str], None],
+                 on_think: Callable[[], None] | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._agent = agent          # Friday's Agent (persona, memory, tools)
         self._on_say = on_say        # LocalDive's voice output (TTS)
+        self._on_think = on_think or (lambda: None)  # "working on it" signal
         self._clock = clock          # injectable for tests; monotonic in prod
         self._awake_until = 0.0      # monotonic deadline of the awake window
         # LocalDive's source sits on sys.path for the instant-command grammar.
@@ -69,6 +71,9 @@ class RCSession:
         done = self._instant(wanted)
         if done is not None:
             return done
+        # The brain can take a while (model load, long prompts); say so
+        # now, or the silence after a successful wake reads as a dead one.
+        self._on_think()
         try:
             reply = self._final_reply(self._agent.run(wanted))
         except Exception:

@@ -83,6 +83,11 @@ class OllamaProvider(BaseProvider):
             "options": {
                 "temperature": temperature,
                 "num_predict": max_tokens,
+                # Ollama's own context default is 2048-4096 tokens; the
+                # tool schemas alone run past that, and a silently
+                # truncated prompt quietly wrecks planning. Size the
+                # window to the prompt RC actually sends.
+                "num_ctx": int(self.config.get("num_ctx", 8192)),
             },
         }
         if think is not None:
@@ -92,6 +97,44 @@ class OllamaProvider(BaseProvider):
         # pay the full model-load latency again.
         request["keep_alive"] = self.config.get("keep_alive", "30m")
         return request
+
+    def warm_up(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
+        """Prefill one prompt shape with a one-token reply, no streaming.
+
+        Ollama keeps the KV state of the processed prompt while the model
+        stays loaded (keep_alive), so a request sharing this prefix starts
+        generating almost immediately. RC calls this at startup for both
+        prompt shapes it uses — the planner's and the executor's — so the
+        first wake does not pay the model load and the ~10k-token prefill.
+
+        Returns {"ok": bool, "model": str, "error": str | None} — errors
+        come back as data, never exceptions, so the caller can surface
+        them at startup instead of at the first wake.
+        """
+        request = self._build_request(messages, tools)
+        model = str(request["model"])
+        request["stream"] = False
+        request["options"]["num_predict"] = 1
+        try:
+            response = self._ensure_client().post(f"{self._base_url}/api/chat", json=request)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            return {
+                "ok": False,
+                "model": model,
+                "error": (
+                    f"Ollama is not running at {self._base_url} "
+                    f"({exc.__class__.__name__}). Start it with 'ollama serve' "
+                    "or 'systemctl --user start ollama', then make sure the "
+                    f"model is pulled: 'ollama pull {model}'."
+                ),
+            }
+        except httpx.HTTPError as exc:
+            return {"ok": False, "model": model,
+                    "error": f"Ollama connection failed ({exc})."}
+        if response.status_code != 200:
+            return {"ok": False, "model": model,
+                    "error": self._http_error(response, model)["content"]}
+        return {"ok": True, "model": model, "error": None}
 
     def chat(
         self,

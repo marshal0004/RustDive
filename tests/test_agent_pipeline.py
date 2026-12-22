@@ -123,13 +123,67 @@ def test_full_pipeline_over_the_ollama_wire(monkeypatch, tmp_path):
 
         # The wire saw the two real LLM calls with the full request shape.
         assert len(server.requests) == 2
-        for request in server.requests:
+        planner_req, executor_req = server.requests
+        for request in (planner_req, executor_req):
             assert request["model"] == "qwen2.5:3b"
             assert request["stream"] is True
             assert request["keep_alive"] == "30m"
+            assert request["options"]["num_ctx"] == 8192
             assert request["messages"][-1]["content"].endswith("/no_think")
+        # The planner's prompt carries the tool list in prose only — the
+        # JSON schemas would double its prefill past the context window.
+        assert planner_req["tools"] is None
+        assert "AVAILABLE TOOLS" in planner_req["messages"][0]["content"]
+        # The executor gets the real tool schemas: it is the one calling.
+        assert executor_req["tools"], "the executor must receive the tool schemas"
     finally:
         server.close()
+
+
+def test_agent_warm_up_prefills_both_prompt_shapes(monkeypatch, tmp_path):
+    """warm_up() loads the model and prefills the planner's and the
+    executor's prompt shapes with one-token replies, and reports a dead
+    server as data, never an exception."""
+    server = OllamaServer()
+    try:
+        server.replies.append([{"message": {"content": ""}, "done": True}])
+        server.replies.append([{"message": {"content": ""}, "done": True}])
+
+        _point_provider_at(monkeypatch, server.base_url, tmp_path)
+        agent = _make_agent()
+
+        ok, error = agent.warm_up()
+        assert ok is True
+        assert error is None
+
+        assert len(server.requests) == 2
+        planner_req, chat_req = server.requests
+        # Prefill only: one generated token, no streaming, warm keep-alive.
+        for request in (planner_req, chat_req):
+            assert request["stream"] is False
+            assert request["options"]["num_predict"] == 1
+            assert request["keep_alive"] == "30m"
+        # Shape 1: the planner's prompt, tools in prose only.
+        assert planner_req["tools"] is None
+        assert "AVAILABLE TOOLS" in planner_req["messages"][0]["content"]
+        # Shape 2: the persona prompt plus the real tool schemas.
+        assert chat_req["tools"], "the executor shape must carry the tool schemas"
+        assert chat_req["messages"][0]["role"] == "system"
+    finally:
+        server.close()
+
+
+def test_agent_warm_up_reports_a_dead_server(monkeypatch, tmp_path):
+    dead = OllamaServer()
+    dead_port = dead._httpd.server_port
+    dead.close()
+
+    _point_provider_at(monkeypatch, f"http://127.0.0.1:{dead_port}", tmp_path)
+    agent = _make_agent()
+    ok, error = agent.warm_up()
+    assert ok is False
+    assert "not running" in error
+    assert "ollama serve" in error
 
 
 def test_dead_ollama_is_spoken_not_fatal(monkeypatch, tmp_path):

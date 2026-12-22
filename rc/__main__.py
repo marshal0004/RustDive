@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 import traceback
 
@@ -70,11 +71,31 @@ def _default_friday() -> str:
     return os.path.normpath(os.path.join(here, "..", "vendor", "friday"))
 
 
+def _warm_up_brain(agent) -> None:
+    """Load the model and prefill RC's prompts, reporting progress.
+
+    Without this the first wake pays the model load plus a several-
+    thousand-token prefill — tens of seconds of silence that read exactly
+    like a dead wake word. Errors print here, at startup, with the fix;
+    they are never raised.
+    """
+    started = time.monotonic()
+    ok, error = agent.warm_up()
+    if ok:
+        print(f"[rc] brain warm: the model is ready ({time.monotonic() - started:.0f}s).", flush=True)
+    else:
+        print(f"[rc] brain problem: {error}", flush=True)
+        print("[rc] RC is listening anyway; it will say the fix out loud when asked.", flush=True)
+
+
 def run_text(language: str = "english") -> None:
     """The REPL: every line is one sentence through the session."""
     agent = make_agent(language)
-    session = RCSession(agent, on_say=print)
+    session = RCSession(agent, on_say=print,
+                        on_think=lambda: print("[rc] thinking…", flush=True))
     print("RC is listening (text mode). Say 'rc <request>'; empty line quits.")
+    print("[rc] warming the brain…", flush=True)
+    _warm_up_brain(agent)  # synchronous: the REPL can afford the start-up wait
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -108,7 +129,8 @@ def run_voice(language: str = "english") -> None:
     heard: list[str] = []
     listener = voice.listener(lambda kind, value: heard.append(str(value)) if kind == "final" and value else None)
     speaker = voice.speaker()
-    session = RCSession(agent, on_say=speaker.speak)
+    session = RCSession(agent, on_say=speaker.speak,
+                        on_think=lambda: print("[rc] thinking…", flush=True))
 
     # The audio wake word taps the microphone blocks, like the cat does.
     from rc.wakeword import Spotter
@@ -131,6 +153,10 @@ def run_voice(language: str = "english") -> None:
         print(f"[rc] recognizer language: {recognition}; audio spotter: {spot}")
     else:
         print("Run with --debug to see every sentence it hears.")
+    # Warm the model in the background: the microphone must start
+    # listening immediately, and the first wake must not pay the load.
+    print("[rc] warming the brain…", flush=True)
+    threading.Thread(target=_warm_up_brain, args=(agent,), daemon=True).start()
     try:
         while True:
             while heard:

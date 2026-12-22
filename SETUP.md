@@ -116,6 +116,33 @@ loud — "Ollama is not running… start it with 'ollama serve'" or "the
 model 'qwen3:4b' is not pulled… run 'ollama pull qwen3:4b'" — and
 keeps listening instead of crashing.
 
+### Why the first reply used to feel dead (and doesn't now)
+
+A successful wake used to be followed by 30-60 s of silence: the model
+loading into VRAM plus the prefill of a several-thousand-token prompt,
+with no feedback — it read exactly like a dead wake word. Three fixes:
+
+- **Warm-up at startup.** `rc voice` and `rc text` prefill both prompt
+  shapes (the planner's and the executor's) with one-token requests
+  while you read the banner. Ollama caches the prefilled prompt (KV
+  cache) for as long as it keeps the model loaded, so the first wake
+  starts generating almost immediately. Startup prints
+  `[rc] brain warm: the model is ready (12s).` — or `[rc] brain
+  problem: …` with the exact fix if the server is down or the model
+  is not pulled.
+- **`[rc] thinking…`** prints the moment a request goes to the brain,
+  so silence never looks like a dead wake again.
+- **`num_ctx = 8192`.** Ollama's own context default (2048-4096) is
+  smaller than RC's prompts — the tool schemas alone run past it, and
+  a silently truncated prompt quietly wrecks planning. The provider
+  sizes the window to the prompt; raise or lower it in `[ollama]` if
+  your VRAM demands a trade.
+
+The planner's prompt also stopped doubling its own size: the tool list
+rides in its system prompt (prose, one line per tool) instead of being
+sent again as `tools` JSON — a ~10k-token prefill cut to ~2k. The
+executor still receives the full tool schemas; it is the one calling.
+
 ## 6. Run it
 
 The cat (the JARVIS mode — this is the one you want):
@@ -270,6 +297,10 @@ python -m pytest vendor/friday/tests -q          # Friday suite
   (`hey rc`, `ok rc`). Check what the STT transcript actually was.
 - **Ollama timeouts** — the first reply downloads/parses; keep `qwen2.5:1.5b`
   on CPU-only or 4 GB VRAM machines.
+- **Long silence after a wake** — the terminal now shows `[rc] thinking…`
+  the moment the brain starts; if you see nothing at all, the sentence
+  never carried the wake word (run `--debug`). If startup printed
+  `[rc] brain problem: …`, fix what it says before blaming the wake.
 - **"Error: Ollama is not running"** — the provider reached for the model
   server and nothing answered. `systemctl --user start ollama` (or
   `ollama serve` in another terminal), then check it with

@@ -125,7 +125,7 @@ def test_default_sends_think_false_and_suffix():
     assert req["keep_alive"] == "30m"
     assert req["model"] == "qwen3:4b"
     assert req["stream"] is True
-    assert req["options"] == {"temperature": 0.7, "num_predict": 2048}
+    assert req["options"] == {"temperature": 0.7, "num_predict": 2048, "num_ctx": 8192}
     assert req["messages"][-1]["content"] == "hi /no_think"
 
 
@@ -163,7 +163,58 @@ def test_custom_keep_alive_is_honored():
 
 def test_custom_temperature_and_tokens_reach_the_options():
     _, req = _chat({"temperature": 0.2, "max_tokens": 512}, [(200, _streamed(["ok"]))])
-    assert req["options"] == {"temperature": 0.2, "num_predict": 512}
+    assert req["options"] == {"temperature": 0.2, "num_predict": 512, "num_ctx": 8192}
+
+
+def test_num_ctx_is_configurable():
+    # The tool schemas alone run past Ollama's 2048-4096 default; a small
+    # VRAM machine can trade speed down, a big one up.
+    _, req = _chat({"num_ctx": 16384}, [(200, _streamed(["ok"]))])
+    assert req["options"]["num_ctx"] == 16384
+
+
+# ---- warm-up: prefill without generation ----
+
+
+def test_warm_up_prefills_with_a_one_token_request():
+    server = OllamaServer()
+    try:
+        server.script((200, [{"message": {"content": ""}, "done": True}]))
+        provider = OllamaProvider({"base_url": server.base_url, "model": "qwen3:4b"})
+        result = provider.warm_up(
+            [{"role": "system", "content": "You are RC."},
+             {"role": "user", "content": "warm up"}],
+            tools=[{"name": "t"}],
+        )
+        assert result == {"ok": True, "model": "qwen3:4b", "error": None}
+        req = server.requests[0]
+        assert req["stream"] is False
+        assert req["options"]["num_predict"] == 1  # prefill only, no generation
+        assert req["options"]["num_ctx"] == 8192
+        assert req["keep_alive"] == "30m"
+        assert req["tools"] == [{"name": "t"}]
+    finally:
+        server.close()
+
+
+def test_warm_up_reports_model_not_pulled():
+    server = OllamaServer()
+    try:
+        server.script((404, [{"error": 'model "qwen3:4b" not found, try pulling it first'}]))
+        provider = OllamaProvider({"base_url": server.base_url, "model": "qwen3:4b"})
+        result = provider.warm_up([{"role": "user", "content": "warm up"}])
+        assert result["ok"] is False
+        assert "ollama pull qwen3:4b" in result["error"]
+    finally:
+        server.close()
+
+
+def test_warm_up_reports_server_down():
+    provider = OllamaProvider({"base_url": "http://127.0.0.1:1", "timeout": 5})
+    result = provider.warm_up([{"role": "user", "content": "warm up"}])
+    assert result["ok"] is False
+    assert "not running" in result["error"]
+    assert "ollama serve" in result["error"]
 
 
 # ---- streaming decode ----
