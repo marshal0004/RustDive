@@ -93,6 +93,21 @@ def test_wake_word_addresses_rc_as_iron_man():
     assert request("हे जार्विस ब्राउज़र खोलो") == "ब्राउज़र खोलो"
 
 
+def test_wake_word_as_the_hindi_decoder_actually_spelled_it():
+    # Sentences a Hindi-decoding Whisper produced for spoken "hey jarvis"
+    # in a real `rc voice --debug` run: the schwa-deleted spelling (जर्विस,
+    # never जार्विस), the greeting written "ये", and the greeting fused
+    # into the name as one word. The gate must wake on all of them.
+    assert wake_word("ये जर्विस") == "awake"
+    assert wake_word("एजर्विस") == "awake"
+    assert wake_word("ये जर्विस ब्राउज़र खोलो") == "awake"
+    assert request("ये जर्विस ब्राउज़र खोलो") == "ब्राउज़र खोलो"
+    # The chatter around the wake word stays asleep.
+    assert wake_word("अजि अख्छा याज़़्ा") == "asleep"
+    assert wake_word("आद आद अद अद") == "asleep"
+    assert wake_word("अर्ची अर्ची") == "asleep"
+
+
 def test_spotter_name_wakes_despite_misspelling():
     agent = RecordingAgent()
     said = []

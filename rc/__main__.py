@@ -34,6 +34,27 @@ def make_agent(language: str = "english"):
     return Agent(language=language)  # without it the agent would have no tools.
 
 
+_RECOGNIZED = {"english": "en", "hinglish": "hi"}
+"""The recognition language of the listener for each agent language."""
+
+
+def _listen_language(config: dict, language: str) -> str:
+    """Point the recognizer at the agent's language; returns the language code.
+
+    Whisper auto-detects the language of every sentence, and a voice
+    assistant's sentences are short: on half a second of an Indian accent the
+    detection regularly picks Hindi, so "hey jarvis" comes back in
+    Devanagari ("ये जर्विस") and the wake gate never sees a Latin spelling.
+    A code like "en" skips the detection — and makes the first word arrive
+    sooner. A language the user pinned in localdive's config keeps priority;
+    only "auto" is replaced.
+    """
+    listen = config.setdefault("listen", {})
+    if str(listen.get("language") or "auto") == "auto":
+        listen["language"] = _RECOGNIZED.get(language, "en")
+    return str(listen["language"])
+
+
 def _friday_path() -> str:
     import os
 
@@ -73,7 +94,9 @@ def run_voice(language: str = "english") -> None:
         ) from exc
 
     agent = make_agent(language)
-    voice = VoiceSetup(load_config())
+    config = load_config()
+    recognition = _listen_language(config, language)
+    voice = VoiceSetup(config)
     heard: list[str] = []
     listener = voice.listener(lambda kind, value: heard.append(str(value)) if kind == "final" and value else None)
     speaker = voice.speaker()
@@ -95,7 +118,10 @@ def run_voice(language: str = "english") -> None:
 
     debug = "--debug" in sys.argv[1:] or bool(os.environ.get("RC_DEBUG"))
     print("RC is listening. Say 'hey jarvis', 'hey friday' or 'rc' to wake it.")
-    if not debug:
+    if debug:
+        spot = "on" if spotter.ready else "off (no KWS models or sherpa-onnx)"
+        print(f"[rc] recognizer language: {recognition}; audio spotter: {spot}")
+    else:
         print("Run with --debug to see every sentence it hears.")
     try:
         while True:

@@ -15,17 +15,25 @@ from typing import Literal
 Wake = Literal["awake", "asleep"]
 """Awake: the sentence addresses RC. Asleep: it does not; stay quiet."""
 
-_GREETINGS = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय"
-"""Said before the name."""
+_GREETINGS = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय|ये|ए"
+"""Said before the name. "ये" and "ए" are how a Hindi decoder writes the
+spoken "hey" of an English sentence."""
 _SPELLINGS = ("rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी")
 """How recognizers spell the name: Latin, and Devanagari — a recognizer set
 to Hindi writes the spoken name in Devanagari, never as "rc"."""
 _PAIRS = (("r", "c"), ("are", "see"), ("आर", "सी"))
 """Or the name spelled as two words."""
-_IRON_MAN = ("jarvis", "jervis", "friday", "जार्विस", "जारविस", "फ्राइडे", "फ्रायडे")
+_IRON_MAN = ("jarvis", "jervis", "friday", "जार्विस", "जारविस", "जर्विस", "जरविस",
+             "फ्राइडे", "फ्रायडे")
 """The Iron Man names, "hey jarvis" / "hey friday" — the phrases the audio
 spotter listens for. In text they wake RC only after a greeting: a bare
-"friday" in a sentence is a weekday, not a call."""
+"friday" in a sentence is a weekday, not a call. "जर्विस" and "जरविस" are
+the schwa-deleted spellings: Hindi drops the first vowel of "jarvis", so
+the name never carries the "ा"."""
+_FUSED = ("एजर्विस", "एफ्राइडे")
+"""The greeting fused into the name as one word: a Hindi decoder hears
+"hey jarvis" as "ए" + "जर्विस" but writes it fused ("एजर्विस"). The fusion
+already carries the greeting, so it wakes RC on its own."""
 _COMMANDS = ("wake up", "you there", "you awake", "are you there")
 """The name plus one of these wakes RC with no request attached."""
 
@@ -69,6 +77,8 @@ def _is_name(word: str, words: list[str], index: int, greeted: bool = False) -> 
     if index + 1 < len(words) and (word, words[index + 1]) in _PAIRS:
         return True
     if word in _SPELLINGS:
+        return True
+    if word in _FUSED:
         return True
     return greeted and word in _IRON_MAN
 

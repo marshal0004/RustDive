@@ -14,11 +14,16 @@
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-const GREETINGS: &str = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय";
+const GREETINGS: &str = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय|ये|ए";
 const COMMANDS: &[&str] = &["wake up", "you there", "you awake", "are you there"];
 const SPELLINGS: &[&str] = &["rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी"];
 const PAIRS: &[(&str, &str)] = &[("r", "c"), ("are", "see"), ("आर", "सी")];
-const IRON_MAN: &[&str] = &["jarvis", "jervis", "friday", "जार्विस", "जारविस", "फ्राइडे", "फ्रायडे"];
+const IRON_MAN: &[&str] = &[
+    "jarvis", "jervis", "friday", "जार्विस", "जारविस", "जर्विस", "जरविस", "फ्राइडे", "फ्रायडे",
+];
+/// The greeting fused into the name as one word ("ए" + "जर्विस" → "एजर्विस"):
+/// the fusion carries the greeting, so it wakes RC on its own.
+const FUSED: &[&str] = &["एजर्विस", "एफ्राइडे"];
 
 fn greetings_set() -> &'static HashSet<&'static str> {
     static S: OnceLock<HashSet<&'static str>> = OnceLock::new();
@@ -78,6 +83,9 @@ fn is_name(word: &str, words: &[String], index: usize, greeted: bool) -> bool {
         return true;
     }
     if SPELLINGS.contains(&word) {
+        return true;
+    }
+    if FUSED.contains(&word) {
         return true;
     }
     greeted && IRON_MAN.contains(&word)
@@ -192,6 +200,23 @@ mod tests {
             request("हे जार्विस ब्राउज़र खोलो".into()).unwrap(),
             Some("ब्राउज़र खोलो".into())
         );
+    }
+
+    #[test]
+    fn wake_detection_hindi_iron_man_as_decoded() {
+        // The exact sentences a Hindi decoder produced for spoken "hey
+        // jarvis": the schwa-deleted spelling (जर्विस), the greeting "ये", and
+        // the greeting fused into the name (एजर्विस) — recorded from a real
+        // rc voice --debug run.
+        assert_eq!(wake_word("ये जर्विस".into()).unwrap(), "awake");
+        assert_eq!(wake_word("एजर्विस".into()).unwrap(), "awake");
+        assert_eq!(wake_word("ये जर्विस ब्राउज़र खोलो".into()).unwrap(), "awake");
+        assert_eq!(
+            request("ये जर्विस ब्राउज़र खोलो".into()).unwrap(),
+            Some("ब्राउज़र खोलो".into())
+        );
+        // Unrelated Hindi stays asleep.
+        assert_eq!(wake_word("ब्राउज़र खोलो".into()).unwrap(), "asleep");
     }
 }
 

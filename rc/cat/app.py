@@ -231,12 +231,15 @@ def run_cat(language: str = "english") -> None:
     from localdive.config import load_config
     from localdive.voice.setup import VoiceSetup
 
-    from rc.__main__ import make_agent
+    from rc.__main__ import _listen_language, make_agent
 
     # Qt first: the bridge and window need a QApplication to exist.
     app = QApplication.instance() or QApplication(sys.argv[:1])
 
     config = load_config()
+    # The cat speaks the agent's language; the listener must decode it, or
+    # Whisper's per-sentence detection writes an accent in the wrong script.
+    _listen_language(config, language)
     voice = VoiceSetup(config)
     try:
         speaker = voice.speaker()
