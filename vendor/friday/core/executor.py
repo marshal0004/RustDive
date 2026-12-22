@@ -57,7 +57,9 @@ class Executor:
                     yield event
                 elif event["type"] == "done":
                     collected = event["content"]
-                    tool_calls = event["tool_calls"]
+                    # Error events (provider down, HTTP failure) carry no
+                    # tool_calls key; a missing key must not crash the loop.
+                    tool_calls = event.get("tool_calls")
 
             if tool_calls:
                 messages.append(

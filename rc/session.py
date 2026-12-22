@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import sys
 import time
+import traceback
 from collections.abc import Callable
 
 from rc import hearing, wake
@@ -68,7 +69,14 @@ class RCSession:
         done = self._instant(wanted)
         if done is not None:
             return done
-        reply = self._final_reply(self._agent.run(wanted))
+        try:
+            reply = self._final_reply(self._agent.run(wanted))
+        except Exception:
+            # A dead brain must not kill the microphone loop: RC says a
+            # short apology and keeps listening, and the traceback goes to
+            # the terminal where it can actually be read.
+            traceback.print_exc()
+            return "Sorry, thinking that through broke something. The terminal has the details."
         self._flush_memory()
         return reply
 

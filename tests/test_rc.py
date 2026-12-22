@@ -42,6 +42,37 @@ class FridayLikeAgent:
         yield {"type": "done", "content": f"friday did: {user_input}", "final": True}
 
 
+class FlakyAgent:
+    """An agent whose brain explodes on the first request only."""
+
+    def __init__(self):
+        self.seen = []
+        self.calls = 0
+
+    def run(self, user_input):
+        self.seen.append(user_input)
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError("brain exploded")
+        return f"recovered: {user_input}"
+
+
+def test_brain_failure_becomes_a_spoken_error_not_a_crash():
+    # The crash rc voice actually hit: the agent raised mid-reply and the
+    # whole microphone loop died. A dead brain must become a spoken
+    # apology — the traceback belongs on the terminal, not in the ear.
+    agent = FlakyAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    assert session.hear_and_say("rc what is the capital of india") is True
+    assert len(said) == 1
+    assert "broke" in said[0].lower()
+    # The loop survived: the very next sentence gets a real answer.
+    assert session.hear_and_say("and its population") is True
+    assert agent.seen == ["what is the capital of india", "and its population"]
+    assert said[-1] == "recovered: and its population"
+
+
 def test_session_consumes_fridays_event_stream():
     agent = FridayLikeAgent()
     said = []

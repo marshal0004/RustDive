@@ -53,17 +53,29 @@ class _StubProvider:
             yield {"type": "done", "content": "Remembered.", "tool_calls": None}
 
 
-def _install_stub(monkeypatch=None):
+def _install_stub(monkeypatch):
+    """Route Friday's llm at the stub — at the call site.
+
+    agent.llm binds ``get_provider`` at import time, so patching the
+    providers package alone only works when agent.llm has not been
+    imported yet (import-order-dependent, and any test that builds a
+    real agent first silently disables the stub). Patching agent.llm
+    itself makes the stub stick regardless of which test ran before.
+    """
+    import agent.llm
     import providers
     import providers.registry as reg
 
     reg.register_provider("stub", _StubProvider)
-    providers.get_provider = lambda name=None: _StubProvider({})
+    stub = lambda name=None: _StubProvider({})  # noqa: E731
+    monkeypatch.setattr(providers, "get_provider", stub)
+    monkeypatch.setattr(agent.llm, "get_provider", stub)
+    monkeypatch.setattr(agent.llm, "_provider", None)
 
 
-def test_agent_has_tools():
+def test_agent_has_tools(monkeypatch):
     """The tool-discovery fix: RC's agent must load Friday's plugin tools."""
-    _install_stub()
+    _install_stub(monkeypatch)
     from rc.__main__ import make_agent
 
     agent = make_agent()
@@ -73,9 +85,9 @@ def test_agent_has_tools():
     assert "search_memory" in names, "memory search tool missing"
 
 
-def test_tool_runs_and_memory_persists():
+def test_tool_runs_and_memory_persists(monkeypatch):
     """A request through RCSession executes a tool and the memory lands on disk."""
-    _install_stub()
+    _install_stub(monkeypatch)
     import json
 
     import core.memory as memory_mod
@@ -84,7 +96,7 @@ def test_tool_runs_and_memory_persists():
     # The memory_recall reflex reads the vector/embedding stores; stale
     # pickles from a previous run would answer "Relevant memories" and
     # swallow the request before the planner could store it.
-    import core.memory as memory_mod
+    import core.memory as memory_mod  # noqa: F811 — kept for symmetry below
     from core.memory import EmbeddingEngine, LongTermMemory, VectorMemory, WorkingMemory
 
     long_term_file = memory_mod._long_term._file_path

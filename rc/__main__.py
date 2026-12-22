@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import traceback
 
 from rc import hearing
 from rc.session import RCSession
@@ -78,8 +79,14 @@ def run_text(language: str = "english") -> None:
         line = line.strip()
         if not line:
             break
-        if not session.hear_and_say(line):
-            print("(RC stays asleep: the sentence did not address it.)")
+        try:
+            if not session.hear_and_say(line):
+                print("(RC stays asleep: the sentence did not address it.)")
+        except Exception:
+            # The session already guards the agent call; this guards the
+            # rest of the plumbing so the REPL never dies mid-conversation.
+            traceback.print_exc()
+            print("(RC hit an error; keep typing.)")
 
 
 def run_voice(language: str = "english") -> None:
@@ -128,20 +135,30 @@ def run_voice(language: str = "english") -> None:
         while True:
             while heard:
                 text = heard.pop(0)
-                # A name the spotter heard on raw audio wakes RC even when
-                # the recognizer misspelled it in the transcript.
-                heard_name = spotter.take()
-                if debug:
-                    label = f" (the spotter heard '{heard_name}')" if heard_name else ""
-                    print(f"[rc] heard: {text!r}{label}", flush=True)
-                if not session.hear_and_say(text, heard_name=heard_name) and debug:
-                    if heard_name is None and hearing.is_junk(text):
-                        print(f"[rc] stays asleep: recognizer junk ({text!r}).", flush=True)
-                    else:
-                        print("[rc] stays asleep: no wake word in that sentence.", flush=True)
+                # A bug anywhere in this block must not end the session:
+                # print the traceback and keep the microphone alive.
+                try:
+                    _answer(session, text, spotter, debug)
+                except Exception:
+                    traceback.print_exc()
             time.sleep(0.05)
     finally:
         listener.close()
+
+
+def _answer(session: RCSession, text: str, spotter, debug: bool) -> None:
+    """One finished sentence through the session, with debug reporting."""
+    # A name the spotter heard on raw audio wakes RC even when
+    # the recognizer misspelled it in the transcript.
+    heard_name = spotter.take()
+    if debug:
+        label = f" (the spotter heard '{heard_name}')" if heard_name else ""
+        print(f"[rc] heard: {text!r}{label}", flush=True)
+    if not session.hear_and_say(text, heard_name=heard_name) and debug:
+        if heard_name is None and hearing.is_junk(text):
+            print(f"[rc] stays asleep: recognizer junk ({text!r}).", flush=True)
+        else:
+            print("[rc] stays asleep: no wake word in that sentence.", flush=True)
 
 
 def run_cat(language: str = "english") -> None:

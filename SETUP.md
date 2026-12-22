@@ -49,8 +49,10 @@ Friday's brain needs its own requirements (in the venv):
 
 ```bash
 pip install -r vendor/friday/requirements.txt
-pip install ollama          # Friday's default model client
 ```
+
+No `ollama` pip package is needed: the provider speaks Ollama's HTTP
+API directly (httpx is already installed).
 
 ## 4. The Rust cores (already built)
 
@@ -108,6 +110,11 @@ Thinking models are handled for you: the provider sends `think=false`
 plus a `/no_think` suffix so qwen3 answers instantly instead of
 thinking for half a minute first. Set `think = true` in `[ollama]` if
 you ever want the deep reasoning (much slower replies).
+
+If Ollama is not running (or the model is not pulled), RC says so out
+loud — "Ollama is not running… start it with 'ollama serve'" or "the
+model 'qwen3:4b' is not pulled… run 'ollama pull qwen3:4b'" — and
+keeps listening instead of crashing.
 
 ## 6. Run it
 
@@ -263,3 +270,9 @@ python -m pytest vendor/friday/tests -q          # Friday suite
   (`hey rc`, `ok rc`). Check what the STT transcript actually was.
 - **Ollama timeouts** — the first reply downloads/parses; keep `qwen2.5:1.5b`
   on CPU-only or 4 GB VRAM machines.
+- **"Error: Ollama is not running"** — the provider reached for the model
+  server and nothing answered. `systemctl --user start ollama` (or
+  `ollama serve` in another terminal), then check it with
+  `curl http://localhost:11434/api/tags`.
+- **"Error: the model '…' is not pulled"** — exactly what it says:
+  `ollama pull <that model>`.
