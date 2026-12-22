@@ -31,8 +31,29 @@ _MODEL_DIR = Path(os.environ.get("RC_KWS_MODEL") or
 """The spotter's models. RC_KWS_MODEL points somewhere else if needed."""
 
 # The keyword -> the name RC answers to. The phrases must match the
-# tokens in keywords.txt (generated with sherpa-onnx text2token).
-NAMES = {"hey jarvis": "jarvis", "hey friday": "friday", "hey rc": "rc"}
+# tokens in keywords.txt. "hey are see" is how the spotter writes the
+# spoken name ("arr-see", spelled out like the text gate's ("are", "see")
+# pair); "hey rc" stays mapped in case a future keywords.txt spells it.
+NAMES = {"hey jarvis": "jarvis", "hey friday": "friday",
+         "hey are see": "rc", "hey rc": "rc"}
+
+# Measured on real recordings (tests/test_voice_e2e.py, scripts/measure_kws.py):
+# clean speech fires at sherpa's default threshold 0.25, an accent does not,
+# and unrelated chatter never fires — not even at 0.10. 0.20 keeps clean
+# speech firing with headroom for accents, and stays far above the noise.
+DEFAULT_THRESHOLD = 0.20
+DEFAULT_SCORE = 1.0
+"""The spotter's sensitivity; score 1.5 was measured to HURT (misses), so
+the sherpa-onnx default is kept. RC_KWS_THRESHOLD / RC_KWS_SCORE override."""
+
+
+def _setting(name: str, default: float) -> float:
+    """A float env setting, clamped to (0, 1]; garbage falls back to default."""
+    try:
+        value = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if 0 < value <= 1 else default
 
 
 class Spotter:
@@ -80,6 +101,8 @@ class Spotter:
                 tokens=str(_MODEL_DIR / "tokens.txt"),
                 num_threads=1,
                 keywords_file=str(_MODEL_DIR / "keywords.txt"),
+                keywords_score=_setting("RC_KWS_SCORE", DEFAULT_SCORE),
+                keywords_threshold=_setting("RC_KWS_THRESHOLD", DEFAULT_THRESHOLD),
                 provider="cpu",
             )
             self._stream = self._ks.create_stream()

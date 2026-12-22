@@ -25,9 +25,16 @@ with raw.txt:
 
   HEY JARVIS
   HEY FRIDAY
-  HEY RC
+  HEY ARE SEE
 
-To add a wake name: put the phrase (uppercase) in a copy of raw.txt,
-re-run the command above, and add the phrase -> name mapping in
+"HEY ARE SEE" spells the name the way it is spoken ("arr-see"), like the
+("are", "see") pair the text wake gate already accepts. text2token's own
+spelling of "HEY RC" produced "▁HE Y ▁ R ▁C" — a lone space token followed
+by a bare "R", a path the model never emits, so that keyword never fired
+on any speech (verified against real recordings; see
+tests/test_voice_e2e.py).
+
+To add a wake name: put the phrase (uppercase, spelled as spoken) in a copy
+of raw.txt, re-run the command above, and add the phrase -> name mapping in
 rc/wakeword.py (NAMES). No training involved: the spotter is
 open-vocabulary.

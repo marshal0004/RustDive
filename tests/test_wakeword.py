@@ -82,28 +82,40 @@ def test_kws_detects_wake_words_in_speech():
     assert spotter.take() is None
 
 
-# ---- the follow-up window ----
+# ---- the awake window ----
 
 
-def test_bare_wake_opens_a_follow_up_window():
-    session = RCSession(_StubAgent(), on_say=lambda t: None)
+def test_bare_wake_opens_the_awake_window():
+    now = 100.0
+    session = RCSession(_StubAgent(), on_say=lambda t: None, clock=lambda: now)
     assert session.hear("rc") == "Yes?"
-    # The next sentence needs no wake word:
+    # The next sentences need no wake word while the window is open:
+    now += 5
     assert session.hear("what is the speed of an unladen swallow") == "From the brain."
+    now += 5
     assert session.hear("and tell me a joke") == "From the brain."
-    # The window has closed:
+    # The window has closed 30 s after the last accepted sentence:
+    now += 31
     assert session.hear("unrelated small talk") is None
 
 
-def test_full_request_resets_no_window():
+def test_full_request_opens_the_window_for_follow_ups():
     agent = _StubAgent()
-    session = RCSession(agent, on_say=lambda t: None)
+    now = 200.0
+    session = RCSession(agent, on_say=lambda t: None, clock=lambda: now)
     # "open the mail" has no instant target on this machine, so the agent
-    # answers it; either way, no follow-up window opens.
+    # answers it; the follow-up window opens on every accepted sentence.
     reply = session.hear("rc open the mail")
     assert reply is not None
-    # The next sentence must address RC again.
+    # A follow-up without the name reaches the agent while the window is
+    # open...
+    now += 2
+    assert session.hear("hello there") == "From the brain."
+    assert agent.calls == 2
+    # ...and after 30 s of quiet RC sleeps again.
+    now += 31
     assert session.hear("hello there") is None
+    assert agent.calls == 2
 
 
 # ---- the instant hands ----

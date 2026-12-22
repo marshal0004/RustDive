@@ -12,8 +12,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from rc import hearing  # noqa: E402
+from rc.wakeword import DEFAULT_SCORE, DEFAULT_THRESHOLD, _setting  # noqa: E402
 from rc.wake import request, wake_word  # noqa: E402
-from rc.session import RCSession  # noqa: E402
+from rc.session import AWAKE_WINDOW, RCSession  # noqa: E402
 
 
 class RecordingAgent:
@@ -108,18 +110,34 @@ def test_wake_word_as_the_hindi_decoder_actually_spelled_it():
     assert wake_word("अर्ची अर्ची") == "asleep"
 
 
+def test_wake_word_as_the_english_decoder_actually_spelled_it():
+    # "hey, carvis opened a mail!" — what the default recognizer wrote for
+    # a spoken "hey jarvis open the mail" whose J sounded hard; recorded by
+    # the end-to-end test on real speech.
+    assert wake_word("hey, carvis opened a mail!") == "awake"
+    assert request("hey, carvis opened a mail!") == "opened a mail"
+    # The spelling still needs its greeting, like every Iron Man name.
+    assert wake_word("carvis") == "asleep"
+
+
 def test_spotter_name_wakes_despite_misspelling():
     agent = RecordingAgent()
     said = []
-    session = RCSession(agent, on_say=said.append)
+    now = 4000.0
+    session = RCSession(agent, on_say=said.append, clock=lambda: now)
     # The recognizer misspelled the name so badly the gate missed it, but
     # the audio spotter heard "hey jarvis": RC still wakes, and the whole
     # sentence is the request.
     assert session.hear_and_say("what time is it", heard_name="jarvis") is True
     assert agent.seen == ["what time is it"]
     assert said == ["did: what time is it"]
-    # Without the spotter the same sentence keeps RC asleep.
+    # The wake opened the window: a follow-up without the spotter runs too.
+    assert session.hear_and_say("and in utc") is True
+    assert agent.seen == ["what time is it", "and in utc"]
+    # Once the window has expired, the same sentence keeps RC asleep.
+    now += AWAKE_WINDOW + 0.1
     assert session.hear_and_say("what time is it") is False
+    assert len(agent.seen) == 2
 
 
 def test_request_extracts_the_command():
@@ -181,3 +199,129 @@ def test_kill_switch_runs_original():
         else:
             os.environ[was] = os.environ.get("RUST_ANYTHING_MODE", "")
     importlib.reload(sys.modules["rc.wake"])
+
+
+# ---- recognizer junk (rc.hearing, the Jiwa `suspicious` rules) ----
+
+
+def test_junk_whisper_catchphrases():
+    # Whisper's classic hallucinations on room tone, in full only.
+    assert hearing.is_junk("thank you")
+    assert hearing.is_junk("Thanks for watching.")
+    assert hearing.is_junk("you")
+    assert hearing.is_junk("[Music]")
+    assert hearing.is_junk("(applause)")
+    assert hearing.is_junk("♪ jiwa jiwa jiwa")
+    # The Hindi-set recognizer writes its own catchphrases.
+    assert hearing.is_junk("धन्यवाद")
+    # Empty is junk too.
+    assert hearing.is_junk("   ")
+    assert hearing.is_junk("")
+
+
+def test_junk_word_loops():
+    # A whole sentence of one word said four times is a decode loop.
+    assert hearing.is_junk("blah blah blah blah")
+    assert hearing.is_junk("आद आद आद आद")
+    # Two or three repetitions can be real speech; they pass.
+    assert not hearing.is_junk("no no no")
+    assert not hearing.is_junk("okay okay open the mail")
+
+
+def test_real_speech_is_never_junk():
+    assert not hearing.is_junk("hey jarvis open the mail")
+    assert not hearing.is_junk("ये जर्विस ब्राउज़र खोलो")
+    assert not hearing.is_junk("what time is it")
+    # Substrings never trip the catchphrase rules.
+    assert not hearing.is_junk("open the thank you app")
+    # The junk lines from the real debug run that carry structure pass:
+    # they keep RC asleep only because they carry no wake word.
+    assert not hearing.is_junk("अजि अख्छा याज़्ज़ा")
+    assert not hearing.is_junk("अपन प्रप्रोग्स")
+
+
+def test_session_drops_junk_without_touching_the_window():
+    agent = RecordingAgent()
+    said = []
+    now = 1000.0
+    session = RCSession(agent, on_say=said.append, clock=lambda: now)
+    assert session.hear_and_say("hey rc") is True
+    assert said == ["Yes?"]
+    # Junk while the window is open: no agent call, no reply...
+    assert session.hear_and_say("thank you") is False
+    assert session.hear_and_say("blah blah blah blah") is False
+    assert agent.seen == []
+    # ...and the window was NOT extended: 30 s after the wake it is shut.
+    now += AWAKE_WINDOW + 0.1
+    assert session.hear_and_say("open the mail") is False
+    assert agent.seen == []
+
+
+def test_spotter_heard_name_beats_the_junk_filter():
+    agent = RecordingAgent()
+    said = []
+    session = RCSession(agent, on_say=said.append)
+    # The spotter heard a real keyword on raw audio; the recognizer wrote
+    # a catchphrase next to it. The audio wins: RC answers.
+    assert session.hear_and_say("thank you", heard_name="jarvis") is True
+    assert agent.seen == ["thank you"]
+    assert said == ["did: thank you"]
+
+
+# ---- the time-based awake window ----
+
+
+def test_awake_window_opens_and_expires():
+    agent = RecordingAgent()
+    said = []
+    now = 2000.0
+
+    def clock() -> float:
+        return now
+
+    session = RCSession(agent, on_say=said.append, clock=clock)
+    # Bare name greets and opens the window.
+    assert session.hear_and_say("hey rc") is True
+    # A follow-up without the name, inside the window, reaches the agent...
+    now += 5.0
+    assert session.hear_and_say("open the mail") is True
+    assert agent.seen == ["open the mail"]
+    # ...and re-opens the window.
+    now += AWAKE_WINDOW - 1.0
+    assert session.hear_and_say("what time is it") is True
+    assert agent.seen == ["open the mail", "what time is it"]
+    # After the last accepted sentence + 30 s the window is shut.
+    now += AWAKE_WINDOW + 0.1
+    assert session.hear_and_say("open the mail") is False
+    assert len(agent.seen) == 2
+
+
+def test_waking_request_reopens_the_window_after_it_shut():
+    agent = RecordingAgent()
+    said = []
+    now = 3000.0
+    session = RCSession(agent, on_say=said.append, clock=lambda: now)
+    now += 10 * AWAKE_WINDOW  # long silence
+    assert session.hear_and_say("rc open the mail") is True
+    now += 1.0
+    assert session.hear_and_say("and read it") is True
+    assert agent.seen == ["open the mail", "and read it"]
+
+
+# ---- the spotter's tunables ----
+
+
+def test_kws_settings_from_env(monkeypatch):
+    monkeypatch.setenv("RC_KWS_THRESHOLD", "0.15")
+    assert _setting("RC_KWS_THRESHOLD", DEFAULT_THRESHOLD) == 0.15
+    monkeypatch.setenv("RC_KWS_SCORE", "0.9")
+    assert _setting("RC_KWS_SCORE", DEFAULT_SCORE) == 0.9
+    # Garbage, zero and out-of-range values fall back to the default.
+    for bad in ("not-a-number", "", "0", "-3", "2"):
+        monkeypatch.setenv("RC_KWS_THRESHOLD", bad)
+        assert _setting("RC_KWS_THRESHOLD", DEFAULT_THRESHOLD) == DEFAULT_THRESHOLD
+    monkeypatch.delenv("RC_KWS_THRESHOLD")
+    assert _setting("RC_KWS_THRESHOLD", DEFAULT_THRESHOLD) == DEFAULT_THRESHOLD
+    # The measured defaults are the documented ones.
+    assert DEFAULT_THRESHOLD == 0.20
+    assert DEFAULT_SCORE == 1.0

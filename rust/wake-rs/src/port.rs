@@ -19,7 +19,16 @@ const COMMANDS: &[&str] = &["wake up", "you there", "you awake", "are you there"
 const SPELLINGS: &[&str] = &["rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी"];
 const PAIRS: &[(&str, &str)] = &[("r", "c"), ("are", "see"), ("आर", "सी")];
 const IRON_MAN: &[&str] = &[
-    "jarvis", "jervis", "friday", "जार्विस", "जारविस", "जर्विस", "जरविस", "फ्राइडे", "फ्रायडे",
+    "jarvis",
+    "jervis",
+    "carvis",
+    "friday",
+    "जार्विस",
+    "जारविस",
+    "जर्विस",
+    "जरविस",
+    "फ्राइडे",
+    "फ्रायडे",
 ];
 /// The greeting fused into the name as one word ("ए" + "जर्विस" → "एजर्विस"):
 /// the fusion carries the greeting, so it wakes RC on its own.
@@ -55,7 +64,8 @@ fn normalize(text: &str) -> Vec<String> {
 /// the two can drift — the recorded cases and the Hindi tests hold them equal.
 fn is_word(s: &str) -> bool {
     !s.is_empty()
-        && s.chars().all(|c| c.is_alphabetic() || is_mark(c) || c == '\u{200c}' || c == '\u{200d}')
+        && s.chars()
+            .all(|c| c.is_alphabetic() || is_mark(c) || c == '\u{200c}' || c == '\u{200d}')
 }
 
 fn is_mark(c: char) -> bool {
@@ -188,8 +198,14 @@ mod tests {
     #[test]
     fn wake_detection_iron_man() {
         // "hey jarvis" / "hey friday" wake RC; a bare weekday does not.
-        assert_eq!(wake_word("hey jarvis open the mail".into()).unwrap(), "awake");
-        assert_eq!(wake_word("hey friday what time is it".into()).unwrap(), "awake");
+        assert_eq!(
+            wake_word("hey jarvis open the mail".into()).unwrap(),
+            "awake"
+        );
+        assert_eq!(
+            wake_word("hey friday what time is it".into()).unwrap(),
+            "awake"
+        );
         assert_eq!(wake_word("हे जार्विस ब्राउज़र खोलो".into()).unwrap(), "awake");
         assert_eq!(wake_word("see you on friday".into()).unwrap(), "asleep");
         assert_eq!(
@@ -199,6 +215,22 @@ mod tests {
         assert_eq!(
             request("हे जार्विस ब्राउज़र खोलो".into()).unwrap(),
             Some("ब्राउज़र खोलो".into())
+        );
+    }
+
+    #[test]
+    fn wake_detection_hard_j() {
+        // "carvis" is what a recognizer wrote for a spoken "jarvis" whose J
+        // sounded hard — recorded by the end-to-end test on real speech
+        // ("hey, carvis opened a mail!").
+        assert_eq!(
+            wake_word("hey carvis open the mail".into()).unwrap(),
+            "awake"
+        );
+        assert_eq!(wake_word("carvis".into()).unwrap(), "asleep");
+        assert_eq!(
+            request("hey carvis open the mail".into()).unwrap(),
+            Some("open the mail".into())
         );
     }
 
@@ -219,4 +251,3 @@ mod tests {
         assert_eq!(wake_word("ब्राउज़र खोलो".into()).unwrap(), "asleep");
     }
 }
-

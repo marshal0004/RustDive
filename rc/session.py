@@ -6,30 +6,35 @@ addresses RC, the request runs through Friday's agent (persona, memory,
 tools), and LocalDive's instant command grammar executes anything that is
 plainly imperative ("open firefox", "search youtube for cats") with no
 model at all. Friday speaks the answer; the echo filter keeps its own
-voice out of the next sentence.
+voice out of the next sentence. A waking sentence keeps RC awake for
+AWAKE_WINDOW seconds of follow-ups that need no name; recognizer junk
+(rc.hearing) never reaches the agent at all.
 """
 
 from __future__ import annotations
 
 import sys
+import time
 from collections.abc import Callable
 
-from rc import wake
+from rc import hearing, wake
 
-_FOLLOW_UP_TURNS = 2
-"""How many sentences after a bare wake still reach the agent without a
-wake word. Saying "rc" alone starts a short conversation: the next two
-sentences go straight through, then RC sleeps again."""
+AWAKE_WINDOW = 30.0
+"""Seconds a waking sentence keeps RC listening for follow-ups without the
+name — the same window Jiwa gives (30 s), and unlike a sentence count it
+survives a slow answer or a long dictation. Every accepted sentence
+re-opens it; junk never does."""
 
 
 class RCSession:
     """Wires the three parts together; the caller drives it per sentence."""
 
-    def __init__(self, agent, *, on_say: Callable[[str], None]) -> None:
+    def __init__(self, agent, *, on_say: Callable[[str], None],
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self._agent = agent          # Friday's Agent (persona, memory, tools)
         self._on_say = on_say        # LocalDive's voice output (TTS)
-        self._awake = False
-        self._follow_ups = 0         # sentences left in the awake window
+        self._clock = clock          # injectable for tests; monotonic in prod
+        self._awake_until = 0.0      # monotonic deadline of the awake window
         # LocalDive's source sits on sys.path for the instant-command grammar.
         if _localdive_src() not in sys.path:
             sys.path.insert(0, _localdive_src())
@@ -39,22 +44,27 @@ class RCSession:
 
         heard_name is the audio spotter's verdict ("jarvis", "friday",
         "rc"): a name it heard wakes RC even when the recognizer misspelled
-        it in the transcript.
+        it in the transcript. A spotter hit also overrides the junk filter:
+        the raw audio carried a real keyword, whatever gibberish the
+        recognizer wrote next to it.
         """
+        if heard_name is None and hearing.is_junk(transcript):
+            return None
         state = wake.wake_word(transcript)
-        if state == "asleep" and self._follow_ups == 0 and heard_name is None:
+        if state == "asleep" and self._clock() >= self._awake_until and heard_name is None:
             return None
         wanted = wake.request(transcript)
         if wanted is None:
-            # No name in the text — the follow-up window is open, or the
+            # No name in the text — the awake window is open, or the
             # spotter heard the name the recognizer misspelled: the whole
             # sentence is the request.
             wanted = transcript.strip()
         if wanted == "" or wanted is None:
-            # "RC!" on its own: greet and open the follow-up window.
-            self._follow_ups = _FOLLOW_UP_TURNS
+            # "RC!" on its own: greet and open the awake window.
+            self._awake_until = self._clock() + AWAKE_WINDOW
             return "Yes?"
-        self._follow_ups = max(0, self._follow_ups - 1)
+        # A real request: answer it and keep listening for follow-ups.
+        self._awake_until = self._clock() + AWAKE_WINDOW
         done = self._instant(wanted)
         if done is not None:
             return done

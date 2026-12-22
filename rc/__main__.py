@@ -21,6 +21,7 @@ import os
 import sys
 import time
 
+from rc import hearing
 from rc.session import RCSession
 
 
@@ -134,7 +135,10 @@ def run_voice(language: str = "english") -> None:
                     label = f" (the spotter heard '{heard_name}')" if heard_name else ""
                     print(f"[rc] heard: {text!r}{label}", flush=True)
                 if not session.hear_and_say(text, heard_name=heard_name) and debug:
-                    print("[rc] stays asleep: no wake word in that sentence.", flush=True)
+                    if heard_name is None and hearing.is_junk(text):
+                        print(f"[rc] stays asleep: recognizer junk ({text!r}).", flush=True)
+                    else:
+                        print("[rc] stays asleep: no wake word in that sentence.", flush=True)
             time.sleep(0.05)
     finally:
         listener.close()

@@ -23,13 +23,15 @@ _SPELLINGS = ("rc", "arcee", "arsea", "आरसी", "आर्सी", "अर
 to Hindi writes the spoken name in Devanagari, never as "rc"."""
 _PAIRS = (("r", "c"), ("are", "see"), ("आर", "सी"))
 """Or the name spelled as two words."""
-_IRON_MAN = ("jarvis", "jervis", "friday", "जार्विस", "जारविस", "जर्विस", "जरविस",
+_IRON_MAN = ("jarvis", "jervis", "carvis", "friday", "जार्विस", "जारविस", "जर्विस", "जरविस",
              "फ्राइडे", "फ्रायडे")
 """The Iron Man names, "hey jarvis" / "hey friday" — the phrases the audio
 spotter listens for. In text they wake RC only after a greeting: a bare
 "friday" in a sentence is a weekday, not a call. "जर्विस" and "जरविस" are
 the schwa-deleted spellings: Hindi drops the first vowel of "jarvis", so
-the name never carries the "ा"."""
+the name never carries the "ा". "carvis" is what a recognizer hears when
+the speaker's J sounds hard (recorded by the end-to-end test on real
+speech)."""
 _FUSED = ("एजर्विस", "एफ्राइडे")
 """The greeting fused into the name as one word: a Hindi decoder hears
 "hey jarvis" as "ए" + "जर्विस" but writes it fused ("एजर्विस"). The fusion
