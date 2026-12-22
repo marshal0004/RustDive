@@ -14,33 +14,68 @@
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-const GREETINGS: &str = "hey|hay|heya|ok|okay|oh|hi|yo|oi";
+const GREETINGS: &str = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय";
 const COMMANDS: &[&str] = &["wake up", "you there", "you awake", "are you there"];
+const SPELLINGS: &[&str] = &["rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी"];
+const PAIRS: &[(&str, &str)] = &[("r", "c"), ("are", "see"), ("आर", "सी")];
 
 fn greetings_set() -> &'static HashSet<&'static str> {
     static S: OnceLock<HashSet<&'static str>> = OnceLock::new();
     S.get_or_init(|| GREETINGS.split('|').collect())
 }
 
-/// Port of `_normalize` (`rc/wake.py:24`): lower-case words, punctuation dropped.
+/// Port of `_normalize` (`rc/wake.py`): lower-case words, edge punctuation stripped
+/// (including the Devanagari danda), then only word characters remain.
 fn normalize(text: &str) -> Vec<String> {
     text.to_lowercase()
         .replace('.', " ")
         .split_whitespace()
-        .filter(|w| w.chars().all(|c| c.is_alphabetic()))
-        .map(|w| w.to_string())
+        .filter_map(|w| {
+            let s = w.trim_matches(|c: char| c.is_ascii_punctuation() || c == '।' || c == '॥');
+            if is_word(s) {
+                Some(s.to_string())
+            } else {
+                None
+            }
+        })
         .collect()
 }
 
-/// Port of `_is_name` (`rc/wake.py:34`): is `words[index]` (with its neighbor) the name?
+/// Port of `_is_word` (`rc/wake.py`): letters, optionally with combining marks.
+/// Devanagari writes vowels as marks (आरसी ends in ी); Rust's `is_alphabetic`
+/// is the Unicode Alphabetic property, which already counts the vowel signs.
+/// The nukta, the virama and the other marks it misses are listed by hand:
+/// Python takes every mark from unicodedata, so this list is the one place
+/// the two can drift — the recorded cases and the Hindi tests hold them equal.
+fn is_word(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().all(|c| c.is_alphabetic() || is_mark(c) || c == '\u{200c}' || c == '\u{200d}')
+}
+
+fn is_mark(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x0300..=0x036F   // combining diacritical marks (Latin, Greek, Cyrillic)
+            | 0x093C | 0x094D | 0x0951..=0x0957 | 0x0962..=0x0963  // Devanagari nukta, virama, stress
+            | 0x09BC | 0x09CD | 0x09E2..=0x09E3                    // Bengali
+            | 0x0A3C | 0x0A4D | 0x0A70..=0x0A71                    // Gurmukhi
+            | 0x0ABC | 0x0ACD | 0x0AE2..=0x0AE3                    // Gujarati
+            | 0x0B3C | 0x0B4D | 0x0B62..=0x0B63                    // Oriya
+            | 0x0BCD                                                // Tamil
+            | 0x0C4D | 0x0C55..=0x0C56                              // Telugu
+            | 0x0CBC | 0x0CCD | 0x0CE2..=0x0CE3                    // Kannada
+            | 0x0D4D | 0x0DCA | 0x0D3B..=0x0D3C                    // Malayalam, Sinhala
+            | 0x0E47..=0x0E4E                                      // Thai
+            | 0x0EB8..=0x0EBC | 0x0EC8..=0x0ECD                    // Lao
+    )
+}
+
+/// Port of `_is_name` (`rc/wake.py`): is `words[index]` (with its neighbor) the name?
 fn is_name(word: &str, words: &[String], index: usize) -> bool {
-    if word == "r" && index + 1 < words.len() && words[index + 1] == "c" {
+    if index + 1 < words.len() && PAIRS.contains(&(word, words[index + 1].as_str())) {
         return true;
     }
-    if word == "are" && index + 1 < words.len() && words[index + 1] == "see" {
-        return true;
-    }
-    word == "rc" || word == "arcee" || word == "arsea"
+    SPELLINGS.contains(&word)
 }
 
 /// Port of `_named_after` (`rc/wake.py:40`): greeting at `index` then the name
@@ -114,11 +149,27 @@ mod tests {
             request("rc open the mail".into()).unwrap(),
             Some("open the mail".into())
         );
-        // Matches the original: "rc," (with the comma) is dropped by normalize,
-        // so this sentence does not address RC at all (a quirk we keep, cases verify it).
-        assert_eq!(request("rc, wake up".into()).unwrap(), None);
+        // Punctuation on the name ("rc," — how recognizers transcribe it) is
+        // stripped from the edges, so the name still wakes RC.
+        assert_eq!(wake_word("rc, open the mail".into()).unwrap(), "awake");
+        assert_eq!(request("rc, wake up".into()).unwrap(), Some("".into()));
         // Without punctuation the wake command greets (empty request).
         assert_eq!(request("rc wake up".into()).unwrap(), Some("".into()));
         assert_eq!(request("open the mail".into()).unwrap(), None);
     }
+
+    #[test]
+    fn wake_detection_hindi() {
+        // A recognizer set to Hindi spells the spoken name in Devanagari.
+        assert_eq!(wake_word("आरसी ब्राउज़र खोलो".into()).unwrap(), "awake");
+        assert_eq!(wake_word("आर सी मेरा कंप्यूटर बंद करो".into()).unwrap(), "awake");
+        assert_eq!(wake_word("अर्जी एक गाना बजाओ".into()).unwrap(), "awake");
+        assert_eq!(wake_word("अरे आरसी ब्राउज़र खोलो।".into()).unwrap(), "awake");
+        assert_eq!(wake_word("ब्राउज़र खोलो".into()).unwrap(), "asleep");
+        assert_eq!(
+            request("आरसी ब्राउज़र खोलो".into()).unwrap(),
+            Some("ब्राउज़र खोलो".into())
+        );
+    }
 }
+

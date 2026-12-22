@@ -426,14 +426,14 @@
 {"fn": "wake_word", "args": ["r c clear the screen"], "ok": "awake", "post": true,"from":{"source":"inputs","line":4,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["are see wake up"], "ok": "awake", "post": true,"from":{"source":"inputs","line":5,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":6,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "wake_word", "args": ["rc, wake up"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":7,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "wake_word", "args": ["so, ok rc, open firefox"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":8,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["rc, wake up"], "ok": "awake", "post": true,"from":{"source":"inputs","line":7,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["so, ok rc, open firefox"], "ok": "awake", "post": true,"from":{"source":"inputs","line":8,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["open the mail please"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":9,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["what time is it"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":10,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": [""], "ok": "asleep", "post": true,"from":{"source":"inputs","line":11,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["hey there rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":12,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["yo arcee status"], "ok": "awake", "post": true,"from":{"source":"inputs","line":13,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "wake_word", "args": ["RC!"], "ok": "asleep", "post": true,"from":{"source":"inputs","line":14,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "wake_word", "args": ["RC!"], "ok": "awake", "post": true,"from":{"source":"inputs","line":14,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["r.c. open the mail"], "ok": "awake", "post": true,"from":{"source":"inputs","line":15,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["are you there rc"], "ok": "awake", "post": true,"from":{"source":"inputs","line":16,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["the archive needs rc tools"], "ok": "awake", "post": true,"from":{"source":"inputs","line":17,"file":"rust/wake-rs/inputs.jsonl"}}
@@ -441,10 +441,10 @@
 {"fn": "request", "args": ["rc open the mail"], "ok": "open the mail", "post": true,"from":{"source":"inputs","line":19,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["hey rc what time is it"], "ok": "what time is it", "post": true,"from":{"source":"inputs","line":20,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["ok rc stop"], "ok": "stop", "post": true,"from":{"source":"inputs","line":21,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "request", "args": ["rc, wake up"], "ok": null, "post": true,"from":{"source":"inputs","line":22,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc, wake up"], "ok": "", "post": true,"from":{"source":"inputs","line":22,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["rc you there"], "ok": "", "post": true,"from":{"source":"inputs","line":23,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["rc are you awake"], "ok": "are you awake", "post": true,"from":{"source":"inputs","line":24,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "request", "args": ["so, ok rc, open firefox"], "ok": null, "post": true,"from":{"source":"inputs","line":25,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["so, ok rc, open firefox"], "ok": "open firefox", "post": true,"from":{"source":"inputs","line":25,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["r c clear the screen"], "ok": "c clear the screen", "post": true,"from":{"source":"inputs","line":26,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["are see wake up"], "ok": "see wake up", "post": true,"from":{"source":"inputs","line":27,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["rc"], "ok": "", "post": true,"from":{"source":"inputs","line":28,"file":"rust/wake-rs/inputs.jsonl"}}
@@ -452,7 +452,7 @@
 {"fn": "request", "args": [""], "ok": null, "post": true,"from":{"source":"inputs","line":30,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["hey rc"], "ok": "", "post": true,"from":{"source":"inputs","line":31,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["ok rc"], "ok": "", "post": true,"from":{"source":"inputs","line":32,"file":"rust/wake-rs/inputs.jsonl"}}
-{"fn": "request", "args": ["rc, are you there"], "ok": null, "post": true,"from":{"source":"inputs","line":33,"file":"rust/wake-rs/inputs.jsonl"}}
+{"fn": "request", "args": ["rc, are you there"], "ok": "", "post": true,"from":{"source":"inputs","line":33,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "request", "args": ["rc hey open the mail"], "ok": "hey open the mail", "post": true,"from":{"source":"inputs","line":34,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["arcee you there"], "ok": "awake", "post": true,"from":{"source":"inputs","line":35,"file":"rust/wake-rs/inputs.jsonl"}}
 {"fn": "wake_word", "args": ["hi arcee status report"], "ok": "awake", "post": true,"from":{"source":"inputs","line":36,"file":"rust/wake-rs/inputs.jsonl"}}

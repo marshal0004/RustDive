@@ -167,6 +167,9 @@ rc
 
 `"hey jarvis"` still wakes it in English; what you say after can be pure Hindi
 or Hinglish — Whisper transcribes it, the brain answers in English voice.
+The name itself works in Hindi too: a listener set to Hindi writes the spoken
+"rc" in Devanagari (आरसी, अर्जी or आर सी), and the wake gate knows those
+spellings as well as the Latin ones — say "आरसी, ब्राउज़र खोलो" and RC answers.
 If you already downloaded `sherpa-onnx-whisper-small.tar.bz2` by hand, move it
 to `~/.cache/localdive/models/downloads/` first and the pull verifies it
 instead of downloading again.

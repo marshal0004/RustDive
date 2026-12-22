@@ -54,6 +54,20 @@ def test_wake_word_addresses_rc():
     assert wake_word("hey rc what time is it") == "awake"
     assert wake_word("r c clear the screen") == "awake"
     assert wake_word("are see wake up") == "awake"
+    # Recognizers punctuate the name; the punctuation is not part of it.
+    assert wake_word("hey rc, what time is it?") == "awake"
+    assert wake_word("so, ok rc, open firefox") == "awake"
+
+
+def test_wake_word_addresses_rc_in_hindi():
+    # A recognizer set to Hindi writes the spoken name in Devanagari,
+    # never as Latin "rc" — the gate must know both scripts.
+    assert wake_word("आरसी ब्राउज़र खोलो") == "awake"
+    assert wake_word("आर सी मेरा कंप्यूटर बंद करो") == "awake"
+    assert wake_word("अर्जी एक गाना बजाओ") == "awake"
+    assert wake_word("अरे आरसी ब्राउज़र खोलो।") == "awake"
+    assert wake_word("हे आरसी क्या समय हुआ") == "awake"
+    assert wake_word("ब्राउज़र खोलो") == "asleep"
 
 
 def test_wake_word_ignores_other_speech():
@@ -68,6 +82,9 @@ def test_request_extracts_the_command():
     assert request("rc open the mail") == "open the mail"
     assert request("hey rc what time is it") == "what time is it"
     assert request("open the mail please") is None
+    assert request("rc, open the mail") == "open the mail"
+    assert request("आरसी ब्राउज़र खोलो") == "ब्राउज़र खोलो"
+    assert request("अरे आरसी ब्राउज़र खोलो।") == "ब्राउज़र खोलो"
 
 
 def test_wake_only_greets():

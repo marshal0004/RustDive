@@ -9,32 +9,58 @@ recognizer spelled it), then the request.
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Literal
 
 Wake = Literal["awake", "asleep"]
 """Awake: the sentence addresses RC. Asleep: it does not; stay quiet."""
 
-_GREETINGS = "hey|hay|heya|ok|okay|oh|hi|yo|oi"
+_GREETINGS = "hey|hay|heya|ok|okay|oh|hi|yo|oi|हे|ओके|अरे|हाय"
 """Said before the name."""
-_SPELLINGS = ("rc", "are see", "arcee", "arsea", "r c")
-"""How recognizers spell the name."""
+_SPELLINGS = ("rc", "arcee", "arsea", "आरसी", "आर्सी", "अर्जी")
+"""How recognizers spell the name: Latin, and Devanagari — a recognizer set
+to Hindi writes the spoken name in Devanagari, never as "rc"."""
+_PAIRS = (("r", "c"), ("are", "see"), ("आर", "सी"))
+"""Or the name spelled as two words."""
 _COMMANDS = ("wake up", "you there", "you awake", "are you there")
 """The name plus one of these wakes RC with no request attached."""
 
+_PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~।॥"
+"""Stripped from the edges of words: recognizers punctuate the name ("rc,")
+and Hindi sentences end in a danda ("।"), so a punctuated word is not junk."""
+_JOINERS = "\u200c\u200d"
+"""Zero-width joiner and non-joiner: Devanagari conjuncts are written with them."""
+
+
+def _is_word(word: str) -> bool:
+    """A word of letters, optionally carrying combining marks.
+
+    Devanagari writes its vowels as combining marks — the name आरसी ends in
+    ी — and str.isalpha rejects a mark, so marks count as word characters
+    here or every Hindi word would be thrown away.
+    """
+    return bool(word) and all(
+        ch.isalpha() or unicodedata.category(ch).startswith("M") or ch in _JOINERS
+        for ch in word
+    )
+
 
 def _normalize(text: str) -> list[str]:
-    """Lower-case words with punctuation dropped, in recognition order."""
+    """Lower-case words with edge punctuation stripped, in recognition order."""
     cleaned = text.lower().replace(".", " ")
-    return [w for w in cleaned.split() if w.isalpha()]
+    words = []
+    for token in cleaned.split():
+        word = token.strip(_PUNCT)
+        if _is_word(word):
+            words.append(word)
+    return words
 
 
 def _is_name(word: str, words: list[str], index: int) -> bool:
     """Is `words[index]` (with its neighbor) the name?"""
-    if word == "r" and index + 1 < len(words) and words[index + 1] == "c":
+    if index + 1 < len(words) and (word, words[index + 1]) in _PAIRS:
         return True
-    if word == "are" and index + 1 < len(words) and words[index + 1] == "see":
-        return True
-    return word in ("rc", "arcee", "arsea")
+    return word in _SPELLINGS
 
 
 def _named_after(words: list[str], index: int) -> bool:
