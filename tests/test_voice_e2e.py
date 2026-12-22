@@ -159,6 +159,20 @@ def test_stt_decodes_faster_than_realtime():
     assert text.strip(), "the recognizer returned nothing"
 
 
+def test_spotter_fires_on_the_bare_hindi_name():
+    # The user's actual wake phrase is a bare "आर सी" — never "hey आर सी".
+    # The prefixed-only keywords missed it, so wake fell to the text gate
+    # alone, whose whisper-hi spellings ("अर्ची", "आर्दी") never match.
+    # The bare-name keywords are the fix; the real spoken fixture proves it.
+    if not FIXTURES.joinpath("rc_youtube_kholo.wav").exists():
+        pytest.skip("Hindi fixtures are not generated")
+    spotter = Spotter()
+    if not spotter.ready:
+        pytest.skip("the KWS model is not vendored")
+    feed(spotter, load_blocks("rc_youtube_kholo.wav"))
+    assert spotter.take() == "rc"
+
+
 def test_spotter_keeps_up_with_the_microphone():
     spotter = Spotter()
     if not spotter.ready:

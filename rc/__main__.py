@@ -58,6 +58,29 @@ def _listen_language(config: dict, language: str) -> str:
     return str(listen["language"])
 
 
+def _listen_task(config: dict, language: str) -> str:
+    """The whisper task for the agent's language: Hindi-in, English-out.
+
+    A hinglish user speaks Hindi and the agent runs in English; the bridge
+    is whisper's translate task, which writes English whatever was spoken —
+    one decode, no second pass. The critical lesson of the first attempt:
+    the plumbing alone is not enough, because the config default is
+    "transcribe" and nobody edits a config file mid-conversation — a real
+    run stayed in Devanagari and nothing visibly changed. The "hinglish"
+    flag must switch the task itself, exactly as it sets the language. A
+    task the user pinned in localdive's config keeps priority; the default
+    is replaced only for the language that needs it. Only "transcribe" —
+    the do-nothing default — is replaced; a deliberate pin (either task)
+    is a user choice and stands.
+    """
+    listen = config.setdefault("listen", {})
+    pinned = str(listen.get("task") or "transcribe")
+    if language != "hinglish" or pinned != "transcribe":
+        return pinned
+    listen["task"] = "translate"
+    return str(listen["task"])
+
+
 def _friday_path() -> str:
     import os
 
@@ -125,6 +148,7 @@ def run_voice(language: str = "english") -> None:
     agent = make_agent(language)
     config = load_config()
     recognition = _listen_language(config, language)
+    task = _listen_task(config, language)
     voice = VoiceSetup(config)
     heard: list[str] = []
     live = _LiveLine()  # the partial transcript while it is still spoken
@@ -158,7 +182,7 @@ def run_voice(language: str = "english") -> None:
     print("RC is listening. Say 'hey jarvis', 'hey friday' or 'rc' to wake it.")
     if debug:
         spot = "on" if spotter.ready else "off (no KWS models or sherpa-onnx)"
-        print(f"[rc] recognizer language: {recognition}; audio spotter: {spot}")
+        print(f"[rc] recognizer language: {recognition}; task: {task}; audio spotter: {spot}")
     else:
         print("Every sentence is logged; --debug also shows why it stays asleep.")
     # Warm the model in the background: the microphone must start

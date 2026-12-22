@@ -57,6 +57,23 @@ class FlakyAgent:
         return f"recovered: {user_input}"
 
 
+def test_the_hinglish_flag_switches_the_recognizer_to_translate():
+    """The lesson of the broken first run: plumbing without the flag is mute.
+
+    `rc voice --hinglish` must set whisper's task itself — a config default
+    of "transcribe" never becomes "translate" on its own, and nobody edits
+    config.toml mid-conversation. The flag flips the default only; a task
+    the user pinned keeps priority, and english runs never touch the task.
+    """
+    from rc.__main__ import _listen_task
+
+    assert _listen_task({"listen": {}}, "hinglish") == "translate"
+    assert _listen_task({"listen": {"task": "transcribe"}}, "hinglish") == "translate"
+    assert _listen_task({"listen": {"task": "translate"}}, "hinglish") == "translate"
+    assert _listen_task({"listen": {"task": "transcribe"}}, "english") == "transcribe"
+    assert _listen_task({"listen": {}}, "english") == "transcribe"
+
+
 def test_on_think_signals_only_a_real_brain_call():
     # The brain can take seconds; without a "working on it" signal the
     # silence after a successful wake reads exactly like a dead one.

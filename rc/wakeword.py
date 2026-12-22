@@ -34,8 +34,16 @@ _MODEL_DIR = Path(os.environ.get("RC_KWS_MODEL") or
 # tokens in keywords.txt. "hey are see" is how the spotter writes the
 # spoken name ("arr-see", spelled out like the text gate's ("are", "see")
 # pair); "hey rc" stays mapped in case a future keywords.txt spells it.
+# The bare names are the real fix for a user who says only "आर सी" — never
+# "hey" — in a Hindi session: the prefixed keywords never fire, and the
+# whisper-hi transcript of the spelled-out name is unpredictable ("अर्ची",
+# "आर्दी", "पार्ची"), so the text gate misses too. Measured on the Hindi
+# fixture (tests/fixtures/rc_youtube_kholo.wav): the bare "are see" fires,
+# and chatter and other commands never do.
 NAMES = {"hey jarvis": "jarvis", "hey friday": "friday",
-         "hey are see": "rc", "hey rc": "rc"}
+         "hey are see": "rc", "hey rc": "rc",
+         "jarvis": "jarvis", "friday": "friday",
+         "are see": "rc", "rc": "rc"}
 
 # Measured on real recordings (tests/test_voice_e2e.py, scripts/measure_kws.py):
 # clean speech fires at sherpa's default threshold 0.25, an accent does not,

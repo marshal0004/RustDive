@@ -173,21 +173,28 @@ Anything you say without the name is ignored.
 ## 6b. Commands in Hindi: speak Hindi, RC works in English
 
 The default ears (Moonshine) are English-only. Swap the listener to Whisper
-and set its task to `translate`: Whisper then writes **English text whatever
-you speak** — Hindi, Hinglish or any of its 90+ languages — in the single
-decode, no second model, no extra pass. Your Hindi command "ब्राउज़र खोलो"
-arrives at the wake gate as "Open the browser", the name you speak as "R.C.",
-and the whole pipeline (wake gate, instant command grammar, Friday's agent)
-works on English as if you had spoken it:
+with the `--hinglish` flag and RC sets the recognizer's task to `translate`
+itself — no config editing for the task. Whisper then writes **English text
+whatever you speak** — Hindi, Hinglish or any of its 90+ languages — in the
+single decode, no second model, no extra pass. Your Hindi command
+"ब्राउज़र खोलो" arrives at the wake gate as "Open the browser", the name
+you speak as "R.C.", and the whole pipeline (wake gate, instant command
+grammar, Friday's agent) works on English as if you had spoken it:
 
 ```bash
 # 1. One-time download of the whisper model (~610 MB):
-localdive config edit
+localdive models pull voice
+# 2. Run with the hinglish flag:
+rc voice --hinglish --debug
 ```
 
-In the file that opens, add these keys to the `[listen]` section — create
-`[listen]` at the end if the file has none, or put them in the one that is
-already there (a TOML file must not name the same section twice):
+The flag sets both the recognition language (`hi`) and the task
+(`translate`); `--debug` confirms it on startup:
+`recognizer language: hi; task: translate`.
+
+If you prefer to pin things in the config instead, `localdive config edit`
+and add to the `[listen]` section — create `[listen]` at the end if the
+file has none (a TOML file must not name the same section twice):
 
 ```toml
 [listen]
@@ -197,25 +204,25 @@ language = "hi"      # what you speak; "auto" if you mix freely
 threads = 4          # CPU threads; more decode a whisper command faster
 ```
 
-Then get the model and restart the cat:
-
-```bash
-localdive models pull voice
-rc
-```
+A task you pinned by hand keeps priority over the flag in either
+direction; the flag only replaces the do-nothing default (`transcribe`).
 
 While you speak, the terminal shows the English text growing (`[rc] live: …`),
 the cat's bubble shows it too, and after the sentence: `[rc] heard: …`, the
 answer, `[rc] awake: …`, `[rc] thinking…` — every stage is always visible, a
 silent wake can no longer look like a dead one. Say "आर सी, यूट्यूब खोलो" and
 RC wakes on the Latin "R.C.", extracts "open the YouTube", and answers in
-English voice.
+English voice. The bare name wakes it too, on two independent paths: the
+audio spotter fires on the spoken "arr-see" (the vendored keywords include
+the bare names, so no "hey" is needed), and the wake gate matches the
+transcript's "R.C.".
 
-Leave `task` out (or set `transcribe`) and behavior is unchanged: Whisper
-writes what you said in its own script, Hindi arrives as Devanagari, and the
-wake gate knows those spellings too (आरसी, अर्जी, आर सी) — but the translate
-path is the reliable one: the name comes out Latin every time, and the whole
-command is English by construction. If you already downloaded
+Without the `--hinglish` flag (or with a pinned `task = "transcribe"`),
+behavior is unchanged: Whisper writes what you said in its own script,
+Hindi arrives as Devanagari, and the wake gate knows those spellings too
+(आरसी, अर्जी, आर सी) — but the translate path is the reliable one: the
+name comes out Latin every time, and the whole command is English by
+construction. If you already downloaded
 `sherpa-onnx-whisper-small.tar.bz2` by hand, move it to
 `~/.cache/localdive/models/downloads/` first and the pull verifies it
 instead of downloading again.
